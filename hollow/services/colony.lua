@@ -51,6 +51,11 @@ function col.send(req)
   local have = rs.amount(name)
   if have <= 0 then return nil, "None in storage" end
   local count = math.min(have, req.count or 1)
+  -- until a target is picked in the app, prefer a Warehouse rack, then a Stash, on the network
+  if not cc.sendTo and not cc.picked then
+    local auto = col.colonyInventory()
+    if auto then cc.sendTo = auto; hollow.saveConfig() end
+  end
   local n, err = rs.export(name, count, cc.sendTo or cc.sendSide)
   if (not n or n == 0) and not cc.sendTo and err and err:find("^No chest") then
     -- nothing on that side: try the bridge's other sides and remember the one with a chest
@@ -77,6 +82,19 @@ function col.send(req)
     return n
   end
   return nil, err or ("Couldn't send it to " .. col.target())
+end
+
+-- A MineColonies Warehouse rack (best) or Stash connected to this computer, or nil.
+function col.colonyInventory()
+  local stash
+  for _, n in ipairs(peripheral.getNames()) do
+    local t = tostring(peripheral.getType(n))
+    if peripheral.hasType(n, "inventory") then
+      if t:find("rack") or n:find("rack") then return n end
+      if t:find("stash") or n:find("stash") then stash = stash or n end
+    end
+  end
+  return stash
 end
 
 -- Where requested items go, in words.

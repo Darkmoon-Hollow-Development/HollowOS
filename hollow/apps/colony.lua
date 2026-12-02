@@ -214,8 +214,9 @@ local function act(id)
     local opts, vals = {}, {}
     local invs = hollow.storage and hollow.storage.inventories and hollow.storage.inventories() or {}
     for _, n in ipairs(invs) do
-      local rack = n:find("rack") or tostring(peripheral.getType(n)):find("rack")
-      opts[#opts + 1] = (rack and "Warehouse rack " or "") .. n; vals[#vals + 1] = { to = n }
+      local t = tostring(peripheral.getType(n))
+      local kind = (n:find("rack") or t:find("rack")) and "Warehouse rack " or ((n:find("stash") or t:find("stash")) and "Stash " or "")
+      opts[#opts + 1] = kind .. n; vals[#vals + 1] = { to = n }
     end
     for _, sd in ipairs({ "up", "down", "north", "south", "east", "west" }) do
       opts[#opts + 1] = "RS Bridge side: " .. sd; vals[#vals + 1] = { side = sd }
@@ -223,6 +224,7 @@ local function act(id)
     local i = ui.choose("Send requested items to", opts)
     if i then
       cc().sendTo = vals[i].to
+      cc().picked = true
       if vals[i].side then cc().sendSide = vals[i].side end
       hollow.saveConfig()
     end

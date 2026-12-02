@@ -1,4 +1,4 @@
-# HollowOS 1.8.3
+# HollowOS 1.8.4
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
@@ -161,12 +161,16 @@ of the colony. Open **Colony**:
 - **Requests:** what your citizens are asking for, and who for.
 - **Work:** the builders' work orders: what, which level, and whether a builder has taken it.
 
-**Filling requests from Refined Storage:** press **To:** and pick where the items go:
+**Filling requests from Refined Storage:** colonists only get items from the Warehouse (Couriers
+deliver them), so send requests into the Warehouse. If a Warehouse rack or a Stash is connected to
+the computer, HollowOS uses it by itself. Otherwise press **To:** and pick where the items go:
 
 - **A Warehouse rack (best):** put a **wired modem** on one of the racks in your Warehouse, cable
   it to the computer's network and right-click the modem so it turns red. The rack shows up in
   the list, and items sent there go straight into the warehouse for couriers to deliver.
-- **Any chest on the network**, connected the same way.
+- **A Stash:** couriers carry whatever is put in it to the Warehouse. Place it touching the RS
+  Bridge, or connect it with a wired modem.
+- **Any chest on the network**, connected the same way (colonists won't take from it).
 - **A chest touching the RS Bridge**, on the side you pick (up, down, north...).
 
 Select a request and press **Send** to export what's needed, or turn **Auto** on to send every new

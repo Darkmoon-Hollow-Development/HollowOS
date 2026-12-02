@@ -1,16 +1,16 @@
--- HollowOS 1.8.3 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.8.4 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.8.3"
+local VERSION = "1.8.4"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.8.3"
+local VERSION = "1.8.4"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -1156,8 +1156,9 @@ local function act(id)
     local opts, vals = {}, {}
     local invs = hollow.storage and hollow.storage.inventories and hollow.storage.inventories() or {}
     for _, n in ipairs(invs) do
-      local rack = n:find("rack") or tostring(peripheral.getType(n)):find("rack")
-      opts[#opts + 1] = (rack and "Warehouse rack " or "") .. n; vals[#vals + 1] = { to = n }
+      local t = tostring(peripheral.getType(n))
+      local kind = (n:find("rack") or t:find("rack")) and "Warehouse rack " or ((n:find("stash") or t:find("stash")) and "Stash " or "")
+      opts[#opts + 1] = kind .. n; vals[#vals + 1] = { to = n }
     end
     for _, sd in ipairs({ "up", "down", "north", "south", "east", "west" }) do
       opts[#opts + 1] = "RS Bridge side: " .. sd; vals[#vals + 1] = { side = sd }
@@ -1165,6 +1166,7 @@ local function act(id)
     local i = ui.choose("Send requested items to", opts)
     if i then
       cc().sendTo = vals[i].to
+      cc().picked = true
       if vals[i].side then cc().sendSide = vals[i].side end
       hollow.saveConfig()
     end
@@ -4517,6 +4519,11 @@ function col.send(req)
   local have = rs.amount(name)
   if have <= 0 then return nil, "None in storage" end
   local count = math.min(have, req.count or 1)
+  -- until a target is picked in the app, prefer a Warehouse rack, then a Stash, on the network
+  if not cc.sendTo and not cc.picked then
+    local auto = col.colonyInventory()
+    if auto then cc.sendTo = auto; hollow.saveConfig() end
+  end
   local n, err = rs.export(name, count, cc.sendTo or cc.sendSide)
   if (not n or n == 0) and not cc.sendTo and err and err:find("^No chest") then
     -- nothing on that side: try the bridge's other sides and remember the one with a chest
@@ -4543,6 +4550,19 @@ function col.send(req)
     return n
   end
   return nil, err or ("Couldn't send it to " .. col.target())
+end
+
+-- A MineColonies Warehouse rack (best) or Stash connected to this computer, or nil.
+function col.colonyInventory()
+  local stash
+  for _, n in ipairs(peripheral.getNames()) do
+    local t = tostring(peripheral.getType(n))
+    if peripheral.hasType(n, "inventory") then
+      if t:find("rack") or n:find("rack") then return n end
+      if t:find("stash") or n:find("stash") then stash = stash or n end
+    end
+  end
+  return stash
 end
 
 -- Where requested items go, in words.
