@@ -147,10 +147,11 @@ local function drawRequests(w, h)
   if req and hollow.storage and not hollow.storage.err then
     local name = req.items and req.items[1] and req.items[1].name
     local have = name and hollow.storage.amount(name) or 0
-    items[#items + 1] = { id = "send", label = "Send from RS (" .. have .. ")", bg = have > 0 and theme.accent or theme.bar, fg = have > 0 and theme.onAccent or theme.dim }
+    items[#items + 1] = { id = "send", label = "Send (" .. have .. ")", bg = have > 0 and theme.accent or theme.bar, fg = have > 0 and theme.onAccent or theme.dim }
   end
-  items[#items + 1] = { id = "auto", label = "Auto-send: " .. (cc().autoSend and "on" or "off"), bg = theme.bar, fg = cc().autoSend and theme.ok or theme.text }
-  items[#items + 1] = { id = "side", label = "Chest: " .. cc().sendSide, bg = theme.bar, fg = theme.text }
+  local to = cc().sendTo and (cc().sendTo:match(":(.+)$") or cc().sendTo) or ("bridge " .. cc().sendSide)
+  items[#items + 1] = { id = "side", label = "To: " .. to, bg = theme.bar, fg = theme.text }
+  items[#items + 1] = { id = "auto", label = "Auto: " .. (cc().autoSend and "on" or "off"), bg = theme.bar, fg = cc().autoSend and theme.ok or theme.text }
   btns = ui.buttonRow(2, h, items, w)
 end
 
@@ -204,14 +205,27 @@ local function act(id)
     end
   elseif id == "auto" then
     if not cc().autoSend and not ui.confirm("Auto-send",
-      "Send every request's items from Refined Storage into the chest on the RS Bridge's " .. cc().sendSide
-      .. " side, as soon as the colony asks?", "Turn on") then return end
+      "Send every request's items from Refined Storage to " .. col.target()
+      .. " as soon as the colony asks?", "Turn on") then return end
     cc().autoSend = not cc().autoSend
     hollow.saveConfig()
   elseif id == "side" then
-    local sides = { "up", "down", "north", "south", "east", "west" }
-    local i = ui.choose("Delivery chest is on the RS Bridge's...", sides)
-    if i then cc().sendSide = sides[i]; hollow.saveConfig() end
+    -- inventories on the network first (best: a rack in the Warehouse), then the bridge's sides
+    local opts, vals = {}, {}
+    local invs = hollow.storage and hollow.storage.inventories and hollow.storage.inventories() or {}
+    for _, n in ipairs(invs) do
+      local rack = n:find("rack") or tostring(peripheral.getType(n)):find("rack")
+      opts[#opts + 1] = (rack and "Warehouse rack " or "") .. n; vals[#vals + 1] = { to = n }
+    end
+    for _, sd in ipairs({ "up", "down", "north", "south", "east", "west" }) do
+      opts[#opts + 1] = "RS Bridge side: " .. sd; vals[#vals + 1] = { side = sd }
+    end
+    local i = ui.choose("Send requested items to", opts)
+    if i then
+      cc().sendTo = vals[i].to
+      if vals[i].side then cc().sendSide = vals[i].side end
+      hollow.saveConfig()
+    end
   end
 end
 

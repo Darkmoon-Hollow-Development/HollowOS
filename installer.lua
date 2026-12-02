@@ -1,16 +1,16 @@
--- HollowOS 1.8.1 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.8.2 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.8.1"
+local VERSION = "1.8.2"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.8.1"
+local VERSION = "1.8.2"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -1089,10 +1089,11 @@ local function drawRequests(w, h)
   if req and hollow.storage and not hollow.storage.err then
     local name = req.items and req.items[1] and req.items[1].name
     local have = name and hollow.storage.amount(name) or 0
-    items[#items + 1] = { id = "send", label = "Send from RS (" .. have .. ")", bg = have > 0 and theme.accent or theme.bar, fg = have > 0 and theme.onAccent or theme.dim }
+    items[#items + 1] = { id = "send", label = "Send (" .. have .. ")", bg = have > 0 and theme.accent or theme.bar, fg = have > 0 and theme.onAccent or theme.dim }
   end
-  items[#items + 1] = { id = "auto", label = "Auto-send: " .. (cc().autoSend and "on" or "off"), bg = theme.bar, fg = cc().autoSend and theme.ok or theme.text }
-  items[#items + 1] = { id = "side", label = "Chest: " .. cc().sendSide, bg = theme.bar, fg = theme.text }
+  local to = cc().sendTo and (cc().sendTo:match(":(.+)$") or cc().sendTo) or ("bridge " .. cc().sendSide)
+  items[#items + 1] = { id = "side", label = "To: " .. to, bg = theme.bar, fg = theme.text }
+  items[#items + 1] = { id = "auto", label = "Auto: " .. (cc().autoSend and "on" or "off"), bg = theme.bar, fg = cc().autoSend and theme.ok or theme.text }
   btns = ui.buttonRow(2, h, items, w)
 end
 
@@ -1146,14 +1147,27 @@ local function act(id)
     end
   elseif id == "auto" then
     if not cc().autoSend and not ui.confirm("Auto-send",
-      "Send every request's items from Refined Storage into the chest on the RS Bridge's " .. cc().sendSide
-      .. " side, as soon as the colony asks?", "Turn on") then return end
+      "Send every request's items from Refined Storage to " .. col.target()
+      .. " as soon as the colony asks?", "Turn on") then return end
     cc().autoSend = not cc().autoSend
     hollow.saveConfig()
   elseif id == "side" then
-    local sides = { "up", "down", "north", "south", "east", "west" }
-    local i = ui.choose("Delivery chest is on the RS Bridge's...", sides)
-    if i then cc().sendSide = sides[i]; hollow.saveConfig() end
+    -- inventories on the network first (best: a rack in the Warehouse), then the bridge's sides
+    local opts, vals = {}, {}
+    local invs = hollow.storage and hollow.storage.inventories and hollow.storage.inventories() or {}
+    for _, n in ipairs(invs) do
+      local rack = n:find("rack") or tostring(peripheral.getType(n)):find("rack")
+      opts[#opts + 1] = (rack and "Warehouse rack " or "") .. n; vals[#vals + 1] = { to = n }
+    end
+    for _, sd in ipairs({ "up", "down", "north", "south", "east", "west" }) do
+      opts[#opts + 1] = "RS Bridge side: " .. sd; vals[#vals + 1] = { side = sd }
+    end
+    local i = ui.choose("Send requested items to", opts)
+    if i then
+      cc().sendTo = vals[i].to
+      if vals[i].side then cc().sendSide = vals[i].side end
+      hollow.saveConfig()
+    end
   end
 end
 
@@ -4462,6 +4476,7 @@ cfg.colony = cfg.colony or {}
 local cc = cfg.colony
 if cc.autoSend == nil then cc.autoSend = false end
 cc.sendSide = cc.sendSide or "up"   -- which side of the RS Bridge the delivery chest is on
+-- cc.sendTo: an inventory on the network (a warehouse rack, a chest) to use instead of a side
 
 local col = {
   name = nil, err = nil, updated = nil,
@@ -4501,13 +4516,19 @@ function col.send(req)
   if not name then return nil, "This request isn't for a specific item" end
   local have = rs.amount(name)
   if have <= 0 then return nil, "None in storage" end
-  local n, err = rs.export(name, math.min(have, req.count or 1), cc.sendSide)
+  local n, err = rs.export(name, math.min(have, req.count or 1), cc.sendTo or cc.sendSide)
   if n and n > 0 then
     sent[req.id] = os.clock()
     log("Colony: sent " .. n .. " " .. col.label(req) .. " for " .. tostring(req.target), "info")
     return n
   end
-  return nil, err or "Couldn't export (is there a chest on the bridge's " .. cc.sendSide .. " side?)"
+  return nil, err or ("Couldn't send it to " .. col.target())
+end
+
+-- Where requested items go, in words.
+function col.target()
+  if cc.sendTo then return cc.sendTo end
+  return "the chest on the RS Bridge's " .. cc.sendSide .. " side"
 end
 
 local wasAttacked = false
@@ -6507,12 +6528,33 @@ end
 function rs.amount(name) return rs.byName[name] and rs.byName[name].amount or 0 end
 
 -- Sends items to the inventory on the given side of the RS Bridge (not the computer).
-function rs.export(name, count, direction)
+-- Sends items out of RS. `target` is a side of the RS Bridge ("up", "north"...) or the name of
+-- an inventory on this computer's network ("minecraft:chest_0", "minecolonies:rack_2").
+local SIDES = { up = true, down = true, north = true, south = true, east = true, west = true,
+  top = true, bottom = true, left = true, right = true, front = true, back = true }
+function rs.export(name, count, target)
   if not rs.bridge then return 0, "No RS Bridge" end
-  local ok, n, err = pcall(rs.bridge.exportItem, { name = name, count = count }, direction)
+  local byName = not SIDES[target]
+  local fn = byName and rs.bridge.exportItemToPeripheral or rs.bridge.exportItem
+  if not fn then return 0, "This RS Bridge can't send to " .. tostring(target) end
+  local ok, n, err = pcall(fn, { name = name, count = count }, target)
   if not ok then return 0, tostring(n) end
+  if err == "INVALID_TARGET" then
+    err = byName and ("Can't find the inventory " .. target .. " (is its wired modem red?)")
+      or ("No chest on the RS Bridge's " .. target .. " side")
+  end
   os.queueEvent("hollow_storage_poll")
   return n or 0, err
+end
+
+-- Inventories on this computer's network, for picking where exports go.
+function rs.inventories()
+  local list = {}
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.hasType(n, "inventory") and n ~= rs.name then list[#list + 1] = n end
+  end
+  table.sort(list)
+  return list
 end
 
 function rs.craft(name, count)

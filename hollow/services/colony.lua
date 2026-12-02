@@ -10,6 +10,7 @@ cfg.colony = cfg.colony or {}
 local cc = cfg.colony
 if cc.autoSend == nil then cc.autoSend = false end
 cc.sendSide = cc.sendSide or "up"   -- which side of the RS Bridge the delivery chest is on
+-- cc.sendTo: an inventory on the network (a warehouse rack, a chest) to use instead of a side
 
 local col = {
   name = nil, err = nil, updated = nil,
@@ -49,13 +50,19 @@ function col.send(req)
   if not name then return nil, "This request isn't for a specific item" end
   local have = rs.amount(name)
   if have <= 0 then return nil, "None in storage" end
-  local n, err = rs.export(name, math.min(have, req.count or 1), cc.sendSide)
+  local n, err = rs.export(name, math.min(have, req.count or 1), cc.sendTo or cc.sendSide)
   if n and n > 0 then
     sent[req.id] = os.clock()
     log("Colony: sent " .. n .. " " .. col.label(req) .. " for " .. tostring(req.target), "info")
     return n
   end
-  return nil, err or "Couldn't export (is there a chest on the bridge's " .. cc.sendSide .. " side?)"
+  return nil, err or ("Couldn't send it to " .. col.target())
+end
+
+-- Where requested items go, in words.
+function col.target()
+  if cc.sendTo then return cc.sendTo end
+  return "the chest on the RS Bridge's " .. cc.sendSide .. " side"
 end
 
 local wasAttacked = false

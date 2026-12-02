@@ -93,12 +93,33 @@ end
 function rs.amount(name) return rs.byName[name] and rs.byName[name].amount or 0 end
 
 -- Sends items to the inventory on the given side of the RS Bridge (not the computer).
-function rs.export(name, count, direction)
+-- Sends items out of RS. `target` is a side of the RS Bridge ("up", "north"...) or the name of
+-- an inventory on this computer's network ("minecraft:chest_0", "minecolonies:rack_2").
+local SIDES = { up = true, down = true, north = true, south = true, east = true, west = true,
+  top = true, bottom = true, left = true, right = true, front = true, back = true }
+function rs.export(name, count, target)
   if not rs.bridge then return 0, "No RS Bridge" end
-  local ok, n, err = pcall(rs.bridge.exportItem, { name = name, count = count }, direction)
+  local byName = not SIDES[target]
+  local fn = byName and rs.bridge.exportItemToPeripheral or rs.bridge.exportItem
+  if not fn then return 0, "This RS Bridge can't send to " .. tostring(target) end
+  local ok, n, err = pcall(fn, { name = name, count = count }, target)
   if not ok then return 0, tostring(n) end
+  if err == "INVALID_TARGET" then
+    err = byName and ("Can't find the inventory " .. target .. " (is its wired modem red?)")
+      or ("No chest on the RS Bridge's " .. target .. " side")
+  end
   os.queueEvent("hollow_storage_poll")
   return n or 0, err
+end
+
+-- Inventories on this computer's network, for picking where exports go.
+function rs.inventories()
+  local list = {}
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.hasType(n, "inventory") and n ~= rs.name then list[#list + 1] = n end
+  end
+  table.sort(list)
+  return list
 end
 
 function rs.craft(name, count)
