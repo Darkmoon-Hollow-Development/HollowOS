@@ -1,4 +1,4 @@
-# HollowOS 1.5.1
+# HollowOS 1.5.2
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.

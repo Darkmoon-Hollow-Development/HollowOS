@@ -1,8 +1,8 @@
 -- HollowOS update manifest. Made by build.py; don't edit by hand.
 {
-  version = "1.5.1",
+  version = "1.5.2",
   files = {
-    { path = "hollow/boot.lua", size = 14662, sha256 = "7b3b641b0518e89f230495bd73d197581d48082c988738be0ccf1af29ae0f629" },
+    { path = "hollow/boot.lua", size = 14662, sha256 = "804b9b42147a1f9d016ea14803ff71d332a961847881cc903066f6e35f8f4e88" },
     { path = "hollow/apps/browser.lua", size = 12369, sha256 = "4db2f5975a46e4423f19e45a4f479de716ad7899f7f48fe3735a90034e85888a" },
     { path = "hollow/apps/chat.lua", size = 3273, sha256 = "52211d2ef094465f46e2a24d67b43bb92647ec6209de08f2e2c940dc88d7e37e" },
     { path = "hollow/apps/devices.lua", size = 2381, sha256 = "341565c67cd710438347d11b01afa995f70a805bd0ebdcec6d3789d836e9e5f5" },
@@ -28,7 +28,7 @@
     { path = "hollow/services/security.lua", size = 5863, sha256 = "97026dd285e933035d7b06b9376642d58402eaae69a0d596e68427a8f2b2cb24" },
     { path = "hollow/services/sgclink.lua", size = 9526, sha256 = "b955d0d9ef0c2ae70dd44560f0d4bdf86ae86ca333ab678eae57c612d41a570f" },
     { path = "hollow/services/storage.lua", size = 4610, sha256 = "17f4a3c7eb9e5a7900ed1d389290ad27d935a412be322c833f7644ff2d04f2e0" },
-    { path = "hollow/services/updater.lua", size = 7479, sha256 = "72f642a6fa1dbbd6f111c613e619e0d16bdcaf584255de03214785437fd8e051" },
+    { path = "hollow/services/updater.lua", size = 8195, sha256 = "1b7f091c6e66dbf357dfd8bdd62c1e03f9870ecdc2c26a876454b3d7f71243d6" },
     { path = "startup.lua", size = 73, sha256 = "56215c61896a2a126639353596deff2df4b66efb89768f0fbc3b737614a41ac1" },
   },
   display = { path = "hollow-display.lua", size = 6335, sha256 = "4a29cde1a0ab75f71109d76c548edf2fb8809420527d29f1b8cb2ea5c33b1e7d" },

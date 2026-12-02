@@ -25,9 +25,11 @@ local up = {
 }
 hollow.updater = up
 
+-- Files come from one exact commit, so a download never mixes two versions and GitHub's
+-- five-minute cache of branch files doesn't matter. `ref` is set by up.check().
+local ref = nil
 local function raw(path)
-  return "https://raw.githubusercontent.com/" .. uc.repo .. "/" .. uc.branch .. "/" .. path
-    .. "?t=" .. os.epoch("utc") -- step past GitHub's cache
+  return "https://raw.githubusercontent.com/" .. uc.repo .. "/" .. (ref or uc.branch) .. "/" .. path
 end
 
 local function say(state, message)
@@ -65,8 +67,20 @@ local function localHash(path)
   return hollow.sha256(s)
 end
 
+-- The commit the branch points at now (GitHub's API answers with just the hash).
+local function latestCommit()
+  if not http then return nil end
+  local ok, res = pcall(http.get, { url = "https://api.github.com/repos/" .. uc.repo .. "/commits/" .. uc.branch,
+    headers = { ["Accept"] = "application/vnd.github.sha", ["User-Agent"] = "HollowOS/" .. hollow.version } })
+  if not ok or not res then return nil end
+  local sha = (res.readAll() or ""):match("^%x+$")
+  res.close()
+  return sha and #sha >= 7 and sha or nil
+end
+
 -- Fetches the manifest. Returns it, or nil and why.
 function up.fetchManifest()
+  ref = latestCommit() -- nil: fall back to the branch
   local body, err = get(raw("manifest.lua"))
   if not body then return nil, "Couldn't reach GitHub: " .. tostring(err) end
   local m = textutils.unserialize(body)
