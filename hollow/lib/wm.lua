@@ -14,7 +14,8 @@ return function(env)
   local focused = nil  -- nil = desktop
   local menu = nil
   local tabRects, menuBtn, desktopTiles = {}, nil, {}
-  local updateBtn = nil
+  local updateBtn, noticeBtn = nil, nil
+  hollow.notices = hollow.notices or { list = {}, unread = 0 }
   local toast, toastTimer
   local clockTimer
   local running = true
@@ -37,7 +38,7 @@ return function(env)
     else ui.text(1, 1, label, theme.onAccent, theme.accent) end
 
     local right
-    updateBtn = nil
+    updateBtn, noticeBtn = nil, nil
     local updateReady = hollow.updater and hollow.updater.ready
     if toast then right = " " .. toast .. " "
     elseif updateReady then right = W >= 40 and " Restart to update " or " Update "
@@ -47,12 +48,16 @@ return function(env)
     end
     right = ui.trunc(right, math.max(0, math.floor(W / 2)))
     local rx = W - #right + 1
+    -- unread alerts: a badge just left of the clock (room is kept for it before the tabs)
+    local unread = hollow.notices.unread
+    local badge = (unread > 0 and not toast) and (" \4" .. (unread > 99 and "99+" or tostring(unread)) .. " ") or ""
+    local bx = rx - #badge
 
     local x = menuBtn.w + 2
     tabRects = {}
     local n = #procs
     if n > 0 then
-      local avail = rx - x - 1
+      local avail = bx - x - 1
       -- each tab is " title x" plus a 1-cell gap = title + 4
       local per = math.min(W >= 40 and 12 or 7, math.floor(avail / n) - 4)
       local first, last = 1, n
@@ -75,7 +80,7 @@ return function(env)
         tabRects[#tabRects + 1] = { x = x, y = 1, w = #t, h = 1, proc = p, closeX = x + #t - 1 }
         x = x + #t + 1
       end
-      if last < n then ui.text(math.min(x, rx - 1), 1, "\187", theme.moon, theme.bar) end
+      if last < n then ui.text(math.min(x, bx - 1), 1, "\187", theme.moon, theme.bar) end
     end
     local alert = (not toast) and hollow.security and hollow.security.locked
     if updateReady and not toast then
@@ -83,6 +88,10 @@ return function(env)
       updateBtn = { x = rx, y = 1, w = #right, h = 1 }
     else
       ui.text(rx, 1, right, alert and theme.err or (toast and theme.moon or theme.text), theme.bar)
+    end
+    if #badge > 0 and bx > menuBtn.w + 1 then
+      ui.text(bx, 1, badge, colors.black, colors.yellow)
+      noticeBtn = { x = bx, y = 1, w = #badge, h = 1 }
     end
     term.redirect(prev)
   end
@@ -340,6 +349,13 @@ return function(env)
   end
 
   function wm.notify(msg, seconds)
+    -- everything goes in the list; alerts (shown 4 seconds or longer) also count as unread
+    local n = hollow.notices
+    local important = (seconds or 3) >= 4
+    table.insert(n.list, 1, { text = msg, day = os.day(), time = textutils.formatTime(os.time(), false), important = important })
+    while #n.list > 100 do table.remove(n.list) end
+    if important then n.unread = n.unread + 1 end
+    os.queueEvent("hollow_notices")
     toast = msg
     toastTimer = os.startTimer(seconds or 3)
     drawBar()
@@ -420,6 +436,13 @@ return function(env)
   end
 
   local function barClick(x)
+    if noticeBtn and ui.hit(noticeBtn, x, 1) then
+      for _, p in ipairs(procs) do
+        if p.title == "Alerts" then focus(p); return end
+      end
+      wm.openApp("alerts")
+      return
+    end
     if updateBtn and ui.hit(updateBtn, x, 1) then
       if hollow.confirmNative("Restart to update", "HollowOS " .. tostring(hollow.updater.installed)
           .. " is installed. Close all apps and restart now?") then os.reboot() end

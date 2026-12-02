@@ -1,16 +1,16 @@
--- HollowOS 1.7.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.8.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.7.0"
+local VERSION = "1.8.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.7.0"
+local VERSION = "1.8.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -323,12 +323,14 @@ local apps = {
   { id = "security",  name = "Security",  icon = "!!", bg = colors.yellow,    fg = colors.black },
   { id = "storage",   name = "Storage",   icon = "RS", bg = colors.brown,     fg = colors.white },
   { id = "fusion",    name = "Fusion",    icon = "Fu", bg = colors.cyan,      fg = colors.black },
+  { id = "power",     name = "Power",     icon = "+-", bg = colors.red,       fg = colors.yellow },
   { id = "monitors",  name = "Monitors",  icon = "TV", bg = colors.pink,      fg = colors.black },
   { id = "lua",       name = "Lua",       icon = "Lu", bg = colors.blue,      fg = colors.lightBlue },
   { id = "system",    name = "System",    icon = "%%", bg = colors.green,      fg = colors.black },
   { id = "devices",   name = "Devices",   icon = "<>", bg = colors.orange,    fg = colors.black },
   { id = "redstone",  name = "Redstone",  icon = "Rd", bg = colors.red,       fg = colors.white },
   { id = "chat",      name = "Chat",      icon = "@",  bg = colors.lime,     fg = colors.black },
+  { id = "alerts",    name = "Alerts",    icon = "\4", bg = colors.yellow,    fg = colors.black },
   { id = "settings",  name = "Settings",  icon = "**", bg = colors.lightGray, fg = colors.black },
 }
 for _, a in ipairs(apps) do a.path = ROOT .. "/apps/" .. a.id .. ".lua" end
@@ -401,6 +403,8 @@ local function main()
       { title = "Monitor boards", path = svc .. "monitors.lua" },
       { title = "Map", path = svc .. "map.lua" },
       { title = "Colony", path = svc .. "colony.lua" },
+      { title = "Power", path = svc .. "power.lua" },
+      { title = "Discord", path = svc .. "discord.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
     },
     lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,
@@ -425,6 +429,98 @@ if not ok then
     os.reboot()
   end
   print("Dropping to the CraftOS shell. Type 'reboot' to try again.")
+end
+]] },
+  { path = "hollow/apps/alerts.lua", data = [[
+-- HollowOS Alerts: every notification, newest first, and Discord alerts.
+local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
+local notices = hollow.notices or { list = {}, unread = 0 }
+local scroll = 0
+local btns = {}
+
+local function markRead()
+  if notices.unread > 0 then
+    notices.unread = 0
+    os.queueEvent("hollow_redraw")
+  end
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  ui.header("Alerts", #notices.list .. " recent")
+  local list = notices.list
+  local rows = h - 3
+  scroll = math.max(0, math.min(scroll, math.max(0, #list - rows)))
+  for i = 1, rows do
+    local n = list[i + scroll]
+    if not n then break end
+    local y = 1 + i
+    local stamp = n.time
+    ui.text(2, y, stamp, theme.dim, theme.bg)
+    ui.text(3 + #stamp, y, ui.trunc(n.text, w - #stamp - 3), n.important and colors.yellow or theme.text, theme.bg)
+  end
+  if #list == 0 then ui.text(2, 3, "Nothing yet. Alerts from every app show up here.", theme.dim, theme.bg) end
+
+  -- Discord
+  local dc = cfg.discord or {}
+  ui.fill(1, h - 1, w, 1, theme.panel)
+  local dis = hollow.discord
+  local status
+  if not dc.url then status = "Discord: not set up"
+  elseif dis and dis.lastError then status = "Discord: " .. dis.lastError
+  else status = "Discord: " .. (dc.level == "all" and "everything" or "alerts only") .. (dis and dis.sent > 0 and (", " .. dis.sent .. " sent") or "") end
+  ui.text(2, h - 1, ui.trunc(status, w - 2), (dis and dis.lastError) and theme.err or theme.moon, theme.panel)
+  ui.fill(1, h, w, 1, theme.panel)
+  local items = { { id = "hook", label = dc.url and "Webhook" or "Set up Discord" } }
+  if dc.url then
+    items[#items + 1] = { id = "level", label = dc.level == "all" and "Everything" or "Alerts only", bg = theme.bar, fg = theme.text }
+    items[#items + 1] = { id = "test", label = "Test", bg = theme.bar, fg = theme.text }
+  end
+  items[#items + 1] = { id = "clear", label = "Clear", bg = theme.bar, fg = theme.err }
+  btns = ui.buttonRow(2, h, items, w)
+end
+
+local function act(id)
+  cfg.discord = cfg.discord or {}
+  local dc = cfg.discord
+  if id == "hook" then
+    local url = ui.prompt("Discord webhook",
+      "In Discord: channel settings > Integrations > Webhooks > New Webhook > Copy Webhook URL. Paste it here (Ctrl+V). Empty turns it off.",
+      dc.url or "")
+    if url == nil then return end
+    url = url:gsub("%s", "")
+    if url == "" then dc.url = nil
+    elseif not url:match("^https://[%w%.]*discord%.com/api/webhooks/") and not url:match("^https://[%w%.]*discordapp%.com/api/webhooks/") then
+      ui.alert("Discord webhook", "That doesn't look like a Discord webhook URL. It starts with https://discord.com/api/webhooks/")
+      return
+    else dc.url = url end
+    hollow.saveConfig()
+    if dc.url and hollow.discord then hollow.discord.test() end
+  elseif id == "level" then
+    local i = ui.choose("Send to Discord", { "Alerts only (lockdowns, raids, SCRAMs, low power...)", "Everything in the security log" })
+    if i then dc.level = i == 2 and "all" or "alerts"; hollow.saveConfig() end
+  elseif id == "test" then
+    if hollow.discord then hollow.discord.test() end
+  elseif id == "clear" then
+    for i = #notices.list, 1, -1 do notices.list[i] = nil end
+    notices.unread = 0
+    os.queueEvent("hollow_redraw")
+  end
+end
+
+markRead()
+draw()
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "hollow_notices" then markRead(); draw()
+  elseif e == "hollow_discord_status" or e == "term_resize" then draw()
+  elseif e == "mouse_click" then
+    local id = ui.hitAny(btns, x, y)
+    if id then act(id) end
+    draw()
+  elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw()
+  end
 end
 ]] },
   { path = "hollow/apps/browser.lua", data = [[
@@ -1766,6 +1862,7 @@ local CHOICES = {
   { id = "fusion", label = "Fusion reactor" },
   { id = "map", label = "Map" },
   { id = "colony", label = "MineColonies" },
+  { id = "power", label = "Power" },
   { id = "base", label = "Clock and name" },
   { id = "desktop", label = "HollowOS desktop (touch)" },
 }
@@ -1860,6 +1957,99 @@ while true do
   elseif e == "peripheral" or e == "peripheral_detach" or e == "hollow_monitors" or e == "term_resize" then
     draw()
   end
+end
+]] },
+  { path = "hollow/apps/power.lua", data = [[
+-- HollowOS Power: every battery, cell and induction matrix the computer can see.
+local ui, theme = hollow.ui, hollow.theme
+local pw = hollow.power
+local scroll = 0
+
+local function fe(n)
+  n = n or 0
+  local a = math.abs(n)
+  if a >= 1e12 then return string.format("%.2fT", n / 1e12) end
+  if a >= 1e9 then return string.format("%.2fG", n / 1e9) end
+  if a >= 1e6 then return string.format("%.2fM", n / 1e6) end
+  if a >= 1e3 then return string.format("%.1fk", n / 1e3) end
+  return tostring(math.floor(n + 0.5))
+end
+
+local function dur(s)
+  if not s then return nil end
+  s = math.floor(s)
+  local f = math.floor
+  if s >= 86400 then return string.format("%dd %dh", f(s / 86400), f(s % 86400 / 3600)) end
+  if s >= 3600 then return string.format("%dh %02dm", f(s / 3600), f(s % 3600 / 60)) end
+  return string.format("%dm %02ds", f(s / 60), s % 60)
+end
+
+local function bar(x, y, w, frac, colour)
+  frac = math.max(0, math.min(1, frac or 0))
+  ui.fill(x, y, w, 1, theme.panel)
+  ui.fill(x, y, math.floor(w * frac + 0.5), 1, colour)
+end
+
+local function colourFor(frac)
+  if frac < 0.15 then return theme.err elseif frac < 0.4 then return colors.yellow end
+  return theme.ok
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  ui.header("Power", #pw.devices .. " storage" .. (#pw.devices == 1 and "" or "s"))
+  if #pw.devices == 0 then
+    local lines = ui.wrap("No energy storage found. Connect batteries, energy cells or a Mekanism induction matrix port to this computer: touching it, or through wired modems (right-click each modem so it turns red). Any block that stores Forge Energy works.", w - 3)
+    for i, l in ipairs(lines) do ui.text(2, 2 + i, l, theme.dim, theme.bg) end
+    return
+  end
+  -- totals
+  local frac = pw.capacity > 0 and pw.stored / pw.capacity or 0
+  local pct = math.floor(frac * 100 + 0.5) .. "%"
+  ui.text(2, 3, "Stored", theme.dim, theme.bg)
+  local tot = fe(pw.stored) .. " / " .. fe(pw.capacity) .. " FE"
+  ui.text(w - #tot, 3, tot, theme.text, theme.bg)
+  bar(2, 4, w - 7, frac, colourFor(frac))
+  ui.text(w - #pct, 4, pct, colourFor(frac), theme.bg)
+  local rate = (pw.rate >= 0 and "+" or "") .. fe(pw.rate) .. " FE/t"
+  ui.text(2, 5, rate, pw.rate > 0.5 and theme.ok or (pw.rate < -0.5 and theme.err or theme.dim), theme.bg)
+  local t, kind = pw.eta()
+  if t then
+    local s = (kind == "full" and "full in " or "empty in ") .. dur(t)
+    ui.text(w - #s, 5, s, kind == "full" and theme.ok or theme.err, theme.bg)
+  end
+  -- each storage
+  ui.fill(1, 7, w, 1, theme.panel)
+  ui.text(2, 7, "Storage", theme.dim, theme.panel)
+  local y = 8
+  local per = 2
+  local rows = math.floor((h - y + 1) / per)
+  scroll = math.max(0, math.min(scroll, math.max(0, #pw.devices - rows)))
+  for i = 1 + scroll, #pw.devices do
+    if y + 1 > h then break end
+    local d = pw.devices[i]
+    local f = d.capacity > 0 and d.stored / d.capacity or 0
+    local r = (d.rate or 0)
+    local right = math.floor(f * 100 + 0.5) .. "%  " .. (r >= 0 and "+" or "") .. fe(r) .. "/t"
+    ui.text(2, y, ui.trunc(d.label, w - #right - 4), theme.text, theme.bg)
+    ui.text(w - #right, y, right, r < -0.5 and theme.err or (r > 0.5 and theme.ok or theme.dim), theme.bg)
+    bar(2, y + 1, w - 2, f, colourFor(f))
+    y = y + per
+  end
+end
+
+if not pw then
+  ui.clear(theme.bg); ui.header("Power")
+  ui.text(2, 3, "The power service isn't running.", theme.err, theme.bg)
+  os.pullEvent("key")
+  return
+end
+draw()
+while true do
+  local e, a = os.pullEvent()
+  if e == "hollow_power" or e == "term_resize" then draw()
+  elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw() end
 end
 ]] },
   { path = "hollow/apps/redstone.lua", data = [[
@@ -2232,7 +2422,7 @@ local function draw()
   rows = {}
   local y = 3
   -- one blank line between rows when they fit, none when they don't
-  local gap = (h >= 3 + 8 * 2 + 3) and 2 or 1
+  local gap = (h >= 3 + 9 * 2 + 3) and 2 or 1
   local function item(id, label, value, valueCol)
     ui.fill(1, y, w, 1, theme.panel)
     local v = ui.trunc(value, math.max(4, math.floor(w / 3)))
@@ -2249,6 +2439,7 @@ local function draw()
   item("password", "Password", hollow.hasPassword() and "Change" or "Not set")
   item("login", "Ask for password at boot", (cfg.requireLogin and hollow.hasPassword()) and "On" or "Off")
   item("splash", "Boot splash", cfg.splash and "On" or "Off")
+  item("backup", "Backup to disk", "Back up / Restore")
   local up = hollow.updater
   if up then
     local modes = { auto = "Automatic", ask = "Ask first", manual = "Only when I check" }
@@ -2292,6 +2483,81 @@ local function changePassword()
   hollow.notify(pw == "" and "Password removed" or "Password changed")
 end
 
+-- Backups: /hollow/data (settings, password, waypoints, bookmarks, security, logs) <-> a floppy disk
+local function findDisk()
+  for _, name in ipairs(peripheral.getNames()) do
+    if peripheral.getType(name) == "drive" and disk.hasData(name) then
+      return disk.getMountPath(name), name
+    end
+  end
+end
+
+local function copyTree(from, to)
+  if fs.exists(to) then fs.delete(to) end
+  fs.copy(from, to)
+end
+
+local function backupMenu()
+  local mount, drive = findDisk()
+  if not mount then
+    ui.alert("Backups", "Put a floppy disk in a disk drive next to this computer (or connected through a wired modem), then try again.")
+    return
+  end
+  local dest = "/" .. mount .. "/hollow-backup"
+  local has = fs.exists(dest .. "/data")
+  local opts = { "Back up this computer to the disk" }
+  if has then opts[2] = "Restore from the disk (replaces this computer's settings)" end
+  local i = ui.choose("Backups", opts)
+  if i == 1 then
+    if not fs.exists("/hollow/data") then ui.alert("Backups", "Nothing to back up yet."); return end
+    hollow.saveConfig()
+    local need = 0
+    local function size(p)
+      if fs.isDir(p) then for _, f in ipairs(fs.list(p)) do size(fs.combine(p, f)) end else need = need + fs.getSize(p) end
+    end
+    size("/hollow/data")
+    local free = fs.getFreeSpace("/" .. mount)
+    if has then -- the old backup is replaced, so its space counts as free
+      local old = need; need = 0; size(dest); free = free + need; need = old
+    end
+    if need > free then
+      ui.alert("Backups", "The disk is too full. It needs about " .. math.ceil(need / 1024) .. " KB free.")
+      return
+    end
+    local ok, err = pcall(copyTree, "/hollow/data", dest .. "/data")
+    if not ok then ui.alert("Backups", "The backup failed: " .. tostring(err)); return end
+    local f = fs.open(dest .. "/info", "w")
+    f.write(textutils.serialize({
+      from = os.getComputerLabel() or ("Computer #" .. os.getComputerID()),
+      id = os.getComputerID(), version = hollow.version, day = os.day(),
+    }))
+    f.close()
+    pcall(disk.setLabel, drive, "HollowOS backup")
+    hollow.notify("Backed up to the disk")
+  elseif i == 2 then
+    local info = {}
+    if fs.exists(dest .. "/info") then
+      local f = fs.open(dest .. "/info", "r"); info = textutils.unserialize(f.readAll()) or {}; f.close()
+    end
+    local msg = "Restore the backup" .. (info.from and (" from " .. info.from) or "") ..
+      (info.day and (" (day " .. info.day .. ")") or "") ..
+      "? This computer's settings, password, waypoints and logs are replaced, then it restarts."
+    if not ui.confirm("Restore", msg, "Restore") then return end
+    if fs.exists("/hollow/data") then
+      if fs.exists("/hollow/data.old") then fs.delete("/hollow/data.old") end
+      fs.move("/hollow/data", "/hollow/data.old")
+    end
+    local ok, err = pcall(fs.copy, dest .. "/data", "/hollow/data")
+    if not ok then
+      if fs.exists("/hollow/data.old") then fs.move("/hollow/data.old", "/hollow/data") end
+      ui.alert("Restore", "The restore failed: " .. tostring(err))
+      return
+    end
+    if fs.exists("/hollow/data.old") then fs.delete("/hollow/data.old") end
+    os.reboot()
+  end
+end
+
 local function act(id)
   if id == "accent" then
     local opts = {}
@@ -2324,6 +2590,8 @@ local function act(id)
     elseif up.state ~= "checking" and up.state ~= "downloading" and up.state ~= "installing" then
       os.queueEvent("hollow_update_check", "install")
     end
+  elseif id == "backup" then
+    backupMenu()
   elseif id == "splash" then
     cfg.splash = not cfg.splash
     hollow.saveConfig()
@@ -3646,7 +3914,8 @@ return function(env)
   local focused = nil  -- nil = desktop
   local menu = nil
   local tabRects, menuBtn, desktopTiles = {}, nil, {}
-  local updateBtn = nil
+  local updateBtn, noticeBtn = nil, nil
+  hollow.notices = hollow.notices or { list = {}, unread = 0 }
   local toast, toastTimer
   local clockTimer
   local running = true
@@ -3669,7 +3938,7 @@ return function(env)
     else ui.text(1, 1, label, theme.onAccent, theme.accent) end
 
     local right
-    updateBtn = nil
+    updateBtn, noticeBtn = nil, nil
     local updateReady = hollow.updater and hollow.updater.ready
     if toast then right = " " .. toast .. " "
     elseif updateReady then right = W >= 40 and " Restart to update " or " Update "
@@ -3679,12 +3948,16 @@ return function(env)
     end
     right = ui.trunc(right, math.max(0, math.floor(W / 2)))
     local rx = W - #right + 1
+    -- unread alerts: a badge just left of the clock (room is kept for it before the tabs)
+    local unread = hollow.notices.unread
+    local badge = (unread > 0 and not toast) and (" \4" .. (unread > 99 and "99+" or tostring(unread)) .. " ") or ""
+    local bx = rx - #badge
 
     local x = menuBtn.w + 2
     tabRects = {}
     local n = #procs
     if n > 0 then
-      local avail = rx - x - 1
+      local avail = bx - x - 1
       -- each tab is " title x" plus a 1-cell gap = title + 4
       local per = math.min(W >= 40 and 12 or 7, math.floor(avail / n) - 4)
       local first, last = 1, n
@@ -3707,7 +3980,7 @@ return function(env)
         tabRects[#tabRects + 1] = { x = x, y = 1, w = #t, h = 1, proc = p, closeX = x + #t - 1 }
         x = x + #t + 1
       end
-      if last < n then ui.text(math.min(x, rx - 1), 1, "\187", theme.moon, theme.bar) end
+      if last < n then ui.text(math.min(x, bx - 1), 1, "\187", theme.moon, theme.bar) end
     end
     local alert = (not toast) and hollow.security and hollow.security.locked
     if updateReady and not toast then
@@ -3715,6 +3988,10 @@ return function(env)
       updateBtn = { x = rx, y = 1, w = #right, h = 1 }
     else
       ui.text(rx, 1, right, alert and theme.err or (toast and theme.moon or theme.text), theme.bar)
+    end
+    if #badge > 0 and bx > menuBtn.w + 1 then
+      ui.text(bx, 1, badge, colors.black, colors.yellow)
+      noticeBtn = { x = bx, y = 1, w = #badge, h = 1 }
     end
     term.redirect(prev)
   end
@@ -3972,6 +4249,13 @@ return function(env)
   end
 
   function wm.notify(msg, seconds)
+    -- everything goes in the list; alerts (shown 4 seconds or longer) also count as unread
+    local n = hollow.notices
+    local important = (seconds or 3) >= 4
+    table.insert(n.list, 1, { text = msg, day = os.day(), time = textutils.formatTime(os.time(), false), important = important })
+    while #n.list > 100 do table.remove(n.list) end
+    if important then n.unread = n.unread + 1 end
+    os.queueEvent("hollow_notices")
     toast = msg
     toastTimer = os.startTimer(seconds or 3)
     drawBar()
@@ -4052,6 +4336,13 @@ return function(env)
   end
 
   local function barClick(x)
+    if noticeBtn and ui.hit(noticeBtn, x, 1) then
+      for _, p in ipairs(procs) do
+        if p.title == "Alerts" then focus(p); return end
+      end
+      wm.openApp("alerts")
+      return
+    end
     if updateBtn and ui.hit(updateBtn, x, 1) then
       if hollow.confirmNative("Restart to update", "HollowOS " .. tostring(hollow.updater.installed)
           .. " is installed. Close all apps and restart now?") then os.reboot() end
@@ -4308,6 +4599,83 @@ while true do
     timer = os.startTimer(POLL)
   elseif e == "hollow_colony_poll" or e == "peripheral" or e == "peripheral_detach" then
     refresh()
+  end
+end
+]] },
+  { path = "hollow/services/discord.lua", data = [[
+-- HollowOS service: posts alerts to a Discord channel through a webhook.
+-- Everything important already goes through the security log (lockdowns, sensors, wormholes,
+-- raids, SCRAMs, low power or stock, updates); this forwards those entries.
+
+local cfg = hollow.config
+cfg.discord = cfg.discord or {}
+local dc = cfg.discord
+dc.level = dc.level or "alerts"   -- "alerts" (red entries only) or "all"
+
+local queue = {}
+local dis = { lastError = nil, sent = 0 }
+hollow.discord = dis
+
+local COLOURS = { alert = 0xEF5B6B, ok = 0x5CCB8A, info = 0x8656F3 }
+
+local function post(text, kind)
+  if not http then return false, "The internet is turned off for computers on this server" end
+  if not dc.url or not dc.url:match("^https://[%w%.]*discord%.com/api/webhooks/") and not dc.url:match("^https://[%w%.]*discordapp%.com/api/webhooks/") then
+    return false, "No Discord webhook set"
+  end
+  local body = textutils.serializeJSON({
+    username = "HollowOS",
+    embeds = { {
+      title = (kind == "alert" and "Alert" or (kind == "ok" and "All clear" or "Notice")),
+      description = text,
+      color = COLOURS[kind] or COLOURS.info,
+      footer = { text = (os.getComputerLabel() or ("Computer #" .. os.getComputerID())) .. " - HollowOS " .. hollow.version },
+    } },
+  })
+  local ok, res, err = pcall(http.post, dc.url, body, { ["Content-Type"] = "application/json" })
+  if not ok then return false, tostring(res) end
+  if not res then return false, tostring(err) end
+  res.close()
+  return true
+end
+
+-- For the Alerts app's Test button.
+function dis.test()
+  queue[#queue + 1] = { text = "HollowOS is connected to this channel.", kind = "ok", test = true }
+  os.queueEvent("hollow_discord")
+end
+
+local timer = nil
+local function pump()
+  if timer or #queue == 0 then return end
+  local item = table.remove(queue, 1)
+  local ok, err = post(item.text, item.kind)
+  if ok then
+    dis.sent = dis.sent + 1
+    dis.lastError = nil
+    if item.test then hollow.notify("Discord: test message sent") end
+  else
+    dis.lastError = err
+    if item.test then hollow.notify("Discord: " .. tostring(err), 5) end
+  end
+  os.queueEvent("hollow_discord_status")
+  timer = os.startTimer(2) -- Discord allows about 30 messages a minute per webhook: stay well under
+end
+
+while true do
+  local e, a, b = os.pullEvent()
+  if e == "hollow_log" then
+    local text, kind = a, b
+    if dc.url and (kind == "alert" or dc.level == "all") then
+      queue[#queue + 1] = { text = text, kind = kind }
+      while #queue > 20 do table.remove(queue, 1) end
+      pump()
+    end
+  elseif e == "hollow_discord" then
+    pump()
+  elseif e == "timer" and a == timer then
+    timer = nil
+    pump()
   end
 end
 ]] },
@@ -4658,6 +5026,7 @@ local BOARDS = {
   { id = "fusion",   label = "Fusion reactor",   minW = 26, minH = 13 },
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
+  { id = "power",    label = "Power",            minW = 24, minH = 10 },
   { id = "base",     label = "Clock and name",   minW = 16, minH = 5 },
 }
 local byId = {}
@@ -5031,6 +5400,49 @@ local function drawColony(w, h)
   end
 end
 
+local function drawPower(w, h)
+  local pw = hollow.power
+  title(w, "POWER", clock())
+  if not pw or #pw.devices == 0 then
+    bigRow(3, w, "NO STORAGE", theme.text, theme.panel)
+    local lines = ui.wrap("Connect batteries, energy cells or an induction matrix port.", w - 2)
+    for i, l in ipairs(lines) do if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end end
+    return
+  end
+  local frac = pw.capacity > 0 and pw.stored / pw.capacity or 0
+  local col = frac < 0.15 and theme.err or (frac < 0.4 and colors.yellow or theme.ok)
+  local fg = col == theme.err and colors.white or colors.black
+  if frac < 0.15 and pw.rate < 0 and not tick then col, fg = theme.bg, theme.err end
+  bigRow(3, w, pct(frac) .. " STORED", fg, col)
+  local y = 7
+  ui.text(2, y, "STORED", theme.dim, theme.bg)
+  local s = fe(pw.stored) .. " / " .. fe(pw.capacity) .. " FE"
+  ui.text(w - #s, y, s, theme.text, theme.bg)
+  y = y + 1
+  ui.text(2, y, "RATE", theme.dim, theme.bg)
+  local r = (pw.rate < 0 and "-" or "+") .. fe(math.abs(pw.rate)) .. " FE/t"
+  ui.text(w - #r, y, r, pw.rate > 0.5 and theme.ok or (pw.rate < -0.5 and theme.err or theme.text), theme.bg)
+  y = y + 1
+  local t, kind = pw.eta()
+  if t and y <= h then
+    t = math.floor(t)
+    local d = t >= 3600 and string.format("%dh %02dm", math.floor(t / 3600), math.floor(t % 3600 / 60))
+      or string.format("%dm %02ds", math.floor(t / 60), t % 60)
+    ui.text(2, y, kind == "full" and "FULL IN" or "EMPTY IN", theme.dim, theme.bg)
+    ui.text(w - #d, y, d, kind == "full" and theme.ok or theme.err, theme.bg)
+  end
+  y = y + 2
+  for _, d in ipairs(pw.devices) do
+    if y + 1 > h then break end
+    local f = d.capacity > 0 and d.stored / d.capacity or 0
+    local p = pct(f)
+    ui.text(2, y, ui.trunc(d.label, w - #p - 3), theme.text, theme.bg)
+    ui.text(w - #p, y, p, theme.moon, theme.bg)
+    bar(2, y + 1, w - 2, f, f < 0.15 and theme.err or (f < 0.4 and colors.yellow or theme.ok))
+    y = y + 2
+  end
+end
+
 local function drawBase(w, h)
   local name = os.getComputerLabel() or "Darkmoon Hollow"
   title(w, ui.trunc(name, w - 3))
@@ -5040,7 +5452,7 @@ local function drawBase(w, h)
   if h >= 7 then ui.center(h, "Darkmoon Hollow", theme.accent, theme.bg) end
 end
 
-local DRAW = { gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, base = drawBase }
+local DRAW = { gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 
@@ -5265,6 +5677,121 @@ while true do
   end
 end
 ]] },
+  { path = "hollow/services/power.lua", data = [[
+-- HollowOS service: every energy storage the computer can see.
+--   Any Forge-energy block (batteries, cells, capacitors): CC: Tweaked's getEnergy / getEnergyCapacity, in FE.
+--   Mekanism (induction matrix port, energy cubes...): getEnergy / getMaxEnergy, in joules (2.5 J = 1 FE),
+--     plus getLastInput / getLastOutput on the induction matrix.
+-- Rates are worked out from how the stored energy changes between readings.
+
+local POLL = 2
+local J_PER_FE = 2.5
+local SKIP = { fusionReactorLogicAdapter = true, fusionReactorPort = true, rsBridge = true, rs_bridge = true }
+
+local pw = {
+  devices = {},   -- sorted list: { name, type, stored, capacity, rate (FE/t), input, output }
+  stored = 0, capacity = 0, rate = 0,
+  updated = nil,
+}
+hollow.power = pw
+local prev = {} -- name -> { stored, clock }
+
+local function has(methods, m) for _, x in ipairs(methods) do if x == m then return true end end end
+
+local function nice(name, ty)
+  if ty and ty ~= "" and not name:find(ty, 1, true) then
+    local t = ty:match(":(.+)$") or ty
+    t = t:gsub("_", " "):gsub("(%l)(%u)", "%1 %2")
+    return t:sub(1, 1):upper() .. t:sub(2) .. " (" .. name .. ")"
+  end
+  local t = name:gsub("_%d+$", ""):gsub("_", " "):gsub("(%l)(%u)", "%1 %2")
+  return t:sub(1, 1):upper() .. t:sub(2)
+end
+
+local function read(name)
+  local ty = peripheral.getType(name)
+  if SKIP[ty] then return nil end
+  local methods = peripheral.getMethods(name) or {}
+  if not has(methods, "getEnergy") then return nil end
+  local function call(m) local ok, v = pcall(peripheral.call, name, m); if ok then return tonumber(v) end end
+  local d = { name = name, type = ty, label = nice(name, ty) }
+  if has(methods, "getMaxEnergy") then -- Mekanism, in joules
+    d.stored = (call("getEnergy") or 0) / J_PER_FE
+    d.capacity = (call("getMaxEnergy") or 0) / J_PER_FE
+    if has(methods, "getLastInput") then
+      d.input = (call("getLastInput") or 0) / J_PER_FE
+      d.output = (call("getLastOutput") or 0) / J_PER_FE
+    end
+  elseif has(methods, "getEnergyCapacity") then -- Forge energy, through CC: Tweaked
+    d.stored = call("getEnergy") or 0
+    d.capacity = call("getEnergyCapacity") or 0
+  else
+    return nil
+  end
+  if d.capacity <= 0 then return nil end
+  -- rate from the change since the last reading (FE per tick)
+  local now = os.clock()
+  local p = prev[name]
+  if d.input and d.output then
+    d.rate = d.input - d.output
+  elseif p and now > p.clock then
+    -- smoothed, so one uneven reading doesn't make the number jump around
+    local raw = (d.stored - p.stored) / ((now - p.clock) * 20)
+    d.rate = (p.rate or raw) * 0.5 + raw * 0.5
+  else
+    d.rate = 0
+  end
+  prev[name] = { stored = d.stored, clock = now, rate = d.rate }
+  return d
+end
+
+local lowWarned = false
+local function refresh()
+  local list = {}
+  local stored, cap, rate = 0, 0, 0
+  for _, name in ipairs(peripheral.getNames()) do
+    local d = read(name)
+    if d then
+      list[#list + 1] = d
+      stored, cap, rate = stored + d.stored, cap + d.capacity, rate + (d.rate or 0)
+    end
+  end
+  table.sort(list, function(a, b) return a.capacity > b.capacity end)
+  pw.devices, pw.stored, pw.capacity, pw.rate = list, stored, cap, rate
+  pw.updated = os.clock()
+  -- a warning when the bank runs low
+  local frac = cap > 0 and stored / cap or 1
+  if cap > 0 and frac < 0.1 and rate < 0 and not lowWarned then
+    lowWarned = true
+    hollow.notify("Power low: " .. math.floor(frac * 100) .. "% and draining", 6)
+    if hollow.security then hollow.security.addLog("Power low: " .. math.floor(frac * 100) .. "% stored", "alert") end
+  elseif frac > 0.2 then
+    lowWarned = false
+  end
+  os.queueEvent("hollow_power")
+end
+
+-- "2h 14m" until full or empty at the current rate, or nil
+function pw.eta()
+  if pw.rate > 0.5 and pw.capacity > pw.stored then
+    return (pw.capacity - pw.stored) / pw.rate / 20, "full"
+  elseif pw.rate < -0.5 and pw.stored > 0 then
+    return pw.stored / -pw.rate / 20, "empty"
+  end
+end
+
+refresh()
+local timer = os.startTimer(POLL)
+while true do
+  local e, a = os.pullEvent()
+  if e == "timer" and a == timer then
+    refresh()
+    timer = os.startTimer(POLL)
+  elseif e == "peripheral" or e == "peripheral_detach" then
+    refresh()
+  end
+end
+]] },
   { path = "hollow/services/security.lua", data = [[
 -- HollowOS service: base security over redstone.
 -- SecurityCraft keypads, keycard readers, retinal scanners and laser blocks give off
@@ -5317,6 +5844,7 @@ function sec.addLog(text, kind)
   while #sec.log > LOG_MAX do table.remove(sec.log, 1) end
   saveLog()
   os.queueEvent("hollow_security")
+  os.queueEvent("hollow_log", text, kind or "info") -- Discord and anything else listening
 end
 
 function sec.clearLog()

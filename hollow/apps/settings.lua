@@ -10,7 +10,7 @@ local function draw()
   rows = {}
   local y = 3
   -- one blank line between rows when they fit, none when they don't
-  local gap = (h >= 3 + 8 * 2 + 3) and 2 or 1
+  local gap = (h >= 3 + 9 * 2 + 3) and 2 or 1
   local function item(id, label, value, valueCol)
     ui.fill(1, y, w, 1, theme.panel)
     local v = ui.trunc(value, math.max(4, math.floor(w / 3)))
@@ -27,6 +27,7 @@ local function draw()
   item("password", "Password", hollow.hasPassword() and "Change" or "Not set")
   item("login", "Ask for password at boot", (cfg.requireLogin and hollow.hasPassword()) and "On" or "Off")
   item("splash", "Boot splash", cfg.splash and "On" or "Off")
+  item("backup", "Backup to disk", "Back up / Restore")
   local up = hollow.updater
   if up then
     local modes = { auto = "Automatic", ask = "Ask first", manual = "Only when I check" }
@@ -70,6 +71,81 @@ local function changePassword()
   hollow.notify(pw == "" and "Password removed" or "Password changed")
 end
 
+-- Backups: /hollow/data (settings, password, waypoints, bookmarks, security, logs) <-> a floppy disk
+local function findDisk()
+  for _, name in ipairs(peripheral.getNames()) do
+    if peripheral.getType(name) == "drive" and disk.hasData(name) then
+      return disk.getMountPath(name), name
+    end
+  end
+end
+
+local function copyTree(from, to)
+  if fs.exists(to) then fs.delete(to) end
+  fs.copy(from, to)
+end
+
+local function backupMenu()
+  local mount, drive = findDisk()
+  if not mount then
+    ui.alert("Backups", "Put a floppy disk in a disk drive next to this computer (or connected through a wired modem), then try again.")
+    return
+  end
+  local dest = "/" .. mount .. "/hollow-backup"
+  local has = fs.exists(dest .. "/data")
+  local opts = { "Back up this computer to the disk" }
+  if has then opts[2] = "Restore from the disk (replaces this computer's settings)" end
+  local i = ui.choose("Backups", opts)
+  if i == 1 then
+    if not fs.exists("/hollow/data") then ui.alert("Backups", "Nothing to back up yet."); return end
+    hollow.saveConfig()
+    local need = 0
+    local function size(p)
+      if fs.isDir(p) then for _, f in ipairs(fs.list(p)) do size(fs.combine(p, f)) end else need = need + fs.getSize(p) end
+    end
+    size("/hollow/data")
+    local free = fs.getFreeSpace("/" .. mount)
+    if has then -- the old backup is replaced, so its space counts as free
+      local old = need; need = 0; size(dest); free = free + need; need = old
+    end
+    if need > free then
+      ui.alert("Backups", "The disk is too full. It needs about " .. math.ceil(need / 1024) .. " KB free.")
+      return
+    end
+    local ok, err = pcall(copyTree, "/hollow/data", dest .. "/data")
+    if not ok then ui.alert("Backups", "The backup failed: " .. tostring(err)); return end
+    local f = fs.open(dest .. "/info", "w")
+    f.write(textutils.serialize({
+      from = os.getComputerLabel() or ("Computer #" .. os.getComputerID()),
+      id = os.getComputerID(), version = hollow.version, day = os.day(),
+    }))
+    f.close()
+    pcall(disk.setLabel, drive, "HollowOS backup")
+    hollow.notify("Backed up to the disk")
+  elseif i == 2 then
+    local info = {}
+    if fs.exists(dest .. "/info") then
+      local f = fs.open(dest .. "/info", "r"); info = textutils.unserialize(f.readAll()) or {}; f.close()
+    end
+    local msg = "Restore the backup" .. (info.from and (" from " .. info.from) or "") ..
+      (info.day and (" (day " .. info.day .. ")") or "") ..
+      "? This computer's settings, password, waypoints and logs are replaced, then it restarts."
+    if not ui.confirm("Restore", msg, "Restore") then return end
+    if fs.exists("/hollow/data") then
+      if fs.exists("/hollow/data.old") then fs.delete("/hollow/data.old") end
+      fs.move("/hollow/data", "/hollow/data.old")
+    end
+    local ok, err = pcall(fs.copy, dest .. "/data", "/hollow/data")
+    if not ok then
+      if fs.exists("/hollow/data.old") then fs.move("/hollow/data.old", "/hollow/data") end
+      ui.alert("Restore", "The restore failed: " .. tostring(err))
+      return
+    end
+    if fs.exists("/hollow/data.old") then fs.delete("/hollow/data.old") end
+    os.reboot()
+  end
+end
+
 local function act(id)
   if id == "accent" then
     local opts = {}
@@ -102,6 +178,8 @@ local function act(id)
     elseif up.state ~= "checking" and up.state ~= "downloading" and up.state ~= "installing" then
       os.queueEvent("hollow_update_check", "install")
     end
+  elseif id == "backup" then
+    backupMenu()
   elseif id == "splash" then
     cfg.splash = not cfg.splash
     hollow.saveConfig()

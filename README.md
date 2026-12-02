@@ -1,4 +1,4 @@
-# HollowOS 1.7.0
+# HollowOS 1.8.0
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
@@ -43,6 +43,7 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 - **Login and lock screen.** Passwords are stored as salted SHA-256 hashes, never in plain text.
 - **Desktop** with app tiles, a starfield and the moon.
 - **Top bar:** the Hollow menu, a tab for each open app (click × to close) and the in-game clock.
+  A yellow badge (♦ and a number) counts alerts you haven't seen; click it to open Alerts.
 - **Multitasking.** Every app runs at the same time in its own tab; Ctrl+T closes only the app in front.
 
 ### Apps
@@ -64,8 +65,10 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Security | Base lockdown over redstone: sensors, lockdown outputs, auto-lock on incoming wormholes, siren, and a log. |
 | Storage | Your Refined Storage network through an RS Bridge: search, export, craft, and a watch list with low-stock alerts. |
 | Fusion | Your Mekanism Fusion Reactor: status, output, plasma and casing temperature, fuel and coolant, injection rate, SCRAM, and auto-SCRAM safety. |
-| Monitors | Pick what each monitor shows: Stargate, security, storage or clock boards, or the whole HollowOS desktop. |
-| Settings | Accent colour (Moonfire, Magenta, Moonlight), computer name, username, password, login at boot, splash. |
+| Power | Every battery, energy cell and Mekanism induction matrix the computer can see: totals, charge or drain in FE/t, and time until full or empty. |
+| Alerts | Every pop-up HollowOS has shown, newest first, and Discord alerts. |
+| Monitors | Pick what each monitor shows: Stargate, security, storage, fusion, power, map, colony or clock boards, or the whole HollowOS desktop. |
+| Settings | Accent colour (Moonfire, Magenta, Moonlight), computer name, username, password, login at boot, splash, backups and updates. |
 
 ## Stargate
 
@@ -186,6 +189,45 @@ maps), so it shows the things ComputerCraft can locate:
 on the right shows each marker's distance and direction; click one to jump to it. The dots
 mark chunk corners (or bigger steps when zoomed out), and the scale is in the corner.
 
+## Power
+
+![Power](docs/preview-power.png)
+
+Power finds every energy storage attached to the computer, next to it or through wired modems
+(right-click each modem so it turns red):
+
+- **Any Forge Energy block:** batteries, energy cells, capacitors, Mekanism energy cubes and more,
+  read through CC: Tweaked in FE.
+- **Mekanism induction matrix:** put a computer next to an **Induction Port**. Mekanism counts in
+  joules; HollowOS converts to FE (2.5 J = 1 FE) and uses the matrix's own input and output.
+
+The top shows the total stored, the net rate in FE/t and how long until it's full or empty; below
+that is each storage with its own bar and rate. When everything drops below 10% and is still
+draining, HollowOS raises an alert. There's a **Power** monitor board too.
+
+## Alerts and Discord
+
+Every pop-up is kept in **Alerts** (the last 100). Important ones (lockdowns, sensors, raids,
+SCRAMs, low power, low stock) count towards the yellow badge on the top bar until you open Alerts.
+
+**Discord:** HollowOS can post alerts to a Discord channel, so you hear about a raid or an
+incoming wormhole when you're not in-game.
+
+1. In Discord: channel settings → **Integrations** → **Webhooks** → **New Webhook** → **Copy Webhook URL**.
+2. In HollowOS: **Alerts** → **Set up Discord**, paste the URL (Ctrl+V) and press Enter. A test
+   message is sent straight away.
+3. **Alerts only** sends red security-log entries; switch it to **Everything** for the whole log.
+
+It needs the server to allow HTTP to `discord.com` (it does by default). Keep the webhook URL
+private: anyone with it can post to that channel.
+
+## Backups
+
+**Settings** → **Backup to disk** copies everything HollowOS keeps in `/hollow/data` (settings,
+password, waypoints, bookmarks, security setup, monitor boards and logs) to a floppy disk in a
+disk drive next to the computer. On another computer, put the disk in and choose **Restore from
+the disk**; it replaces that computer's settings and restarts. Note the password goes with it.
+
 ## Fusion reactor (Mekanism)
 
 Put a **Fusion Reactor Logic Adapter** in the reactor's wall (a Fusion Reactor Port works too)
@@ -221,6 +263,8 @@ Use advanced monitors. Open **Monitors** and tap a monitor to choose what it sho
 - **Map:** the live map, zoomed to fit everyone in this dimension, with names.
 - **MineColonies:** citizens and happiness, idle and hungry counts, open requests, and a flashing
   **RAID!** during raids.
+- **Power:** the total stored in big letters (flashing red when it's nearly empty and draining),
+  the rate, the time until full or empty, and each storage.
 - **Clock and name:** the in-game time and the computer's name.
 - **HollowOS desktop:** the whole OS on the monitor, used by touch. Type on the computer. This
   applies after a restart.

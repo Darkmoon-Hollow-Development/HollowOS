@@ -1,0 +1,90 @@
+-- HollowOS Alerts: every notification, newest first, and Discord alerts.
+local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
+local notices = hollow.notices or { list = {}, unread = 0 }
+local scroll = 0
+local btns = {}
+
+local function markRead()
+  if notices.unread > 0 then
+    notices.unread = 0
+    os.queueEvent("hollow_redraw")
+  end
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  ui.header("Alerts", #notices.list .. " recent")
+  local list = notices.list
+  local rows = h - 3
+  scroll = math.max(0, math.min(scroll, math.max(0, #list - rows)))
+  for i = 1, rows do
+    local n = list[i + scroll]
+    if not n then break end
+    local y = 1 + i
+    local stamp = n.time
+    ui.text(2, y, stamp, theme.dim, theme.bg)
+    ui.text(3 + #stamp, y, ui.trunc(n.text, w - #stamp - 3), n.important and colors.yellow or theme.text, theme.bg)
+  end
+  if #list == 0 then ui.text(2, 3, "Nothing yet. Alerts from every app show up here.", theme.dim, theme.bg) end
+
+  -- Discord
+  local dc = cfg.discord or {}
+  ui.fill(1, h - 1, w, 1, theme.panel)
+  local dis = hollow.discord
+  local status
+  if not dc.url then status = "Discord: not set up"
+  elseif dis and dis.lastError then status = "Discord: " .. dis.lastError
+  else status = "Discord: " .. (dc.level == "all" and "everything" or "alerts only") .. (dis and dis.sent > 0 and (", " .. dis.sent .. " sent") or "") end
+  ui.text(2, h - 1, ui.trunc(status, w - 2), (dis and dis.lastError) and theme.err or theme.moon, theme.panel)
+  ui.fill(1, h, w, 1, theme.panel)
+  local items = { { id = "hook", label = dc.url and "Webhook" or "Set up Discord" } }
+  if dc.url then
+    items[#items + 1] = { id = "level", label = dc.level == "all" and "Everything" or "Alerts only", bg = theme.bar, fg = theme.text }
+    items[#items + 1] = { id = "test", label = "Test", bg = theme.bar, fg = theme.text }
+  end
+  items[#items + 1] = { id = "clear", label = "Clear", bg = theme.bar, fg = theme.err }
+  btns = ui.buttonRow(2, h, items, w)
+end
+
+local function act(id)
+  cfg.discord = cfg.discord or {}
+  local dc = cfg.discord
+  if id == "hook" then
+    local url = ui.prompt("Discord webhook",
+      "In Discord: channel settings > Integrations > Webhooks > New Webhook > Copy Webhook URL. Paste it here (Ctrl+V). Empty turns it off.",
+      dc.url or "")
+    if url == nil then return end
+    url = url:gsub("%s", "")
+    if url == "" then dc.url = nil
+    elseif not url:match("^https://[%w%.]*discord%.com/api/webhooks/") and not url:match("^https://[%w%.]*discordapp%.com/api/webhooks/") then
+      ui.alert("Discord webhook", "That doesn't look like a Discord webhook URL. It starts with https://discord.com/api/webhooks/")
+      return
+    else dc.url = url end
+    hollow.saveConfig()
+    if dc.url and hollow.discord then hollow.discord.test() end
+  elseif id == "level" then
+    local i = ui.choose("Send to Discord", { "Alerts only (lockdowns, raids, SCRAMs, low power...)", "Everything in the security log" })
+    if i then dc.level = i == 2 and "all" or "alerts"; hollow.saveConfig() end
+  elseif id == "test" then
+    if hollow.discord then hollow.discord.test() end
+  elseif id == "clear" then
+    for i = #notices.list, 1, -1 do notices.list[i] = nil end
+    notices.unread = 0
+    os.queueEvent("hollow_redraw")
+  end
+end
+
+markRead()
+draw()
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "hollow_notices" then markRead(); draw()
+  elseif e == "hollow_discord_status" or e == "term_resize" then draw()
+  elseif e == "mouse_click" then
+    local id = ui.hitAny(btns, x, y)
+    if id then act(id) end
+    draw()
+  elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw()
+  end
+end

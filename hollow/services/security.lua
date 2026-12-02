@@ -49,6 +49,7 @@ function sec.addLog(text, kind)
   while #sec.log > LOG_MAX do table.remove(sec.log, 1) end
   saveLog()
   os.queueEvent("hollow_security")
+  os.queueEvent("hollow_log", text, kind or "info") -- Discord and anything else listening
 end
 
 function sec.clearLog()

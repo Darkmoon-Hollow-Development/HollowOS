@@ -16,6 +16,7 @@ local BOARDS = {
   { id = "fusion",   label = "Fusion reactor",   minW = 26, minH = 13 },
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
+  { id = "power",    label = "Power",            minW = 24, minH = 10 },
   { id = "base",     label = "Clock and name",   minW = 16, minH = 5 },
 }
 local byId = {}
@@ -389,6 +390,49 @@ local function drawColony(w, h)
   end
 end
 
+local function drawPower(w, h)
+  local pw = hollow.power
+  title(w, "POWER", clock())
+  if not pw or #pw.devices == 0 then
+    bigRow(3, w, "NO STORAGE", theme.text, theme.panel)
+    local lines = ui.wrap("Connect batteries, energy cells or an induction matrix port.", w - 2)
+    for i, l in ipairs(lines) do if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end end
+    return
+  end
+  local frac = pw.capacity > 0 and pw.stored / pw.capacity or 0
+  local col = frac < 0.15 and theme.err or (frac < 0.4 and colors.yellow or theme.ok)
+  local fg = col == theme.err and colors.white or colors.black
+  if frac < 0.15 and pw.rate < 0 and not tick then col, fg = theme.bg, theme.err end
+  bigRow(3, w, pct(frac) .. " STORED", fg, col)
+  local y = 7
+  ui.text(2, y, "STORED", theme.dim, theme.bg)
+  local s = fe(pw.stored) .. " / " .. fe(pw.capacity) .. " FE"
+  ui.text(w - #s, y, s, theme.text, theme.bg)
+  y = y + 1
+  ui.text(2, y, "RATE", theme.dim, theme.bg)
+  local r = (pw.rate < 0 and "-" or "+") .. fe(math.abs(pw.rate)) .. " FE/t"
+  ui.text(w - #r, y, r, pw.rate > 0.5 and theme.ok or (pw.rate < -0.5 and theme.err or theme.text), theme.bg)
+  y = y + 1
+  local t, kind = pw.eta()
+  if t and y <= h then
+    t = math.floor(t)
+    local d = t >= 3600 and string.format("%dh %02dm", math.floor(t / 3600), math.floor(t % 3600 / 60))
+      or string.format("%dm %02ds", math.floor(t / 60), t % 60)
+    ui.text(2, y, kind == "full" and "FULL IN" or "EMPTY IN", theme.dim, theme.bg)
+    ui.text(w - #d, y, d, kind == "full" and theme.ok or theme.err, theme.bg)
+  end
+  y = y + 2
+  for _, d in ipairs(pw.devices) do
+    if y + 1 > h then break end
+    local f = d.capacity > 0 and d.stored / d.capacity or 0
+    local p = pct(f)
+    ui.text(2, y, ui.trunc(d.label, w - #p - 3), theme.text, theme.bg)
+    ui.text(w - #p, y, p, theme.moon, theme.bg)
+    bar(2, y + 1, w - 2, f, f < 0.15 and theme.err or (f < 0.4 and colors.yellow or theme.ok))
+    y = y + 2
+  end
+end
+
 local function drawBase(w, h)
   local name = os.getComputerLabel() or "Darkmoon Hollow"
   title(w, ui.trunc(name, w - 3))
@@ -398,7 +442,7 @@ local function drawBase(w, h)
   if h >= 7 then ui.center(h, "Darkmoon Hollow", theme.accent, theme.bg) end
 end
 
-local DRAW = { gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, base = drawBase }
+local DRAW = { gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 
