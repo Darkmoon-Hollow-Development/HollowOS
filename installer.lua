@@ -1,16 +1,16 @@
--- HollowOS 1.8.4 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.9.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.8.4"
+local VERSION = "1.9.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.8.4"
+local VERSION = "1.9.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -324,12 +324,14 @@ local apps = {
   { id = "storage",   name = "Storage",   icon = "RS", bg = colors.brown,     fg = colors.white },
   { id = "fusion",    name = "Fusion",    icon = "Fu", bg = colors.cyan,      fg = colors.black },
   { id = "power",     name = "Power",     icon = "+-", bg = colors.red,       fg = colors.yellow },
+  { id = "automation", name = "Automate",   icon = "=>", bg = colors.purple,   fg = colors.yellow },
   { id = "monitors",  name = "Monitors",  icon = "TV", bg = colors.pink,      fg = colors.black },
   { id = "lua",       name = "Lua",       icon = "Lu", bg = colors.blue,      fg = colors.lightBlue },
   { id = "system",    name = "System",    icon = "%%", bg = colors.green,      fg = colors.black },
   { id = "devices",   name = "Devices",   icon = "<>", bg = colors.orange,    fg = colors.black },
   { id = "redstone",  name = "Redstone",  icon = "Rd", bg = colors.red,       fg = colors.white },
   { id = "chat",      name = "Chat",      icon = "@",  bg = colors.lime,     fg = colors.black },
+  { id = "notes",     name = "Notes",     icon = "N:", bg = colors.white,     fg = colors.purple },
   { id = "alerts",    name = "Alerts",    icon = "\4", bg = colors.yellow,    fg = colors.black },
   { id = "settings",  name = "Settings",  icon = "**", bg = colors.lightGray, fg = colors.black },
 }
@@ -405,6 +407,7 @@ local function main()
       { title = "Colony", path = svc .. "colony.lua" },
       { title = "Power", path = svc .. "power.lua" },
       { title = "Discord", path = svc .. "discord.lua" },
+      { title = "Automation", path = svc .. "automation.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
     },
     lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,
@@ -518,6 +521,247 @@ while true do
   elseif e == "mouse_click" then
     local id = ui.hitAny(btns, x, y)
     if id then act(id) end
+    draw()
+  elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw()
+  end
+end
+]] },
+  { path = "hollow/apps/automation.lua", data = [[
+-- HollowOS Automation: "when this, do that" rules, and intruder alerts.
+local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
+local auto = hollow.automation
+local page = "rules"
+local sel, scroll = nil, 0
+local tabs, btns, rows = {}, {}, {}
+
+if not auto then
+  ui.clear(theme.bg); ui.header("Automation")
+  ui.text(2, 3, "The automation service isn't running.", theme.err, theme.bg)
+  os.pullEvent("key")
+  return
+end
+
+local SIDES = { "top", "bottom", "left", "right", "front", "back" }
+
+local function pickOutput(title)
+  local srcs = auto.sources()
+  local src = "computer"
+  if #srcs > 1 then
+    local opts = {}
+    for i, s in ipairs(srcs) do opts[i] = s == "computer" and "This computer" or ("Relay " .. s) end
+    local i = ui.choose(title .. ": where is it wired?", opts)
+    if not i then return end
+    src = srcs[i]
+  end
+  local i = ui.choose(title .. ": which side?", SIDES)
+  if not i then return end
+  return src, SIDES[i]
+end
+
+local function askPercent(title, default)
+  local v = ui.prompt(title, "Percent (1 to 99):", tostring(default))
+  v = tonumber(v)
+  if not v or v < 1 or v > 99 then return end
+  return math.floor(v)
+end
+
+local WHENS = {
+  { kind = "gate_incoming", label = "An incoming wormhole" },
+  { kind = "gate_open", label = "Any wormhole is open" },
+  { kind = "lockdown", label = "The base is locked down" },
+  { kind = "intruder", label = "An intruder is near" },
+  { kind = "raid", label = "The colony is raided" },
+  { kind = "power_below", label = "Power is below a %" },
+  { kind = "power_above", label = "Power is above a %" },
+  { kind = "night", label = "It's night" },
+  { kind = "day", label = "It's day" },
+  { kind = "input", label = "A redstone input is on" },
+}
+local ACTS = {
+  { kind = "on", label = "Power an output (while true)" },
+  { kind = "off", label = "Cut an output (while true)" },
+  { kind = "pulse", label = "Pulse an output once" },
+  { kind = "alert", label = "Alert me (and Discord)" },
+  { kind = "lock", label = "Lock the base down" },
+}
+
+local function addRule()
+  local opts = {}
+  for i, w in ipairs(WHENS) do opts[i] = w.label end
+  local i = ui.choose("When...", opts)
+  if not i then return end
+  local when = { kind = WHENS[i].kind }
+  if when.kind == "power_below" then when.value = askPercent("Power below", 20); if not when.value then return end
+  elseif when.kind == "power_above" then when.value = askPercent("Power above", 90); if not when.value then return end
+  elseif when.kind == "input" then
+    when.source, when.side = pickOutput("Input")
+    if not when.side then return end
+  end
+  opts = {}
+  for j, a in ipairs(ACTS) do opts[j] = a.label end
+  local j = ui.choose("...then", opts)
+  if not j then return end
+  local act = { kind = ACTS[j].kind }
+  if act.kind == "on" or act.kind == "off" or act.kind == "pulse" then
+    act.source, act.side = pickOutput("Output")
+    if not act.side then return end
+  elseif act.kind == "alert" then
+    local t = ui.prompt("Alert", "What should the alert say?", "")
+    if not t or t == "" then return end
+    act.text = t
+  end
+  auto.add(when, act)
+  hollow.notify("Rule added")
+end
+
+local function drawTabs(w)
+  tabs = {}
+  ui.fill(1, 2, w, 1, theme.bg)
+  local x = 2
+  for _, t in ipairs({ { id = "rules", label = "Rules" }, { id = "intruders", label = "Intruders" } }) do
+    local s = " " .. t.label .. " "
+    local on = page == t.id
+    ui.text(x, 2, s, on and theme.onAccent or theme.text, on and theme.accent or theme.panel)
+    tabs[#tabs + 1] = { id = t.id, x = x, y = 2, w = #s, h = 1 }
+    x = x + #s + 1
+  end
+end
+
+local function drawRules(w, h)
+  local rules = cfg.automation.rules
+  rows = {}
+  local top = 4
+  local per = h - top
+  scroll = math.max(0, math.min(scroll, math.max(0, #rules - per)))
+  if #rules == 0 then
+    local help = ui.wrap("No rules yet. Press Add to make one, for example: when an incoming wormhole opens, power the gate room's alarm; or when it's night, power the base lights.", w - 3)
+    for i, l in ipairs(help) do ui.text(2, top + i - 1, l, theme.dim, theme.bg) end
+  end
+  for i = 1, per do
+    local idx = i + scroll
+    local r = rules[idx]
+    if not r then break end
+    local y = top + i - 1
+    local isSel = idx == sel
+    local bg = isSel and theme.accent or theme.bg
+    local fg = isSel and theme.onAccent or (r.enabled == false and theme.dim or theme.text)
+    ui.fill(1, y, w, 1, bg)
+    local on = hollow.automation.active[r.id]
+    local dot = r.enabled == false and "-" or "\7"
+    ui.text(2, y, dot, r.enabled == false and theme.dim or (on and theme.ok or theme.dim), bg)
+    ui.text(4, y, ui.trunc(auto.describe(r), w - 4), fg, bg)
+    rows[#rows + 1] = { idx = idx, x = 1, y = y, w = w, h = 1 }
+  end
+  local items = { { id = "add", label = "Add" } }
+  if sel and rules[sel] then
+    items[#items + 1] = { id = "toggle", label = rules[sel].enabled == false and "Turn on" or "Turn off", bg = theme.bar, fg = theme.text }
+    items[#items + 1] = { id = "remove", label = "Remove", bg = theme.bar, fg = theme.err }
+  end
+  ui.fill(1, h, w, 1, theme.panel)
+  btns = ui.buttonRow(2, h, items, w)
+end
+
+local function drawIntruders(w, h)
+  local ic = cfg.intruders
+  rows = {}
+  local y = 4
+  local function item(id, label, value, col)
+    ui.fill(1, y, w, 1, theme.panel)
+    ui.text(2, y, label, theme.text, theme.panel)
+    ui.text(w - #value - 1, y, value, col or theme.moon, theme.panel)
+    rows[#rows + 1] = { id = id, x = 1, y = y, w = w, h = 1 }
+    y = y + 2
+  end
+  item("enable", "Intruder alerts", ic.enabled and "On" or "Off", ic.enabled and theme.ok or theme.dim)
+  item("radius", "Radius", ic.radius .. " blocks")
+  item("lock", "Lock down when one arrives", ic.lock and "On" or "Off", ic.lock and theme.ok or theme.dim)
+  item("trusted", "Trusted players", #ic.trusted .. " (edit)")
+  if not auto.detector then
+    for _, l in ipairs(ui.wrap("Needs an Advanced Peripherals Player Detector connected to this computer. It sees players within the radius of the detector itself.", w - 3)) do
+      if y > h then break end
+      ui.text(2, y, l, theme.err, theme.bg); y = y + 1
+    end
+    y = y + 1
+  end
+  if y <= h then
+    ui.text(2, y, "Nearby now:", theme.dim, theme.bg)
+    local list = #auto.intruders > 0 and table.concat(auto.intruders, ", ") or "nobody untrusted"
+    ui.text(14, y, ui.trunc(list, w - 14), #auto.intruders > 0 and theme.err or theme.ok, theme.bg)
+    y = y + 1
+  end
+  if y <= h and #ic.trusted > 0 then
+    ui.text(2, y, ui.trunc("Trusted: " .. table.concat(ic.trusted, ", "), w - 2), theme.dim, theme.bg)
+  end
+  btns = {}
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  ui.header("Automation", #cfg.automation.rules .. " rule" .. (#cfg.automation.rules == 1 and "" or "s"))
+  drawTabs(w)
+  if page == "rules" then drawRules(w, h) else drawIntruders(w, h) end
+end
+
+local function editTrusted()
+  local ic = cfg.intruders
+  while true do
+    local opts = { "+ Add a player" }
+    for _, t in ipairs(ic.trusted) do opts[#opts + 1] = "Remove " .. t end
+    local i = ui.choose("Trusted players", opts)
+    if not i then return end
+    if i == 1 then
+      local n = ui.prompt("Trust a player", "Their Minecraft name (exactly):", "")
+      if n and n ~= "" then ic.trusted[#ic.trusted + 1] = n; hollow.saveConfig() end
+    else
+      table.remove(ic.trusted, i - 1); hollow.saveConfig()
+    end
+    draw()
+  end
+end
+
+local function act(id)
+  local ic = cfg.intruders
+  if id == "add" then addRule()
+  elseif id == "toggle" and sel then auto.toggle(sel)
+  elseif id == "remove" and sel then
+    local r = cfg.automation.rules[sel]
+    if r and ui.confirm("Remove rule", auto.describe(r) .. "?", "Remove", true) then auto.remove(sel); sel = nil end
+  elseif id == "enable" then
+    if not ic.enabled and #ic.trusted == 0 then
+      local me = cfg.user and ui.prompt("Trust yourself", "Add your Minecraft name to the trusted list first, so you don't set it off:", cfg.user)
+      if me and me ~= "" then ic.trusted[#ic.trusted + 1] = me end
+    end
+    ic.enabled = not ic.enabled; hollow.saveConfig()
+  elseif id == "radius" then
+    local v = tonumber(ui.prompt("Radius", "How close (in blocks) before someone counts as an intruder?", tostring(ic.radius)))
+    if v and v >= 1 and v <= 1000 then ic.radius = math.floor(v); hollow.saveConfig() end
+  elseif id == "lock" then ic.lock = not ic.lock; hollow.saveConfig()
+  elseif id == "trusted" then editTrusted()
+  end
+end
+
+draw()
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "hollow_automation" or e == "term_resize" then draw()
+  elseif e == "mouse_click" then
+    local t = ui.hitAny(tabs, x, y)
+    if t then page, sel, scroll = t, nil, 0
+    else
+      local id = ui.hitAny(btns, x, y)
+      if id then act(id)
+      else
+        local hit = false
+        for _, r in ipairs(rows) do
+          if ui.hit(r, x, y) then
+            hit = true
+            if r.idx then sel = (sel == r.idx) and nil or r.idx else act(r.id) end
+          end
+        end
+        if not hit and page == "rules" then sel = nil end
+      end
+    end
     draw()
   elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw()
   end
@@ -1972,6 +2216,129 @@ while true do
     draw()
   elseif e == "peripheral" or e == "peripheral_detach" or e == "hollow_monitors" or e == "term_resize" then
     draw()
+  end
+end
+]] },
+  { path = "hollow/apps/notes.lua", data = [[
+-- HollowOS Notes: quick notes (coordinates, gate addresses, to-dos), kept in /hollow/data/notes
+-- so they go into backups too.
+local ui, theme = hollow.ui, hollow.theme
+local DIR = "/hollow/data/notes"
+if not fs.exists(DIR) then fs.makeDir(DIR) end
+
+local notes, sel, scroll, view = {}, nil, 0, 0
+local rows, btns = {}, {}
+
+local function load()
+  notes = {}
+  for _, f in ipairs(fs.list(DIR)) do
+    local p = fs.combine(DIR, f)
+    if not fs.isDir(p) then
+      local h = fs.open(p, "r"); local text = h and h.readAll() or ""; if h then h.close() end
+      notes[#notes + 1] = { file = p, title = f:gsub("%.txt$", ""), text = text }
+    end
+  end
+  table.sort(notes, function(a, b) return a.title:lower() < b.title:lower() end)
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  ui.header("Notes", #notes .. " note" .. (#notes == 1 and "" or "s"))
+  rows = {}
+  local listW = (w >= 40) and math.floor(w * 0.35) or w
+  local per = h - 3
+  if #notes == 0 then
+    for i, l in ipairs(ui.wrap("No notes yet. Press New to write one: gate addresses, coordinates, things to build.", listW - 2)) do
+      ui.text(2, 2 + i, l, theme.dim, theme.bg)
+    end
+  end
+  scroll = math.max(0, math.min(scroll, math.max(0, #notes - per)))
+  for i = 1, per do
+    local idx = i + scroll
+    local n = notes[idx]
+    if not n then break end
+    local y = 2 + i
+    local on = idx == sel
+    ui.fill(1, y, listW, 1, on and theme.accent or theme.bg)
+    ui.text(2, y, ui.trunc(n.title, listW - 2), on and theme.onAccent or theme.text, on and theme.accent or theme.bg)
+    rows[#rows + 1] = { idx = idx, x = 1, y = y, w = listW, h = 1 }
+  end
+  -- the selected note's text, on the right (wide screens) or instead of the list (narrow)
+  local n = sel and notes[sel]
+  if n and listW < w then
+    ui.fill(listW + 1, 2, 1, h - 2, theme.panel)
+    local lines = ui.wrap(n.text ~= "" and n.text or "(empty)", w - listW - 3)
+    view = math.max(0, math.min(view, math.max(0, #lines - (h - 3))))
+    for i = 1, h - 3 do
+      local l = lines[i + view]
+      if not l then break end
+      ui.text(listW + 3, 2 + i, l, n.text ~= "" and theme.text or theme.dim, theme.bg)
+    end
+  end
+  ui.fill(1, h, w, 1, theme.panel)
+  local items = { { id = "new", label = "New" } }
+  if n then
+    items[#items + 1] = { id = "edit", label = "Edit", bg = theme.bar, fg = theme.text }
+    items[#items + 1] = { id = "rename", label = "Rename", bg = theme.bar, fg = theme.text }
+    items[#items + 1] = { id = "delete", label = "Delete", bg = theme.bar, fg = theme.err }
+  end
+  btns = ui.buttonRow(2, h, items, w)
+end
+
+local function safeName(t)
+  t = t:gsub("[^%w%s%-_%.']", ""):gsub("^%s+", ""):gsub("%s+$", "")
+  return t ~= "" and t or nil
+end
+
+local function act(id)
+  local n = sel and notes[sel]
+  if id == "new" then
+    local t = ui.prompt("New note", "Title:", "")
+    t = t and safeName(t)
+    if not t then return end
+    local p = fs.combine(DIR, t .. ".txt")
+    if not fs.exists(p) then local f = fs.open(p, "w"); f.close() end
+    hollow.open("editor", p)
+  elseif id == "edit" and n then
+    hollow.open("editor", n.file)
+  elseif id == "rename" and n then
+    local t = ui.prompt("Rename", "New title:", n.title)
+    t = t and safeName(t)
+    if not t or t == n.title then return end
+    local p = fs.combine(DIR, t .. ".txt")
+    if fs.exists(p) then ui.alert("Rename", "There's already a note called " .. t .. "."); return end
+    fs.move(n.file, p)
+  elseif id == "delete" and n then
+    if ui.confirm("Delete", "Delete the note " .. n.title .. "?", "Delete", true) then fs.delete(n.file); sel = nil end
+  end
+  load()
+end
+
+load()
+draw()
+local refresh = os.startTimer(2) -- pick up edits made in the Editor tab
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "mouse_click" then
+    local id = ui.hitAny(btns, x, y)
+    if id then act(id)
+    else
+      for _, r in ipairs(rows) do if ui.hit(r, x, y) then sel = r.idx; view = 0 end end
+    end
+    draw()
+  elseif e == "mouse_scroll" then
+    local w = term.getSize()
+    local listW = (w >= 40) and math.floor(w * 0.35) or w
+    if x > listW then view = math.max(0, view + a) else scroll = math.max(0, scroll + a) end
+    draw()
+  elseif e == "timer" and a == refresh then
+    local title = sel and notes[sel] and notes[sel].title
+    load()
+    if title then for i, n in ipairs(notes) do if n.title == title then sel = i end end end
+    draw()
+    refresh = os.startTimer(2)
+  elseif e == "term_resize" then draw()
   end
 end
 ]] },
@@ -4030,23 +4397,22 @@ return function(env)
     end
 
     desktopTiles = {}
-    local tileW, tileH = 10, 4
+    -- tiles are 3 rows (2-row icon, then the name); try roomy layouts first, then tighter ones
+    local tileW, stepY = 10, 4
     local function colsFor(width) return math.max(1, math.floor((width - 2) / (tileW + 1))) end
-    -- narrower tiles when there are more apps than fit (names are at most 8 letters)
-    -- rows start at y = 3, one every tileH rows, and each tile needs 3 rows above the footer
-    local function fits(width) return 3 + (math.ceil(#apps / colsFor(width)) - 1) * tileH + 2 <= H - 1 end
-    if not fits(W) then
-      tileW = 8
-      if not fits(W) then tileW = 10 end -- still too many: keep the wide tiles; the menu has the rest
+    local function fits(width) return 3 + (math.ceil(#apps / colsFor(width)) - 1) * stepY + 2 <= H - 1 end
+    local layouts = { { 10, 5 }, { 10, 4 }, { 8, 4 }, { 10, 3 }, { 8, 3 } }
+    local chosen = false
+    for _, l in ipairs(layouts) do
+      tileW, stepY = l[1], l[2]
+      if fits(W) then chosen = true; break end
     end
+    if not chosen then tileW, stepY = 10, 4 end -- too many for this screen: the menu has the rest
+    local tileH = 4
     -- the moon only shows when every tile still fits beside it
-    local showMoon = W >= 40 and H >= 14 and math.ceil(#apps / colsFor(W - 15)) * tileH <= H - 3
+    local showMoon = W >= 40 and H >= 14 and fits(W - 15)
     if showMoon then ui.drawArt(W - 13, 3, ui.moonBig, theme.moon) end
     local cols = colsFor(showMoon and (W - 15) or W)
-    local rowsFit = math.max(1, math.floor((H - 3) / (tileH + 1)))
-    -- squeeze tiles closer together when they don't all fit
-    local stepY = tileH + 1
-    if math.ceil(#apps / cols) > rowsFit then stepY = tileH end
     local x0, y0 = 3, 3
     for i, app in ipairs(apps) do
       local c = (i - 1) % cols
@@ -4055,6 +4421,7 @@ return function(env)
       local y = y0 + r * stepY
       if y + tileH - 2 <= H - 1 then
         local ix = x + math.floor((tileW - 4) / 2)
+        ui.fill(x, y, tileW + 1, 3, theme.bg) -- no stars inside a tile
         ui.fill(ix, y, 4, 2, app.bg)
         ui.text(ix + 1, y, app.icon:sub(1, 2), app.fg, app.bg)
         ui.center(y + 2, ui.trunc(app.name, tileW), theme.text, theme.bg, x, tileW)
@@ -4463,6 +4830,262 @@ return function(env)
   end
 
   return wm
+end
+]] },
+  { path = "hollow/services/automation.lua", data = [[
+-- HollowOS service: automation rules ("when this, do that") and intruder alerts.
+--
+-- A rule is { id, enabled, when = {...}, act = {...} }.
+--   when.kind: gate_open, gate_incoming, lockdown, power_below (value %), power_above (value %),
+--              night, day, input (source, side), raid, intruder
+--   act.kind:  on  (power an output while it's true)       off (cut an output while it's true)
+--              pulse (one short pulse when it becomes true) alert (pop-up, log and Discord)
+--              lock (lock the base down when it becomes true)
+-- Intruders: a Player Detector reports anyone within the radius who isn't on the trusted list.
+
+local cfg = hollow.config
+cfg.automation = cfg.automation or {}
+local ac = cfg.automation
+ac.rules = ac.rules or {}
+ac.nextId = ac.nextId or 1
+cfg.intruders = cfg.intruders or {}
+local ic = cfg.intruders
+if ic.enabled == nil then ic.enabled = false end
+ic.radius = ic.radius or 32
+ic.trusted = ic.trusted or {}
+if ic.lock == nil then ic.lock = false end
+
+local auto = { active = {}, intruders = {}, detector = nil }
+hollow.automation = auto
+
+local function log(text, kind) if hollow.security then hollow.security.addLog(text, kind) end end
+
+-- Redstone ---------------------------------------------------------------------------
+
+local function source(name)
+  if name == nil or name == "computer" then return redstone end
+  if peripheral.isPresent(name) then return peripheral.wrap(name) end
+end
+
+local function sourceLabel(src, side)
+  if not src or src == "computer" then return side end
+  return src .. ":" .. side
+end
+
+local function setOut(a, on)
+  local src = source(a.source)
+  if src then pcall(src.setOutput, a.side, on) end
+end
+
+-- Words ------------------------------------------------------------------------------
+
+local WHEN = {
+  gate_open = "a wormhole is open",
+  gate_incoming = "a wormhole is incoming",
+  lockdown = "the base is locked down",
+  night = "it's night",
+  day = "it's day",
+  raid = "the colony is raided",
+  intruder = "an intruder is near",
+}
+function auto.describeWhen(w)
+  if w.kind == "power_below" then return "power is below " .. w.value .. "%" end
+  if w.kind == "power_above" then return "power is above " .. w.value .. "%" end
+  if w.kind == "input" then return sourceLabel(w.source, w.side) .. " input is on" end
+  return WHEN[w.kind] or w.kind
+end
+function auto.describeAct(a)
+  if a.kind == "on" then return "power " .. sourceLabel(a.source, a.side) end
+  if a.kind == "off" then return "cut " .. sourceLabel(a.source, a.side) end
+  if a.kind == "pulse" then return "pulse " .. sourceLabel(a.source, a.side) end
+  if a.kind == "alert" then return "alert \"" .. tostring(a.text) .. "\"" end
+  if a.kind == "lock" then return "lock down" end
+  return a.kind
+end
+function auto.describe(r) return "When " .. auto.describeWhen(r.when) .. ": " .. auto.describeAct(r.act) end
+
+-- Conditions -------------------------------------------------------------------------
+
+local function isNight()
+  local t = os.time() -- 0..24, Minecraft night is about 18.5 to 5.5
+  return t >= 18.5 or t < 5.5
+end
+
+local function check(w)
+  local k = w.kind
+  if k == "gate_open" or k == "gate_incoming" then
+    local s = hollow.sgc and hollow.sgc.state
+    if not s then return false end
+    if k == "gate_incoming" then return s.incoming == true end
+    return s.open == true or s.incoming == true
+  elseif k == "lockdown" then
+    return hollow.security and hollow.security.locked == true
+  elseif k == "power_below" or k == "power_above" then
+    local p = hollow.power
+    if not p or p.capacity <= 0 then return false end
+    local pct = p.stored / p.capacity * 100
+    if k == "power_below" then return pct < w.value end
+    return pct > w.value
+  elseif k == "night" then return isNight()
+  elseif k == "day" then return not isNight()
+  elseif k == "input" then
+    local src = source(w.source)
+    if not src then return false end
+    local ok, v = pcall(src.getInput, w.side)
+    return ok and v == true
+  elseif k == "raid" then
+    local c = hollow.colony
+    return c ~= nil and (c.underRaid or c.underAttack) == true
+  elseif k == "intruder" then
+    return #auto.intruders > 0
+  end
+  return false
+end
+
+local pulses = {} -- timer -> act
+local function fire(r)
+  local a = r.act
+  if a.kind == "pulse" then
+    setOut(a, true)
+    pulses[os.startTimer(1)] = a
+  elseif a.kind == "alert" then
+    hollow.notify(a.text, 6)
+    log(a.text, "alert")
+  elseif a.kind == "lock" then
+    if hollow.security and not hollow.security.locked then
+      hollow.security.lock("Automation: " .. auto.describeWhen(r.when))
+    end
+  end
+end
+
+local function evaluate(first)
+  for _, r in ipairs(ac.rules) do
+    local now = r.enabled ~= false and check(r.when) or false
+    local was = auto.active[r.id]
+    if now ~= was or first then
+      auto.active[r.id] = now
+      if r.act.kind == "on" then setOut(r.act, now)
+      elseif r.act.kind == "off" then setOut(r.act, not now)
+      elseif now and not was and not first then fire(r) end
+      if not first and now ~= was then os.queueEvent("hollow_automation") end
+    end
+  end
+end
+
+-- Rules API for the app ----------------------------------------------------------------
+
+function auto.add(when, act)
+  local r = { id = ac.nextId, enabled = true, when = when, act = act }
+  ac.nextId = ac.nextId + 1
+  ac.rules[#ac.rules + 1] = r
+  hollow.saveConfig()
+  auto.active[r.id] = nil
+  evaluate(false)
+  return r
+end
+
+function auto.remove(i)
+  local r = table.remove(ac.rules, i)
+  if r and (r.act.kind == "on") then setOut(r.act, false) end
+  if r and (r.act.kind == "off") then setOut(r.act, true) end
+  hollow.saveConfig()
+  os.queueEvent("hollow_automation")
+end
+
+function auto.toggle(i)
+  local r = ac.rules[i]
+  if not r then return end
+  r.enabled = r.enabled == false
+  hollow.saveConfig()
+  evaluate(false)
+  os.queueEvent("hollow_automation")
+end
+
+auto.sources = function()
+  local list = { "computer" }
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "redstone_relay" then list[#list + 1] = n end
+  end
+  return list
+end
+
+-- Intruders ----------------------------------------------------------------------------
+
+local seen = {} -- name -> true while they're in range
+
+function auto.isTrusted(name)
+  for _, t in ipairs(ic.trusted) do if t:lower() == name:lower() then return true end end
+  return false
+end
+
+local function findDetector()
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "playerDetector" then return peripheral.wrap(n), n end
+  end
+end
+
+local function pollIntruders()
+  local det, name = findDetector()
+  auto.detector = name
+  if not ic.enabled or not det or not det.getPlayersInRange then
+    if #auto.intruders > 0 then auto.intruders = {}; os.queueEvent("hollow_automation") end
+    seen = {}
+    return
+  end
+  local ok, list = pcall(det.getPlayersInRange, ic.radius)
+  if not ok or type(list) ~= "table" then return end
+  local now, intruders = {}, {}
+  for _, p in ipairs(list) do
+    p = tostring(p)
+    now[p] = true
+    if not auto.isTrusted(p) then
+      intruders[#intruders + 1] = p
+      if not seen[p] then
+        local where = ""
+        local pos = hollow.map and hollow.map.players and hollow.map.players[p]
+        if pos and hollow.map.bearing then
+          local d, dir = hollow.map.bearing(pos.x, pos.z)
+          if d then where = " (" .. math.floor(d) .. " m " .. tostring(dir) .. ")" end
+        end
+        hollow.notify("Intruder: " .. p .. where, 8)
+        log("Intruder near the base: " .. p .. where, "alert")
+        if ic.lock and hollow.security and not hollow.security.locked then
+          hollow.security.lock("Intruder: " .. p)
+        end
+      end
+    end
+  end
+  for p in pairs(seen) do
+    if not now[p] and not auto.isTrusted(p) then log(p .. " left the area", "info") end
+  end
+  seen = now
+  local changed = #intruders ~= #auto.intruders
+  auto.intruders = intruders
+  if changed then os.queueEvent("hollow_automation") end
+end
+
+-- Main ---------------------------------------------------------------------------------
+
+pollIntruders()
+evaluate(true)
+local tick = os.startTimer(1)
+local intruderTick = os.startTimer(2)
+while true do
+  local e, a = os.pullEvent()
+  if e == "timer" and a == tick then
+    evaluate(false)
+    tick = os.startTimer(1)
+  elseif e == "timer" and a == intruderTick then
+    pollIntruders()
+    evaluate(false)
+    intruderTick = os.startTimer(2)
+  elseif e == "timer" and pulses[a] then
+    setOut(pulses[a], false)
+    pulses[a] = nil
+  elseif e == "hollow_sgc_incoming" or e == "hollow_sgc_closed" or e == "hollow_security"
+      or e == "redstone" or e == "hollow_colony_raid" then
+    evaluate(false)
+  end
 end
 ]] },
   { path = "hollow/services/colony.lua", data = [[

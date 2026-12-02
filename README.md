@@ -1,4 +1,4 @@
-# HollowOS 1.8.4
+# HollowOS 1.9.0
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
@@ -66,6 +66,8 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Storage | Your Refined Storage network through an RS Bridge: search, export, craft, and a watch list with low-stock alerts. |
 | Fusion | Your Mekanism Fusion Reactor: status, output, plasma and casing temperature, fuel and coolant, injection rate, SCRAM, and auto-SCRAM safety. |
 | Power | Every battery, energy cell and Mekanism induction matrix the computer can see: totals, charge or drain in FE/t, and time until full or empty. |
+| Automate | "When this, do that" rules for redstone, lockdowns and alerts, and intruder alerts from a Player Detector. |
+| Notes | Quick notes: gate addresses, coordinates, things to build. Kept in backups. |
 | Alerts | Every pop-up HollowOS has shown, newest first, and Discord alerts. |
 | Monitors | Pick what each monitor shows: Stargate, security, storage, fusion, power, map, colony or clock boards, or the whole HollowOS desktop. |
 | Settings | Accent colour (Moonfire, Magenta, Moonlight), computer name, username, password, login at boot, splash, backups and updates. |
@@ -215,6 +217,42 @@ Power finds every energy storage attached to the computer, next to it or through
 The top shows the total stored, the net rate in FE/t and how long until it's full or empty; below
 that is each storage with its own bar and rate. When everything drops below 10% and is still
 draining, HollowOS raises an alert. There's a **Power** monitor board too.
+
+## Automation
+
+![Automation](docs/preview-automation.png)
+
+**Automate** runs simple rules all the time, even when the app is closed or the screen is locked.
+Press **Add**, pick a *when* and a *then*:
+
+| When... | ...then |
+|---|---|
+| An incoming wormhole, or any wormhole is open | **Power an output** while it's true (lights, alarms) |
+| The base is locked down | **Cut an output** while it's true (doors held open, machines) |
+| An intruder is near | **Pulse an output** once (a door, a dispenser, a note block) |
+| The colony is raided | **Alert me** with your own text (pop-up, log and Discord) |
+| Power is below / above a % | **Lock the base down** |
+| It's night / it's day | |
+| A redstone input is on (this computer or a Redstone Relay) | |
+
+Examples: *when an incoming wormhole opens, power the gate room's alarm*; *when it's night, power
+the base lights*; *when power is below 20%, power the backup generator's enable line*. A green dot
+shows which rules are true right now. Select a rule to turn it off or remove it. Give automation
+outputs their own sides, separate from the Security app's outputs.
+
+### Intruder alerts
+
+On the **Intruders** tab, turn **Intruder alerts** on (it asks to add you to the trusted list
+first). With an Advanced Peripherals **Player Detector** connected, anyone within the **radius** of
+the detector who isn't **trusted** raises an alert (and a Discord message), and can lock the base
+down. Add friends to the trusted list by their exact Minecraft names. "An intruder is near" is also
+a *when* for rules.
+
+## Notes
+
+Write quick notes. **New** asks for a title and opens it in the editor (Ctrl for Save / Exit);
+on wide screens the selected note shows on the right. Notes live in `/hollow/data/notes`, so they
+go into backups.
 
 ## Alerts and Discord
 

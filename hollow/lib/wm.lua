@@ -114,23 +114,22 @@ return function(env)
     end
 
     desktopTiles = {}
-    local tileW, tileH = 10, 4
+    -- tiles are 3 rows (2-row icon, then the name); try roomy layouts first, then tighter ones
+    local tileW, stepY = 10, 4
     local function colsFor(width) return math.max(1, math.floor((width - 2) / (tileW + 1))) end
-    -- narrower tiles when there are more apps than fit (names are at most 8 letters)
-    -- rows start at y = 3, one every tileH rows, and each tile needs 3 rows above the footer
-    local function fits(width) return 3 + (math.ceil(#apps / colsFor(width)) - 1) * tileH + 2 <= H - 1 end
-    if not fits(W) then
-      tileW = 8
-      if not fits(W) then tileW = 10 end -- still too many: keep the wide tiles; the menu has the rest
+    local function fits(width) return 3 + (math.ceil(#apps / colsFor(width)) - 1) * stepY + 2 <= H - 1 end
+    local layouts = { { 10, 5 }, { 10, 4 }, { 8, 4 }, { 10, 3 }, { 8, 3 } }
+    local chosen = false
+    for _, l in ipairs(layouts) do
+      tileW, stepY = l[1], l[2]
+      if fits(W) then chosen = true; break end
     end
+    if not chosen then tileW, stepY = 10, 4 end -- too many for this screen: the menu has the rest
+    local tileH = 4
     -- the moon only shows when every tile still fits beside it
-    local showMoon = W >= 40 and H >= 14 and math.ceil(#apps / colsFor(W - 15)) * tileH <= H - 3
+    local showMoon = W >= 40 and H >= 14 and fits(W - 15)
     if showMoon then ui.drawArt(W - 13, 3, ui.moonBig, theme.moon) end
     local cols = colsFor(showMoon and (W - 15) or W)
-    local rowsFit = math.max(1, math.floor((H - 3) / (tileH + 1)))
-    -- squeeze tiles closer together when they don't all fit
-    local stepY = tileH + 1
-    if math.ceil(#apps / cols) > rowsFit then stepY = tileH end
     local x0, y0 = 3, 3
     for i, app in ipairs(apps) do
       local c = (i - 1) % cols
@@ -139,6 +138,7 @@ return function(env)
       local y = y0 + r * stepY
       if y + tileH - 2 <= H - 1 then
         local ix = x + math.floor((tileW - 4) / 2)
+        ui.fill(x, y, tileW + 1, 3, theme.bg) -- no stars inside a tile
         ui.fill(ix, y, 4, 2, app.bg)
         ui.text(ix + 1, y, app.icon:sub(1, 2), app.fg, app.bg)
         ui.center(y + 2, ui.trunc(app.name, tileW), theme.text, theme.bg, x, tileW)

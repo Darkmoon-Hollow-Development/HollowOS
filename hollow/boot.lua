@@ -2,7 +2,7 @@
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.8.4"
+local VERSION = "1.9.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -316,12 +316,14 @@ local apps = {
   { id = "storage",   name = "Storage",   icon = "RS", bg = colors.brown,     fg = colors.white },
   { id = "fusion",    name = "Fusion",    icon = "Fu", bg = colors.cyan,      fg = colors.black },
   { id = "power",     name = "Power",     icon = "+-", bg = colors.red,       fg = colors.yellow },
+  { id = "automation", name = "Automate",   icon = "=>", bg = colors.purple,   fg = colors.yellow },
   { id = "monitors",  name = "Monitors",  icon = "TV", bg = colors.pink,      fg = colors.black },
   { id = "lua",       name = "Lua",       icon = "Lu", bg = colors.blue,      fg = colors.lightBlue },
   { id = "system",    name = "System",    icon = "%%", bg = colors.green,      fg = colors.black },
   { id = "devices",   name = "Devices",   icon = "<>", bg = colors.orange,    fg = colors.black },
   { id = "redstone",  name = "Redstone",  icon = "Rd", bg = colors.red,       fg = colors.white },
   { id = "chat",      name = "Chat",      icon = "@",  bg = colors.lime,     fg = colors.black },
+  { id = "notes",     name = "Notes",     icon = "N:", bg = colors.white,     fg = colors.purple },
   { id = "alerts",    name = "Alerts",    icon = "\4", bg = colors.yellow,    fg = colors.black },
   { id = "settings",  name = "Settings",  icon = "**", bg = colors.lightGray, fg = colors.black },
 }
@@ -397,6 +399,7 @@ local function main()
       { title = "Colony", path = svc .. "colony.lua" },
       { title = "Power", path = svc .. "power.lua" },
       { title = "Discord", path = svc .. "discord.lua" },
+      { title = "Automation", path = svc .. "automation.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
     },
     lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,
