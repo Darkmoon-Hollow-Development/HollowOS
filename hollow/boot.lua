@@ -1,0 +1,416 @@
+-- HollowOS boot: splash, first-run setup, login, then the desktop.
+-- Darkmoon Hollow Development
+
+local ROOT = "/hollow"
+local VERSION = "1.5.0"
+local CONFIG = ROOT .. "/data/config"
+local bootShell = shell
+
+if not term.isColour() then
+  print("HollowOS needs an Advanced Computer (colour + mouse).")
+  return
+end
+
+local theme = dofile(ROOT .. "/lib/theme.lua")
+local ui = dofile(ROOT .. "/lib/ui.lua")
+local sha256 = dofile(ROOT .. "/lib/sha256.lua")
+ui.init(theme)
+
+-- Config ---------------------------------------------------------------------
+
+local defaults = { accent = "moonfire", splash = true, requireLogin = true }
+
+local function loadConfig()
+  local cfg
+  if fs.exists(CONFIG) then
+    local f = fs.open(CONFIG, "r")
+    cfg = textutils.unserialize(f.readAll())
+    f.close()
+  end
+  cfg = type(cfg) == "table" and cfg or {}
+  for k, v in pairs(defaults) do if cfg[k] == nil then cfg[k] = v end end
+  return cfg
+end
+
+local config = loadConfig()
+
+local function saveConfig()
+  local f = fs.open(CONFIG, "w")
+  f.write(textutils.serialize(config))
+  f.close()
+end
+
+local function newSalt()
+  math.randomseed(os.epoch("utc") + os.getComputerID())
+  local t = {}
+  for i = 1, 16 do t[i] = string.format("%02x", math.random(0, 255)) end
+  return table.concat(t)
+end
+
+local function setPassword(pw)
+  if not pw or pw == "" then
+    config.salt, config.hash = nil, nil
+  else
+    config.salt = newSalt()
+    config.hash = sha256(config.salt .. pw)
+  end
+  saveConfig()
+end
+
+local function checkPassword(pw)
+  if not config.hash then return true end
+  return sha256(config.salt .. (pw or "")) == config.hash
+end
+
+-- Display: the computer's own screen, or a monitor picked in the Monitors app.
+local native, displayName = term.native(), nil
+if config.display and peripheral.getType(config.display) == "monitor" then
+  local mon = peripheral.wrap(config.display)
+  if mon.isColour() then
+    for _, scale in ipairs({ 1, 0.5 }) do
+      mon.setTextScale(scale)
+      local w, h = mon.getSize()
+      if w >= 39 and h >= 13 then break end
+    end
+    native, displayName = mon, config.display
+  end
+end
+
+if displayName then
+  -- leave a note on the computer's own screen
+  local n = term.native()
+  theme.apply(n)
+  n.setBackgroundColor(theme.bg)
+  n.clear()
+  n.setCursorPos(2, 2)
+  n.setTextColor(theme.accent)
+  n.write("HollowOS")
+  n.setTextColor(theme.text)
+  n.setCursorPos(2, 4)
+  n.write("The desktop is on monitor " .. displayName .. ".")
+  n.setCursorPos(2, 5)
+  n.write("Touch the monitor; type here.")
+  n.setCursorPos(2, 7)
+  n.setTextColor(theme.dim)
+  n.write("Change it in the Monitors app.")
+  -- touching that monitor works like clicking
+  local yield = coroutine.yield
+  os.pullEventRaw = function(filter)
+    while true do
+      local ev = table.pack(yield())
+      if ev[1] == "monitor_touch" and ev[2] == displayName then
+        os.queueEvent("mouse_up", 1, ev[3], ev[4])
+        ev = { "mouse_click", 1, ev[3], ev[4], n = 4 }
+      end
+      if filter == nil or ev[1] == filter or ev[1] == "terminate" then
+        return table.unpack(ev, 1, ev.n)
+      end
+    end
+  end
+end
+term.redirect(native)
+
+theme.apply(native)
+theme.setAccent(config.accent)
+
+-- Native-screen helpers ------------------------------------------------------
+
+local W, H = native.getSize()
+
+local function starfield()
+  ui.fill(1, 1, W, H, theme.bg)
+  local seed = 7 + os.getComputerID()
+  local function rnd(n) seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n end
+  for _ = 1, math.floor(W * H / 22) do
+    local x, y = rnd(W) + 1, rnd(H) + 1
+    local big = rnd(5) == 0
+    ui.text(x, y, big and "+" or ".", big and theme.moon or theme.panel, theme.bg)
+  end
+end
+
+local function confirmNative(title, msg)
+  local prev = term.redirect(native)
+  local pe = os.pullEvent
+  os.pullEvent = os.pullEventRaw -- Ctrl+T must not kill the desktop
+  local ok, r = pcall(ui.confirm, title, msg)
+  os.pullEvent = pe
+  term.redirect(prev)
+  return ok and r
+end
+
+-- Splash -----------------------------------------------------------------------
+
+local function splash()
+  starfield()
+  local art = H >= 16 and ui.moonBig or ui.moonSmall
+  local top = math.max(1, math.floor((H - (#art + 6)) / 2))
+  ui.drawArt(math.floor((W - #art[1]) / 2) + 1, top, art, theme.moon)
+  local ty = top + #art + 1
+  ui.fill(1, ty, W, 4, theme.bg)
+  ui.center(ty, W >= 24 and "D A R K M O O N   H O L L O W" or "DARKMOON HOLLOW", theme.text, theme.bg)
+  ui.center(ty + 1, "HollowOS " .. VERSION, theme.accent, theme.bg)
+  local bw = math.min(30, W - 6)
+  local bx = math.floor((W - bw) / 2) + 1
+  ui.fill(bx, ty + 3, bw, 1, theme.panel)
+  ui.center(H, "Press S for a safe shell", theme.dim, theme.bg)
+
+  local safe = false
+  local step = 0
+  local timer = os.startTimer(0.05)
+  while step < bw do
+    local e, a = os.pullEventRaw()
+    if e == "timer" and a == timer then
+      step = step + math.max(1, math.floor(bw / 20))
+      ui.fill(bx, ty + 3, math.min(step, bw), 1, theme.accent)
+      timer = os.startTimer(0.05)
+    elseif (e == "key" and a == keys.s) or (e == "char" and a == "s") then
+      safe = true
+    end
+  end
+  sleep(0.15)
+  return safe
+end
+
+-- Login ------------------------------------------------------------------------
+
+-- Draws the login card. Returns the password field position and buttons.
+local function loginCard(title, sub)
+  starfield()
+  local cw = math.min(W - 2, 34)
+  local ch = 11
+  local cx = math.floor((W - cw) / 2) + 1
+  local cy = math.max(1, math.floor((H - ch) / 2))
+  ui.fill(cx, cy, cw, ch, theme.panel)
+  ui.fill(cx, cy, cw, 1, theme.bar)
+  ui.text(cx, cy, " ", nil, theme.accent)
+  ui.text(cx + 2, cy, "Darkmoon Hollow", theme.text, theme.bar)
+  ui.drawArt(cx + 2, cy + 2, ui.moonSmall, theme.moon, theme.bg)
+  ui.text(cx + 10, cy + 2, ui.trunc(title, cw - 12), theme.text, theme.panel)
+  ui.text(cx + 10, cy + 3, ui.trunc(sub or "", cw - 12), theme.dim, theme.panel)
+  ui.text(cx + 10, cy + 4, ui.trunc(os.getComputerLabel() or ("Computer #" .. os.getComputerID()), cw - 12), theme.dim, theme.panel)
+  local field = { x = cx + 2, y = cy + 7, w = cw - 4 }
+  ui.text(cx + 2, cy + 6, "Password", theme.dim, theme.panel)
+  ui.fill(field.x, field.y, field.w, 1, theme.bg)
+  local status = { x = cx + 2, y = cy + 8, w = cw - 4 }
+  local btns = ui.buttonRow(cx + 2, cy + 9, {
+    { id = "go", label = "Unlock" },
+    { id = "reboot", label = "Restart", bg = theme.bg, fg = theme.text },
+    { id = "off", label = "Off", bg = theme.bg, fg = theme.err },
+  }, cx + cw - 2)
+  return field, status, btns
+end
+
+local function login(title, sub)
+  title = title or ("Welcome back, " .. (config.user or "friend"))
+  local field, status, btns = loginCard(title, sub or "Enter your password")
+  local buf = ""
+  while true do
+    local v, click = ui.input(field.x, field.y, field.w, { mask = "\7", bg = theme.bg, raw = true, default = buf })
+    local action
+    if v then action = "go"; buf = v
+    else
+      buf = click.buf
+      action = ui.hitAny(btns, click.x, click.y)
+    end
+    if action == "go" then
+      if checkPassword(buf) then return true end
+      buf = ""
+      ui.fill(status.x, status.y, status.w, 1, theme.panel)
+      ui.text(status.x, status.y, "Incorrect password", theme.err, theme.panel)
+    elseif action == "reboot" then os.reboot()
+    elseif action == "off" then os.shutdown()
+    end
+  end
+end
+
+local function lockScreen()
+  if config.hash then
+    login("Locked", "Signed in as " .. (config.user or "user"))
+  else
+    local field, status, btns = loginCard("Locked", "No password set")
+    ui.fill(field.x, field.y - 1, field.w, 2, theme.panel)
+    ui.text(field.x, field.y, "Click Unlock or press Enter", theme.dim, theme.panel)
+    while true do
+      local e, a, x, y = os.pullEventRaw()
+      if (e == "key" and (a == keys.enter or a == keys.numPadEnter)) then break end
+      if e == "mouse_click" then
+        local id = ui.hitAny(btns, x, y)
+        if id == "go" then break
+        elseif id == "reboot" then os.reboot()
+        elseif id == "off" then os.shutdown() end
+      end
+    end
+  end
+end
+
+-- First-run setup --------------------------------------------------------------
+
+local function setupStep(step, total, heading, help, default, mask)
+  starfield()
+  local cw = math.min(W - 2, 40)
+  local ch = 10
+  local cx = math.floor((W - cw) / 2) + 1
+  local cy = math.max(1, math.floor((H - ch) / 2))
+  ui.fill(cx, cy, cw, ch, theme.panel)
+  ui.fill(cx, cy, cw, 1, theme.bar)
+  ui.text(cx, cy, " ", nil, theme.accent)
+  ui.text(cx + 2, cy, "Welcome to HollowOS", theme.text, theme.bar)
+  local stepTxt = step .. "/" .. total
+  ui.text(cx + cw - #stepTxt - 1, cy, stepTxt, theme.dim, theme.bar)
+  ui.text(cx + 2, cy + 2, ui.trunc(heading, cw - 4), theme.text, theme.panel)
+  local lines = ui.wrap(help, cw - 4)
+  for i = 1, math.min(2, #lines) do ui.text(cx + 2, cy + 2 + i, lines[i], theme.dim, theme.panel) end
+  local fy = cy + 6
+  ui.fill(cx + 2, fy, cw - 4, 1, theme.bg)
+  local next = ui.button(cx + cw - 8, cy + 8, "Next")
+  local buf = default or ""
+  while true do
+    local v, click = ui.input(cx + 2, fy, cw - 4, { default = buf, mask = mask, bg = theme.bg, raw = true })
+    if v then return v end
+    buf = click.buf
+    if ui.hit(next, click.x, click.y) then return buf end
+  end
+end
+
+local function firstRunSetup()
+  local label = setupStep(1, 3, "Name this computer",
+    "Shown on the login screen and to other computers.",
+    os.getComputerLabel() or ("Hollow-" .. os.getComputerID()))
+  if label ~= "" then os.setComputerLabel(label) end
+
+  local user
+  repeat
+    user = setupStep(2, 3, "Choose a username", "This is how HollowOS greets you.", "")
+  until user ~= ""
+  config.user = user
+
+  while true do
+    local pw = setupStep(3, 3, "Set a password", "Leave empty for no password. You can change it in Settings.", "", "\7")
+    if pw == "" then
+      config.requireLogin = false
+      setPassword(nil)
+      break
+    end
+    local again = setupStep(3, 3, "Confirm your password", "Type the same password again.", "", "\7")
+    if again == pw then
+      config.requireLogin = true
+      setPassword(pw)
+      break
+    end
+  end
+  config.setupDone = true
+  saveConfig()
+end
+
+-- Apps ---------------------------------------------------------------------------
+
+local apps = {
+  { id = "files",     name = "Files",     icon = "[]", bg = colors.purple,    fg = colors.white },
+  { id = "terminal",  name = "Terminal",  icon = ">_", bg = colors.gray,      fg = colors.lime },
+  { id = "editor",    name = "Editor",    icon = "Ed", bg = colors.magenta,   fg = colors.white },
+  { id = "browser",   name = "Browser",   icon = "//", bg = colors.white,     fg = colors.black },
+  { id = "stargate",  name = "Stargate",  icon = "()", bg = colors.lightBlue, fg = colors.black },
+  { id = "security",  name = "Security",  icon = "!!", bg = colors.yellow,    fg = colors.black },
+  { id = "storage",   name = "Storage",   icon = "RS", bg = colors.brown,     fg = colors.white },
+  { id = "fusion",    name = "Fusion",    icon = "Fu", bg = colors.cyan,      fg = colors.black },
+  { id = "monitors",  name = "Monitors",  icon = "TV", bg = colors.pink,      fg = colors.black },
+  { id = "lua",       name = "Lua",       icon = "Lu", bg = colors.blue,      fg = colors.lightBlue },
+  { id = "system",    name = "System",    icon = "%%", bg = colors.green,      fg = colors.black },
+  { id = "devices",   name = "Devices",   icon = "<>", bg = colors.orange,    fg = colors.black },
+  { id = "redstone",  name = "Redstone",  icon = "Rd", bg = colors.red,       fg = colors.white },
+  { id = "chat",      name = "Chat",      icon = "@",  bg = colors.lime,     fg = colors.black },
+  { id = "settings",  name = "Settings",  icon = "**", bg = colors.lightGray, fg = colors.black },
+}
+for _, a in ipairs(apps) do a.path = ROOT .. "/apps/" .. a.id .. ".lua" end
+
+-- Public API for apps -----------------------------------------------------------
+
+local hollow = {
+  version = VERSION,
+  root = ROOT,
+  theme = theme,
+  ui = ui,
+  config = config,
+  apps = apps,
+  sha256 = sha256,
+}
+function hollow.saveConfig() saveConfig() end
+function hollow.setPassword(pw) setPassword(pw) end
+function hollow.checkPassword(pw) return checkPassword(pw) end
+function hollow.hasPassword() return config.hash ~= nil end
+function hollow.confirmNative(t, m) return confirmNative(t, m) end
+function hollow.setAccent(id)
+  theme.setAccent(id)
+  config.accent = theme.accentId
+  saveConfig()
+  os.queueEvent("hollow_redraw")
+end
+
+-- Boot -------------------------------------------------------------------------
+
+local function main()
+  local safe = false
+  if config.splash then safe = splash() end
+
+  local justSetUp = not config.setupDone
+  if justSetUp then firstRunSetup() end
+
+  if safe then
+    if config.requireLogin and config.hash then login() end
+    theme.reset(term.native()); term.redirect(term.native())
+    term.setBackgroundColor(colors.black)
+    term.setTextColor(colors.white)
+    term.clear()
+    term.setCursorPos(1, 1)
+    print("HollowOS safe shell. Type 'reboot' to return.")
+    return
+  end
+
+  local wm = dofile(ROOT .. "/lib/wm.lua")({
+    theme = theme, ui = ui, apps = apps, hollow = hollow, shell = bootShell,
+  })
+  hollow.launch = wm.launch
+  hollow.launchFile = wm.launchFile
+  hollow.open = wm.openApp
+  hollow.notify = wm.notify
+  hollow.processes = wm.processes
+  hollow.kill = wm.kill
+  hollow.setTitle = wm.setTitle
+  hollow.services = wm.services
+  hollow.isLocked = wm.isLocked
+  hollow.display = displayName
+  function hollow.lockScreen() wm.lock(lockScreen) end
+
+  local svc = ROOT .. "/services/"
+  wm.run({
+    services = {
+      { title = "Stargate link", path = svc .. "sgclink.lua" },
+      { title = "Security", path = svc .. "security.lua" },
+      { title = "Storage", path = svc .. "storage.lua" },
+      { title = "Fusion", path = svc .. "fusion.lua" },
+      { title = "Monitor boards", path = svc .. "monitors.lua" },
+      { title = "Updater", path = svc .. "updater.lua" },
+    },
+    lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,
+  })
+end
+
+local ok, err = pcall(main)
+if not ok then
+  theme.reset(term.native())
+  term.redirect(term.native())
+  term.setBackgroundColor(colors.black)
+  term.setTextColor(colors.red)
+  term.clear()
+  term.setCursorPos(1, 1)
+  print("HollowOS crashed:")
+  print(tostring(err))
+  term.setTextColor(colors.white)
+  if config.hash then
+    -- never hand out a shell past a password: restart instead
+    print("Press any key to restart.")
+    os.pullEventRaw("key")
+    os.reboot()
+  end
+  print("Dropping to the CraftOS shell. Type 'reboot' to try again.")
+end

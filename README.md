@@ -1,0 +1,251 @@
+# HollowOS 1.5.0
+
+A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
+midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
+
+By Darkmoon Hollow Development.
+
+![HollowOS desktop](docs/preview-desktop.png)
+
+## Requirements
+
+- An **Advanced Computer** (gold) or **Advanced Pocket Computer**. Basic computers have no colour or mouse.
+- Works on any screen size: computer (51×19), pocket (26×20) and turtle (39×13).
+
+## Install
+
+**Straight from GitHub** (needs the server's ComputerCraft internet access on):
+```
+wget run https://raw.githubusercontent.com/Darkmoon-Hollow-Development/HollowOS/main/installer.lua
+```
+For a HollowOS Display computer, add `display` at the end of that line.
+
+Or pick whichever is easiest:
+
+1. **Drag and drop (easiest).** Open the computer in-game and drag `installer.lua` from your PC onto
+   its screen. Then type `installer` and answer `y`.
+2. **Pastebin.** Upload `installer.lua` to pastebin.com, then on the computer run
+   `pastebin get <code> installer` followed by `installer`.
+3. **Your own site.** Host `installer.lua` (for example on darkmoonhollow.xyz), then run
+   `wget https://darkmoonhollow.xyz/hollowos/installer.lua installer` and `installer`.
+4. **Copy the folder.** Copy `hollow/` and `startup.lua` into
+   `<world>/computercraft/computer/<id>/` on the server or in your singleplayer save.
+
+If the computer already has a `startup.lua`, the installer keeps it as `startup.old.lua`.
+Running the installer again updates HollowOS and keeps your settings and password.
+
+**Uninstall:** `installer uninstall`
+
+## What's in it
+
+- **Boot splash** with the Darkmoon Hollow moon and a loading bar.
+- **First-run setup:** computer name, username and an optional password.
+- **Login and lock screen.** Passwords are stored as salted SHA-256 hashes, never in plain text.
+- **Desktop** with app tiles, a starfield and the moon.
+- **Top bar:** the Hollow menu, a tab for each open app (click × to close) and the in-game clock.
+- **Multitasking.** Every app runs at the same time in its own tab; Ctrl+T closes only the app in front.
+
+### Apps
+
+| App | What it does |
+|---|---|
+| Files | Browse, create, rename, delete, edit and run files. Click once to select, again to open. |
+| Terminal | A full CraftOS shell. Type `exit` to close the tab. |
+| Editor | Opens any file in the built-in editor (Ctrl for Save / Exit). |
+| Lua | The interactive Lua prompt. |
+| System | Computer info, uptime, disk usage and open apps (with End buttons). |
+| Devices | Lists attached peripherals and their methods. |
+| Redstone | Shows inputs and switches outputs (on/off and 0–15) on every side. |
+| Chat | Talk with other HollowOS computers over any modem (protocol `hollow_chat`). |
+| Browser | A text web browser: address bar and search, clickable links, back, bookmarks, and saving pages or programs to /downloads. |
+| Stargate | Remote control for your Stargate Command dialing computer (`sgc.lua`): gate status, iris, power, address book, Dial, Iris, Close, Stop. |
+| Security | Base lockdown over redstone: sensors, lockdown outputs, auto-lock on incoming wormholes, siren, and a log. |
+| Storage | Your Refined Storage network through an RS Bridge: search, export, craft, and a watch list with low-stock alerts. |
+| Fusion | Your Mekanism Fusion Reactor: status, output, plasma and casing temperature, fuel and coolant, injection rate, SCRAM, and auto-SCRAM safety. |
+| Monitors | Pick what each monitor shows: Stargate, security, storage or clock boards, or the whole HollowOS desktop. |
+| Settings | Accent colour (Moonfire, Magenta, Moonlight), computer name, username, password, login at boot, splash. |
+
+## Stargate
+
+HollowOS works with both of Eclipse Gate's dialing programs and finds whichever one is running.
+Neither needs changing. Check what the dialing computer runs: the launcher menu calls them
+**SGC Dialing Screen** (`sgc`) and **Dial Server & Security** (`dialserver`).
+
+- **`sgc`:** on the dialing computer's own keyboard (right-click the computer, not the
+  monitor), press **K**. In Eclipse Gate's Stargate Command base, the dialing computer is the one
+  labelled **Stargate Command** under the 5×3 screen on the control room's south wall, between two
+  redstone lamps. The four **SGC Station** computers under the window don't run `sgc`, so K does
+  nothing there. Its screen asks for a remote code; type one and press Enter. (Or tap
+  REMOTE on the monitor's gate status page.)
+- **`dialserver`:** there's no K. It uses a **PIN**: run `dialserver config` on it to set one
+  (it starts as `1234`), then restart dialserver. Stargate Command's security computer runs it
+  with a random PIN; `/eclipsegate stargate_command where` shows it.
+
+Then:
+
+1. Connect the two computers with modems: **wired modems on the same cable** network, or a
+   **wireless or ender modem** on each (dialserver needs a wireless one). Ender modems reach any
+   distance and other dimensions.
+2. On HollowOS, open **Stargate**, press **Set code or PIN**, and type the code or PIN.
+
+The header shows which program it found. Dialing asks first, and so does closing the gate.
+
+A busy dialing computer misses some requests: while it waits on the Stargate, ComputerCraft
+throws away other events. HollowOS expects that. It sends again, keeps showing the last status
+(with "last heard …s ago" if it's been a while), retries Dial, Iris, Close and Stop until they're
+answered, and only reports the dialing computer as gone after 45 seconds of silence.
+
+## Security
+
+SecurityCraft blocks only connect to computers through redstone: keypads, keycard readers, retinal
+scanners and laser blocks give off a signal, and reinforced doors and alarms take one. HollowOS
+works with that:
+
+- **Sensors** are redstone inputs: name one, pick the side it's wired to, and choose whether it
+  locks the base down when it trips. Every trip is logged and pops up on screen.
+- **Outputs** switch when the base locks down. *On in lockdown* powers alarms, lights or pistons;
+  *Off in lockdown* cuts a signal that's normally on, for example the one holding doors open.
+- **Lock down** from the Status page. Lifting it needs your HollowOS password.
+- **Options:** lock down on an incoming wormhole (on by default), lift it again when the wormhole
+  closes, and a siren through a speaker.
+- The **log** keeps the last 200 events, with the in-game day and time.
+
+Wire sensors and outputs to the computer's own six sides, or to **Redstone Relays** connected
+with wired modems if you need more. A lockdown survives restarts, and security keeps running
+while the screen is locked.
+
+## Storage (Refined Storage)
+
+ComputerCraft can only read Refined Storage through **Advanced Peripherals' RS Bridge**. Put the
+bridge on your RS network and connect it to the computer: next to it, or through wired modems.
+
+Type to search. Select an item, then use **Export** to send some to a chest touching the
+bridge (pick the side), **Craft** to start an autocrafting job, or **Watch** to pin it to the
+storage board and get a warning when it drops below a number you choose.
+
+## Browser
+
+A text-mode web browser. Type an address, or words to search with DuckDuckGo, into the bar at
+the top. Click links (cyan) to follow them.
+
+- **Toolbar:** **←** back, **@** reload (**x** stops a page that's loading), **H** home,
+  **\*** bookmark the page (or remove it). Your bookmarks are on the home page.
+- **Keys:** Backspace goes back, arrows / Page Up / Page Down / Home / End scroll, F5 reloads.
+- **Save** (bottom right) stores the page in `/downloads`, or anywhere if you type a path. That's
+  handy for grabbing Lua programs straight off the web.
+- Text files, Lua and JSON are shown as plain text; other files can only be saved.
+
+It shows the words and links of a page: no images, styles or JavaScript, so sites built as web
+apps (that need JavaScript) won't work. Simple sites, documentation and wikis read well.
+
+Pages come through ComputerCraft's `http` API, so the server decides what it can reach. If it
+says the internet is turned off, an admin can enable `http` in CC: Tweaked's server config. If it
+says an address isn't allowed, the server's http rules block that site.
+
+## Fusion reactor (Mekanism)
+
+Put a **Fusion Reactor Logic Adapter** in the reactor's wall (a Fusion Reactor Port works too)
+and connect it to the computer: touching it, or through wired modems. Open **Fusion**:
+
+- The top line shows whether it's ignited and what it's producing. Mekanism reports joules;
+  HollowOS shows FE at Mekanism's default 2.5 J per FE.
+- **- / +** change the injection rate by 2 (Mekanism only allows even rates, 0 to 98);
+  **Set rate** types one in.
+- **SCRAM** sets injection to 0 so the reaction dies down.
+- **Safety:** with auto-SCRAM on (the default, at 90%), HollowOS SCRAMs the reactor by itself
+  when the casing reaches that share of its maximum temperature. It also warns you at 75% casing
+  heat, when deuterium or tritium drops under 10%, and when the steam tank is full (steam isn't
+  being taken out). Ignitions, stops and SCRAMs go into the security log.
+
+The reactor counts as water cooled when it has water in it; the temperature limits follow that.
+Ignition is read from the output and plasma temperature, because Mekanism doesn't report it
+directly.
+
+## Monitors
+
+Use advanced monitors. Open **Monitors** and tap a monitor to choose what it shows:
+
+- **Stargate status:** the gate state in big letters, iris, power, chevrons while dialing. It
+  flashes red for an incoming wormhole or a self-destruct.
+- **Security status:** SECURE or a flashing LOCKDOWN, every sensor, and the latest event.
+- **Storage:** RS energy and space used, then your watched items (♦, red when low) followed by
+  everything else by amount. Tap the **◄ / ►** arrows on the bottom row to page through it;
+  this works on wired and remote (HollowOS Display) monitors too.
+- **Fusion reactor:** IGNITED / COLD / OVERHEATING / SCRAM in big letters, output in FE/t,
+  plasma and casing temperature against their limits, fuel and coolant, and a graph of the
+  last minute's output when the monitor is tall enough.
+- **Clock and name:** the in-game time and the computer's name.
+- **HollowOS desktop:** the whole OS on the monitor, used by touch. Type on the computer. This
+  applies after a restart.
+
+Text size adjusts to the monitor. **Identify** shows each monitor's name on it.
+
+### Monitors on modems
+
+- **Wired modems:** connect monitors with wired modems and networking cable, and right-click each
+  modem so it turns red. They show up in Monitors by their network name (like `monitor_0`) and
+  work exactly like monitors next to the computer, including the HollowOS desktop.
+- **Wireless or ender modems:** a monitor can't attach to a computer over the air, so put a
+  second computer next to those monitors, with a wireless or ender modem, and run
+  **HollowOS Display** on it:
+  1. In HollowOS, open **Monitors** and press **Set display code**.
+  2. On the other computer, get the installer and run `installer display`. It asks for the code
+     the first time, and starts by itself when that computer boots.
+  3. Its monitors appear in the Monitors app as **→ name / monitor**. Pick a board for each one.
+
+  HollowOS draws the boards and sends the finished screens, so they look the same as local
+  monitors and update about twice a second. One display computer can drive several monitors,
+  and you can have as many display computers as you like. The HollowOS desktop itself can't run
+  on a remote display; use a wired modem for that. Run `hollow-display reset` to change the code.
+
+## Updates
+
+HollowOS updates itself from this GitHub repo. About 20 seconds after it starts, and then every
+6 hours, it reads `manifest.lua` from the repo. If there's a newer version:
+
+1. It downloads every changed file into a staging folder, and checks each one against its
+   SHA-256 in the manifest. If any file doesn't match, it stops and changes nothing.
+2. It swaps the new files in, keeping the old ones in `/hollow/.backup`.
+3. The top bar shows **Restart to update**. Click it to restart into the new version.
+
+Your settings, password and logs (`/hollow/data`) are never touched. In **Settings → Updates**
+choose **Automatic** (the default), **Ask first** (shows "Install …" in Settings), or **Only when
+I check**. The **HollowOS x.y.z** row checks right away.
+
+HollowOS Display computers update themselves from the same repo too.
+
+**Releasing a version:** bump `VERSION` in `hollow/boot.lua`, run `python3 build.py` (it rebuilds
+`installer.lua` and `manifest.lua`), and push. Every HollowOS computer picks it up within 6 hours,
+or straight away from Settings. The repo must stay public: ComputerCraft can't sign in to GitHub.
+
+## Safe shell
+
+Press **S** during the boot splash to get the plain CraftOS shell. If a password is set you must
+enter it first. If HollowOS ever crashes it shows the error; with a password set it restarts
+instead of opening a shell.
+
+Like every CC: Tweaked OS, the password protects the desktop but not the files: anyone who can
+break the computer or boot it from a disk drive can still reach them.
+
+## Customising
+
+**Colours** live in `hollow/lib/theme.lua`. CC: Tweaked lets every one of the 16 terminal colours
+be remapped to any RGB value, so the hex codes there are the real brand colours:
+
+| Slot | Hex | Used for |
+|---|---|---|
+| black | `#16142B` | background (hollow-900) |
+| gray | `#2A2650` | panels and cards |
+| blue | `#3F257C` | top bar (moonfire-900) |
+| purple | `#8656F3` | main accent (moonfire-500) |
+| magenta | `#C93FB8` | logo magenta, alternate accent |
+| lightBlue | `#BFD3FF` | moonlight: the moon, highlights |
+| white | `#F3F1FA` | text (hollow-50) |
+| lightGray | `#9D97BB` | dim text (hollow-300) |
+
+**Adding an app:** put a Lua file in `hollow/apps/` and add a line to the `apps` table in
+`hollow/boot.lua`. Background services live in `hollow/services/`. Apps get a `hollow` table with `hollow.ui` (drawing, buttons, dialogs),
+`hollow.theme`, `hollow.launch(title, fn)`, `hollow.open(appId)`, `hollow.notify(text)`,
+`hollow.setTitle(text)` and `hollow.config`.
+
+**Rebuilding the installer** after changing files: `python3 build.py`.
