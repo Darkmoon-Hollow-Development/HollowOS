@@ -352,7 +352,98 @@ local function drawMap(w, h)
   if #markers == 0 then ui.center(math.floor(h / 2), "Nothing to show yet", theme.dim, theme.bg) end
 end
 
-local function drawColony(w, h)
+-- "com.minecolonies.job.builder" -> "Builder"
+local function jobName(c)
+  if not c.work then return "Unemployed" end
+  local j = tostring(c.work.job or c.work.name or c.work.type or "?")
+  j = (j:match("([%w_]+)$") or j):gsub("_", " ")
+  return j:sub(1, 1):upper() .. j:sub(2)
+end
+
+-- Page arrows on the bottom row; sets scr.hits for them. Returns nothing.
+local function pageArrows(w, h, scr, pages)
+  ui.fill(1, h, w, 1, theme.panel)
+  local aw = math.max(3, math.min(7, math.floor(w / 5)))
+  local canPrev, canNext = scr.page > 1, scr.page < pages
+  ui.fill(1, h, aw, 1, canPrev and theme.accent or theme.panel)
+  ui.center(h, "\17", canPrev and theme.onAccent or theme.bg, canPrev and theme.accent or theme.panel, 1, aw)
+  ui.fill(w - aw + 1, h, aw, 1, canNext and theme.accent or theme.panel)
+  ui.center(h, "\16", canNext and theme.onAccent or theme.bg, canNext and theme.accent or theme.panel, w - aw + 1, aw)
+  ui.center(h, ui.trunc(scr.page .. " / " .. pages, w - aw * 2 - 2), theme.text, theme.panel, aw + 1, w - aw * 2)
+  scr.hits[#scr.hits + 1] = { x1 = 1, x2 = aw, y = h, action = "prev" }
+  scr.hits[#scr.hits + 1] = { x1 = w - aw + 1, x2 = w, y = h, action = "next" }
+end
+
+local COLONY_VIEWS = {
+  { id = "requests", label = "REQUESTS", short = "REQ" },
+  { id = "work",     label = "WORK",     short = "WORK" },
+  { id = "huts",     label = "HUTS",     short = "HUTS" },
+  { id = "citizens", label = "CITIZENS", short = "CIT" },
+}
+local AUTO_IDLE, AUTO_EVERY = 60, 15 -- untouched for a minute: show each view for 15 seconds
+
+-- One entry per row of the chosen view: { left, right, leftCol, rightCol, req }
+local function colonyRows(col, view)
+  local rows = {}
+  if view == "requests" then
+    local rs = hollow.storage
+    for _, r in ipairs(col.requests) do
+      local right, rc
+      if col.wasSent(r) then right, rc = "sent", theme.ok
+      elseif rs and not rs.err then
+        local it = type(r.items) == "table" and r.items[1]
+        local have = it and it.name and rs.amount(it.name) or 0
+        if have > 0 then right, rc = fe(have) .. " in RS", theme.moon
+        else right, rc = "none in RS", theme.dim end
+      else right, rc = tostring(r.target or ""), theme.dim end
+      rows[#rows + 1] = { left = tostring(r.count or 1) .. "x " .. col.label(r), right = right,
+        leftCol = theme.text, rightCol = rc, req = r }
+    end
+  elseif view == "work" then
+    for _, o in ipairs(col.workOrders) do
+      local what = tostring(o.workOrderType or ""):lower()
+      what = what ~= "" and (what:sub(1, 1):upper() .. what:sub(2) .. " ") or ""
+      rows[#rows + 1] = {
+        left = what .. tostring(o.buildingName or o.type or "?") .. " \26" .. tostring(o.targetLevel or "?"),
+        right = o.isClaimed and "claimed" or "waiting",
+        leftCol = theme.text, rightCol = o.isClaimed and theme.ok or colors.yellow,
+      }
+    end
+  elseif view == "huts" then
+    local list = {}
+    for _, b in ipairs(col.buildings) do list[#list + 1] = b end
+    table.sort(list, function(a, b)
+      if (a.isWorkingOn and true or false) ~= (b.isWorkingOn and true or false) then return a.isWorkingOn and true or false end
+      return tostring(a.name or a.type) < tostring(b.name or b.type)
+    end)
+    for _, b in ipairs(list) do
+      local lvl = tostring(b.level or 0) .. "/" .. tostring(b.maxLevel or "?")
+      rows[#rows + 1] = { left = tostring(b.name or b.type or "?"),
+        right = (b.isWorkingOn and "building " or "lvl ") .. lvl,
+        leftCol = b.built == false and theme.dim or theme.text,
+        rightCol = b.isWorkingOn and colors.yellow or theme.moon }
+    end
+  elseif view == "citizens" then
+    local list = {}
+    for _, c in ipairs(col.citizens) do
+      local hurt = c.health and c.maxHealth and c.health < c.maxHealth * 0.5
+      local hungry = c.betterFood or (c.saturation and c.saturation < 4)
+      local idle = c.isIdle and c.work
+      local rank = hurt and 1 or (hungry and 2 or (idle and 3 or 4))
+      local right, rc = jobName(c), theme.moon
+      if hurt then right, rc = "hurt", theme.err
+      elseif hungry then right, rc = "hungry", colors.orange
+      elseif idle then right, rc = "idle", colors.yellow
+      elseif c.isAsleep then right, rc = "asleep", theme.dim end
+      list[#list + 1] = { rank = rank, left = tostring(c.name or "?"), right = right, leftCol = theme.text, rightCol = rc }
+    end
+    table.sort(list, function(a, b) if a.rank ~= b.rank then return a.rank < b.rank end return a.left < b.left end)
+    rows = list
+  end
+  return rows
+end
+
+local function drawColony(w, h, scr)
   local col = hollow.colony
   title(w, col and col.name and ui.trunc(col.name:upper(), w - 12) or "COLONY", clock())
   if not col or col.err then
@@ -361,32 +452,102 @@ local function drawColony(w, h)
     for i, l in ipairs(lines) do if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end end
     return
   end
-  if col.underRaid or col.underAttack then
-    bigRow(3, w, col.underRaid and "RAID!" or "UNDER ATTACK", colors.white, tick and theme.err or theme.bg)
-  else
-    local hap = tonumber(col.happiness) or 0
-    bigRow(3, w, col.amount .. " / " .. col.max .. " CITIZENS", colors.black, hap >= 7 and theme.ok or (hap >= 4 and colors.yellow or theme.err))
-  end
-  local y = 7
+  scr.hits = {}
+  local now = os.clock()
+  scr.lastTouch = scr.lastTouch or -AUTO_IDLE
+  scr.view = scr.view or "requests"
+
+  -- status: big on tall monitors, one line on short ones
   local hap = tonumber(col.happiness) or 0
-  ui.text(2, y, "HAPPINESS", theme.dim, theme.bg)
-  local hv = string.format("%.1f", hap)
-  ui.text(w - #hv, y, hv, theme.text, theme.bg)
-  bar(2, y + 1, w - 2, hap / 10, hap >= 7 and theme.ok or (hap >= 4 and colors.yellow or theme.err))
-  y = y + 2
-  local line = "IDLE " .. col.idle .. "  HUNGRY " .. col.hungry .. "  SITES " .. col.sites
-  ui.text(2, y, ui.trunc(line, w - 2), (col.idle + col.hungry > 0) and colors.yellow or theme.moon, theme.bg)
-  y = y + 2
-  if y <= h then
-    ui.text(2, y, "REQUESTS (" .. #col.requests .. ")", theme.dim, theme.bg)
+  local hapCol = hap >= 7 and theme.ok or (hap >= 4 and colors.yellow or theme.err)
+  local y = 3
+  local status, sfg, sbg
+  if col.underRaid or col.underAttack then
+    status, sfg, sbg = col.underRaid and "RAID!" or "UNDER ATTACK", colors.white, tick and theme.err or theme.bg
+  else
+    status, sfg, sbg = col.amount .. " / " .. col.max .. " CITIZENS", colors.black, hapCol
+  end
+  if h >= 18 then bigRow(y, w, status, sfg, sbg); y = y + 4
+  else ui.fill(1, y - 1, w, 1, sbg); ui.center(y - 1, ui.trunc(status, w - 2), sfg, sbg); y = y + 0 end
+
+  -- happiness and problems
+  local hv = "HAPPY " .. string.format("%.1f", hap)
+  ui.text(2, y, hv, hapCol, theme.bg)
+  bar(3 + #hv, y, w - #hv - 3, hap / 10, hapCol)
+  y = y + 1
+  local probs = {}
+  local function add(n, word, c) if n and n > 0 then probs[#probs + 1] = { n .. " " .. word, c } end end
+  add(col.hurt, "HURT", theme.err); add(col.hungry, "HUNGRY", colors.orange); add(col.idle, "IDLE", colors.yellow)
+  add(col.graves, "GRAVES", theme.err); add(col.sites, "SITES", theme.moon)
+  if #(col.visitors or {}) > 0 then add(#col.visitors, "VISITORS", theme.moon) end
+  local x = 2
+  if #probs == 0 then ui.text(2, y, "ALL GOOD", theme.ok, theme.bg) end
+  for _, p in ipairs(probs) do
+    if x + #p[1] - 1 > w then break end
+    ui.text(x, y, p[1], p[2], theme.bg)
+    x = x + #p[1] + 2
+  end
+  y = y + (h >= 16 and 2 or 1)
+
+  -- views: tap to switch; they cycle by themselves when nobody is using the monitor
+  local counts = { requests = #col.requests, work = #col.workOrders, huts = #col.buildings, citizens = #col.citizens }
+  if now - scr.lastTouch > AUTO_IDLE then
+    scr.viewSince = scr.viewSince or now
+    if now - scr.viewSince >= AUTO_EVERY then
+      local cur = 1
+      for i, v in ipairs(COLONY_VIEWS) do if v.id == scr.view then cur = i end end
+      for step = 1, #COLONY_VIEWS do
+        local v = COLONY_VIEWS[(cur + step - 1) % #COLONY_VIEWS + 1]
+        if counts[v.id] > 0 or step == #COLONY_VIEWS then scr.view = v.id; break end
+      end
+      scr.viewSince, scr.page = now, 1
+    end
+  end
+  local full = 0
+  for _, v in ipairs(COLONY_VIEWS) do full = full + #v.label + #tostring(counts[v.id]) + 3 end
+  local useShort = full > w
+  local noCounts = false
+  if useShort then
+    local short = 0
+    for _, v in ipairs(COLONY_VIEWS) do short = short + #v.short + #tostring(counts[v.id]) + 3 end
+    noCounts = short > w
+  end
+  ui.fill(1, y, w, 1, theme.panel)
+  x = 1
+  for _, v in ipairs(COLONY_VIEWS) do
+    local t = " " .. (useShort and v.short or v.label) .. (noCounts and "" or (" " .. counts[v.id])) .. " "
+    if x + #t - 1 > w then break end
+    local on = v.id == scr.view
+    ui.text(x, y, t, on and theme.onAccent or theme.text, on and theme.accent or theme.panel)
+    scr.hits[#scr.hits + 1] = { x1 = x, x2 = x + #t - 1, y = y, action = "view", value = v.id }
+    x = x + #t
+  end
+  y = y + 1
+
+  -- the list, a page at a time
+  local rows = colonyRows(col, scr.view)
+  local perPage = math.max(1, h - y)
+  local pages = math.max(1, math.ceil(#rows / perPage))
+  scr.page = math.max(1, math.min(scr.page or 1, pages))
+  local first = (scr.page - 1) * perPage
+  for i = 1, perPage do
+    local r = rows[first + i]
+    if not r then break end
+    local right = ui.trunc(r.right or "", math.max(6, math.min(#(r.right or ""), w - 14)))
+    ui.text(2, y, ui.trunc(r.left, w - #right - 4), r.leftCol, theme.bg)
+    ui.text(w - #right, y, right, r.rightCol, theme.bg)
+    if r.req then scr.hits[#scr.hits + 1] = { x1 = 1, x2 = w, y = y, action = "send", req = r.req } end
     y = y + 1
   end
-  for _, r in ipairs(col.requests) do
-    if y > h then break end
-    local count = tostring(r.count or 1) .. "x "
-    ui.text(2, y, count, colors.yellow, theme.bg)
-    ui.text(2 + #count, y, ui.trunc(col.label(r), w - #count - 2), theme.text, theme.bg)
-    y = y + 1
+  if #rows == 0 then
+    local empty = { requests = "Nobody needs anything", work = "No work orders", huts = "No huts yet", citizens = "No citizens yet" }
+    ui.text(2, y, empty[scr.view], theme.dim, theme.bg)
+  end
+  pageArrows(w, h, scr, pages)
+  -- what a tap did, for a few seconds
+  if scr.flash and now < scr.flash.untilT then
+    local t = " " .. ui.trunc(scr.flash.text, w - 4) .. " "
+    ui.text(math.floor((w - #t) / 2) + 1, h - 1, t, scr.flash.ok and colors.black or colors.white, scr.flash.ok and theme.ok or theme.err)
   end
 end
 
@@ -620,10 +781,21 @@ end
 
 -- A tap on a board: returns true if it hit something.
 local function touch(scr, x, y)
+  scr.lastTouch = os.clock()
   for _, hit in ipairs(scr.hits or {}) do
     if y == hit.y and x >= hit.x1 and x <= hit.x2 then
       if hit.action == "prev" then scr.page = (scr.page or 1) - 1
-      elseif hit.action == "next" then scr.page = (scr.page or 1) + 1 end
+      elseif hit.action == "next" then scr.page = (scr.page or 1) + 1
+      elseif hit.action == "view" then scr.view, scr.page = hit.value, 1
+      elseif hit.action == "send" and hollow.colony then
+        local col = hollow.colony
+        if col.wasSent(hit.req) then
+          scr.flash = { text = "Already sent", ok = true, untilT = os.clock() + 3 }
+        else
+          local n, err = col.send(hit.req)
+          scr.flash = { text = n and ("Sent " .. n .. " " .. col.label(hit.req)) or tostring(err), ok = n ~= nil, untilT = os.clock() + 4 }
+        end
+      end
       return true
     end
   end

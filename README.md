@@ -1,4 +1,4 @@
-# HollowOS 1.8.0
+# HollowOS 1.8.1
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
@@ -261,8 +261,12 @@ Use advanced monitors. Open **Monitors** and tap a monitor to choose what it sho
   plasma and casing temperature against their limits, fuel and coolant, and a graph of the
   last minute's output when the monitor is tall enough.
 - **Map:** the live map, zoomed to fit everyone in this dimension, with names.
-- **MineColonies:** citizens and happiness, idle and hungry counts, open requests, and a flashing
-  **RAID!** during raids.
+- **MineColonies:** citizens (or a flashing **RAID!**), happiness, and how many citizens are hurt,
+  hungry or idle. Below that, tap **REQUESTS**, **WORK**, **HUTS** or **CITIZENS** to switch lists,
+  and the arrows to page through them. Tap a request to send it from Refined Storage (it shows how
+  many you have, and "sent" once it's gone). Citizens with problems are listed first, huts being
+  built first. When nobody has touched the monitor for a minute it cycles through the lists by
+  itself, 15 seconds each.
 - **Power:** the total stored in big letters (flashing red when it's nearly empty and draining),
   the rate, the time until full or empty, and each storage.
 - **Clock and name:** the in-game time and the computer's name.
