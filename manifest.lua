@@ -1,8 +1,8 @@
 -- HollowOS update manifest. Made by build.py; don't edit by hand.
 {
-  version = "1.8.2",
+  version = "1.8.3",
   files = {
-    { path = "hollow/boot.lua", size = 15278, sha256 = "56dcd62114b99a9b80da3919ff1f42bf76f7e1a124e80d64487e78ffd278b0fe" },
+    { path = "hollow/boot.lua", size = 15278, sha256 = "9baa55ee02e58d88a9a94377cbc4a2ce4494f2c78033a3e6100395223a4a2b9c" },
     { path = "hollow/apps/alerts.lua", size = 3697, sha256 = "feb886740b4c635d19346889c5df46dae2b69ce82452152b127cd93caad6a182" },
     { path = "hollow/apps/browser.lua", size = 12369, sha256 = "4db2f5975a46e4423f19e45a4f479de716ad7899f7f48fe3735a90034e85888a" },
     { path = "hollow/apps/chat.lua", size = 3273, sha256 = "52211d2ef094465f46e2a24d67b43bb92647ec6209de08f2e2c940dc88d7e37e" },
@@ -28,7 +28,7 @@
     { path = "hollow/lib/theme.lua", size = 2292, sha256 = "831c17c0aa4c57edbe8d9766bf4b30bf82ec7a7843a1c13a6b352102f2068259" },
     { path = "hollow/lib/ui.lua", size = 9203, sha256 = "7ee4980253c5e3d62e87b6206d66ae8c32e2b269ed5db15ac7d9d696e18472aa" },
     { path = "hollow/lib/wm.lua", size = 18509, sha256 = "6beff9e5fa92ebf00851655e17734431696598372fffa1b8291682b16ead24b9" },
-    { path = "hollow/services/colony.lua", size = 5920, sha256 = "5ad13d4435331de2eb236a4305d1b5e61be63ca612fafdaff2702845b442147e" },
+    { path = "hollow/services/colony.lua", size = 6771, sha256 = "fe9bfacaec7925a701cb63de81150ecb011fa8ba3e8259352c42fab460284a54" },
     { path = "hollow/services/discord.lua", size = 2677, sha256 = "78c19b5276a646844fdaaef0ba46fcc69ab822a064a55ecf51aac0c8fdfba62e" },
     { path = "hollow/services/fusion.lua", size = 5249, sha256 = "99881975ed2014dd8cc80f011a7d1841118ee51ffe16a0f4047b7e2bda9df5c0" },
     { path = "hollow/services/map.lua", size = 6234, sha256 = "3a3f6b8d86ef55a27ac5d878de6709dde0bd0162a8470c25ee73c9bf5cface2a" },

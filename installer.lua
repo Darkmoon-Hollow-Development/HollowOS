@@ -1,16 +1,16 @@
--- HollowOS 1.8.2 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.8.3 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.8.2"
+local VERSION = "1.8.3"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.8.2"
+local VERSION = "1.8.3"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -4516,7 +4516,27 @@ function col.send(req)
   if not name then return nil, "This request isn't for a specific item" end
   local have = rs.amount(name)
   if have <= 0 then return nil, "None in storage" end
-  local n, err = rs.export(name, math.min(have, req.count or 1), cc.sendTo or cc.sendSide)
+  local count = math.min(have, req.count or 1)
+  local n, err = rs.export(name, count, cc.sendTo or cc.sendSide)
+  if (not n or n == 0) and not cc.sendTo and err and err:find("^No chest") then
+    -- nothing on that side: try the bridge's other sides and remember the one with a chest
+    for _, side in ipairs({ "up", "down", "north", "south", "east", "west" }) do
+      if side ~= cc.sendSide then
+        local n2, err2 = rs.export(name, count, side)
+        if n2 and n2 > 0 then
+          cc.sendSide = side
+          hollow.saveConfig()
+          n, err = n2, nil
+          break
+        elseif err2 and not err2:find("^No chest") then
+          err = err2 -- there is something there, but it couldn't take the items (full?)
+        end
+      end
+    end
+    if (not n or n == 0) and err and err:find("^No chest") then
+      err = "No chest touches the RS Bridge on any side. Put one next to it, or pick a rack under To:"
+    end
+  end
   if n and n > 0 then
     sent[req.id] = os.clock()
     log("Colony: sent " .. n .. " " .. col.label(req) .. " for " .. tostring(req.target), "info")
