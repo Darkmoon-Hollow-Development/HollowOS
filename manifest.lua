@@ -1,8 +1,8 @@
 -- HollowOS update manifest. Made by build.py; don't edit by hand.
 {
-  version = "1.5.0",
+  version = "1.5.1",
   files = {
-    { path = "hollow/boot.lua", size = 14644, sha256 = "67881ceb1ca26de11a4461816a8d016dcef3c92deb7e4bec983d1dddfb4644c7" },
+    { path = "hollow/boot.lua", size = 14662, sha256 = "7b3b641b0518e89f230495bd73d197581d48082c988738be0ccf1af29ae0f629" },
     { path = "hollow/apps/browser.lua", size = 12369, sha256 = "4db2f5975a46e4423f19e45a4f479de716ad7899f7f48fe3735a90034e85888a" },
     { path = "hollow/apps/chat.lua", size = 3273, sha256 = "52211d2ef094465f46e2a24d67b43bb92647ec6209de08f2e2c940dc88d7e37e" },
     { path = "hollow/apps/devices.lua", size = 2381, sha256 = "341565c67cd710438347d11b01afa995f70a805bd0ebdcec6d3789d836e9e5f5" },

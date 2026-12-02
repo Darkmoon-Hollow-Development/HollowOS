@@ -2,7 +2,7 @@
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.5.0"
+local VERSION = "1.5.1"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -367,7 +367,7 @@ local function main()
   end
 
   local wm = dofile(ROOT .. "/lib/wm.lua")({
-    theme = theme, ui = ui, apps = apps, hollow = hollow, shell = bootShell,
+    theme = theme, ui = ui, apps = apps, hollow = hollow, shell = bootShell, display = native,
   })
   hollow.launch = wm.launch
   hollow.launchFile = wm.launchFile

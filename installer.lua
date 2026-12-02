@@ -1,16 +1,16 @@
--- HollowOS 1.5.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.5.1 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.5.0"
+local VERSION = "1.5.1"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.5.0"
+local VERSION = "1.5.1"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -375,7 +375,7 @@ local function main()
   end
 
   local wm = dofile(ROOT .. "/lib/wm.lua")({
-    theme = theme, ui = ui, apps = apps, hollow = hollow, shell = bootShell,
+    theme = theme, ui = ui, apps = apps, hollow = hollow, shell = bootShell, display = native,
   })
   hollow.launch = wm.launch
   hollow.launchFile = wm.launchFile
