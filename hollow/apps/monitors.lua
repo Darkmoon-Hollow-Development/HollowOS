@@ -10,6 +10,7 @@ local CHOICES = {
   { id = "security", label = "Security status" },
   { id = "storage", label = "Storage (RS)" },
   { id = "fusion", label = "Fusion reactor" },
+  { id = "map", label = "Map" },
   { id = "base", label = "Clock and name" },
   { id = "desktop", label = "HollowOS desktop (touch)" },
 }

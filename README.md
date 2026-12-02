@@ -1,4 +1,4 @@
-# HollowOS 1.5.2
+# HollowOS 1.6.0
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
@@ -58,6 +58,7 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Redstone | Shows inputs and switches outputs (on/off and 0–15) on every side. |
 | Chat | Talk with other HollowOS computers over any modem (protocol `hollow_chat`). |
 | Browser | A text web browser: address bar and search, clickable links, back, bookmarks, and saving pages or programs to /downloads. |
+| Map | A live top-down map: players (with a Player Detector), waypoints and other HollowOS computers, with distances and directions. |
 | Stargate | Remote control for your Stargate Command dialing computer (`sgc.lua`): gate status, iris, power, address book, Dial, Iris, Close, Stop. |
 | Security | Base lockdown over redstone: sensors, lockdown outputs, auto-lock on incoming wormholes, siren, and a log. |
 | Storage | Your Refined Storage network through an RS Bridge: search, export, craft, and a watch list with low-stock alerts. |
@@ -142,6 +143,26 @@ Pages come through ComputerCraft's `http` API, so the server decides what it can
 says the internet is turned off, an admin can enable `http` in CC: Tweaked's server config. If it
 says an address isn't allowed, the server's http rules block that site.
 
+## Map
+
+A live top-down map, north up. It can't read the world's terrain (or Xaero's / JourneyMap's
+maps), so it shows the things ComputerCraft can locate:
+
+- **Players:** attach an Advanced Peripherals **Player Detector** (next to the computer or on a
+  wired modem) and every online player appears as their initial, updated every 2 seconds.
+  Players in another dimension are listed with that dimension instead.
+- **Waypoints:** press **+ Waypoint**, name it, and give its coordinates. Click a spot on the map
+  first to start from there. Pick a colour. Select one and press **Remove** to delete it.
+- **This computer (@):** press **Set pos** and type its coordinates (F3 shows yours), or choose
+  **Use GPS** if you've built a ComputerCraft GPS constellation. Set its dimension there too.
+- **Other HollowOS computers:** with a modem, HollowOS computers share their positions, so a
+  pocket computer running HollowOS shows where whoever carries it is.
+
+**Moving around:** **-** / **+** or the scroll wheel zoom, drag (or the arrow keys) to pan,
+**All** fits everything, **Me** follows this computer, **Aa** turns names on and off. The list
+on the right shows each marker's distance and direction; click one to jump to it. The dots
+mark chunk corners (or bigger steps when zoomed out), and the scale is in the corner.
+
 ## Fusion reactor (Mekanism)
 
 Put a **Fusion Reactor Logic Adapter** in the reactor's wall (a Fusion Reactor Port works too)
@@ -174,6 +195,7 @@ Use advanced monitors. Open **Monitors** and tap a monitor to choose what it sho
 - **Fusion reactor:** IGNITED / COLD / OVERHEATING / SCRAM in big letters, output in FE/t,
   plasma and casing temperature against their limits, fuel and coolant, and a graph of the
   last minute's output when the monitor is tall enough.
+- **Map:** the live map, zoomed to fit everyone in this dimension, with names.
 - **Clock and name:** the in-game time and the computer's name.
 - **HollowOS desktop:** the whole OS on the monitor, used by touch. Type on the computer. This
   applies after a restart.

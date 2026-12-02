@@ -2,7 +2,7 @@
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.5.2"
+local VERSION = "1.6.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -309,6 +309,7 @@ local apps = {
   { id = "terminal",  name = "Terminal",  icon = ">_", bg = colors.gray,      fg = colors.lime },
   { id = "editor",    name = "Editor",    icon = "Ed", bg = colors.magenta,   fg = colors.white },
   { id = "browser",   name = "Browser",   icon = "//", bg = colors.white,     fg = colors.black },
+  { id = "map",       name = "Map",       icon = "N+", bg = colors.gray,      fg = colors.yellow },
   { id = "stargate",  name = "Stargate",  icon = "()", bg = colors.lightBlue, fg = colors.black },
   { id = "security",  name = "Security",  icon = "!!", bg = colors.yellow,    fg = colors.black },
   { id = "storage",   name = "Storage",   icon = "RS", bg = colors.brown,     fg = colors.white },
@@ -389,6 +390,7 @@ local function main()
       { title = "Storage", path = svc .. "storage.lua" },
       { title = "Fusion", path = svc .. "fusion.lua" },
       { title = "Monitor boards", path = svc .. "monitors.lua" },
+      { title = "Map", path = svc .. "map.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
     },
     lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,

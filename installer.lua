@@ -1,16 +1,16 @@
--- HollowOS 1.5.2 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.6.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.5.2"
+local VERSION = "1.6.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.5.2"
+local VERSION = "1.6.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -317,6 +317,7 @@ local apps = {
   { id = "terminal",  name = "Terminal",  icon = ">_", bg = colors.gray,      fg = colors.lime },
   { id = "editor",    name = "Editor",    icon = "Ed", bg = colors.magenta,   fg = colors.white },
   { id = "browser",   name = "Browser",   icon = "//", bg = colors.white,     fg = colors.black },
+  { id = "map",       name = "Map",       icon = "N+", bg = colors.gray,      fg = colors.yellow },
   { id = "stargate",  name = "Stargate",  icon = "()", bg = colors.lightBlue, fg = colors.black },
   { id = "security",  name = "Security",  icon = "!!", bg = colors.yellow,    fg = colors.black },
   { id = "storage",   name = "Storage",   icon = "RS", bg = colors.brown,     fg = colors.white },
@@ -397,6 +398,7 @@ local function main()
       { title = "Storage", path = svc .. "storage.lua" },
       { title = "Fusion", path = svc .. "fusion.lua" },
       { title = "Monitor boards", path = svc .. "monitors.lua" },
+      { title = "Map", path = svc .. "map.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
     },
     lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,
@@ -1252,6 +1254,261 @@ term.clear()
 term.setCursorPos(1, 1)
 shell.run("/rom/programs/lua.lua")
 ]] },
+  { path = "hollow/apps/map.lua", data = [[
+-- HollowOS Map: a live top-down map of players, waypoints and HollowOS computers.
+local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
+local render = dofile(hollow.root .. "/lib/maprender.lua")
+local map = hollow.map
+
+local view = { cx = 0, cz = 0, scale = 8, labels = true, selected = nil }
+local btns, drawn, listHits = {}, {}, {}
+local area = {}
+local picked = nil   -- world x, z of the last empty spot clicked
+local drag = nil
+local followMe = true
+
+if not map then
+  ui.clear(theme.bg)
+  ui.header("Map")
+  ui.text(2, 3, "The map service isn't running.", theme.err, theme.bg)
+  os.pullEvent("key")
+  return
+end
+
+local function mc() return cfg.map end
+
+local function centreOnMe()
+  if map.me then view.cx, view.cz = map.me.x, map.me.z end
+end
+
+local function sorted()
+  local list = {}
+  for _, m in ipairs(map.markers()) do
+    if m.kind ~= "me" then
+      local d = map.bearing(m.x, m.z)
+      m.dist = d or math.huge
+      if m.dim and m.dim ~= mc().dim then m.dist = math.huge end
+      list[#list + 1] = m
+    end
+  end
+  table.sort(list, function(a, b) if a.dist ~= b.dist then return a.dist < b.dist end return a.name < b.name end)
+  return list
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  btns, listHits = {}, {}
+  -- toolbar
+  ui.fill(1, 1, w, 1, theme.panel)
+  local r = ui.buttonRow(1, 1, {
+    { id = "out", label = "-", bg = theme.bar, fg = theme.text },
+    { id = "in", label = "+", bg = theme.bar, fg = theme.text },
+    { id = "fit", label = "All", bg = theme.bar, fg = theme.text },
+    { id = "me", label = "Me", bg = followMe and theme.accent or theme.bar, fg = followMe and theme.onAccent or theme.text },
+    { id = "labels", label = "Aa", bg = view.labels and theme.accent or theme.bar, fg = view.labels and theme.onAccent or theme.text },
+  }, w)
+  for k, v in pairs(r) do btns[k] = v end
+  local pos = "X " .. math.floor(view.cx) .. "  Z " .. math.floor(view.cz)
+  if #pos + 28 <= w then ui.text(w - #pos, 1, pos, theme.dim, theme.panel) end
+
+  -- layout: map, and a list beside it when there's room
+  local listW = (w >= 45) and 19 or 0
+  area = { x = 1, y = 2, w = w - listW, h = h - 2 }
+  view.dim = mc().dim
+  drawn = render.draw(ui, theme, area.x, area.y, area.w, area.h, view, map.markers())
+  if not map.me then
+    local msg = "Position unknown: press Set pos"
+    ui.text(area.x + 1, area.y + area.h - 2, ui.trunc(msg, area.w - 2), theme.warn, theme.bg)
+  end
+
+  if listW > 0 then
+    local lx = w - listW + 1
+    ui.fill(lx, 2, listW, h - 2, theme.panel)
+    local y = 2
+    local list = sorted()
+    if #list == 0 then
+      for i, l in ipairs(ui.wrap("No players or waypoints yet. Add a Player Detector, or press + Waypoint.", listW - 2)) do
+        ui.text(lx + 1, 2 + i, l, theme.dim, theme.panel)
+      end
+    end
+    for _, m in ipairs(list) do
+      if y > h - 1 then break end
+      local g, col = render.glyph(m)
+      local sel = view.selected == m.name
+      local bg = sel and theme.accent or theme.panel
+      ui.fill(lx, y, listW, 1, bg)
+      ui.text(lx + 1, y, g, sel and theme.onAccent or col, bg)
+      local where
+      if m.dim and m.dim ~= mc().dim then where = map.dimName(m.dim)
+      else
+        local d, dir = map.bearing(m.x, m.z)
+        where = d and (d .. "m " .. dir) or ""
+      end
+      where = ui.trunc(where, 9)
+      ui.text(lx + 3, y, ui.trunc(m.name, listW - 5 - #where), sel and theme.onAccent or theme.text, bg)
+      ui.text(lx + listW - #where - 1, y, where, sel and theme.onAccent or theme.dim, bg)
+      listHits[#listHits + 1] = { x = lx, y = y, w = listW, h = 1, marker = m }
+      y = y + 1
+    end
+  end
+
+  -- bottom bar: what's selected, and actions
+  ui.fill(1, h, w, 1, theme.panel)
+  local items = {
+    { id = "addwp", label = "+ Waypoint" },
+    { id = "setpos", label = "Set pos", bg = theme.bar, fg = theme.text },
+  }
+  local selWp
+  for i, wp in ipairs(mc().waypoints) do if wp.name == view.selected then selWp = i end end
+  if selWp then items[#items + 1] = { id = "delwp", label = "Remove", bg = theme.bar, fg = theme.err } end
+  local rb = ui.buttonRow(1, h, items, w)
+  for k, v in pairs(rb) do btns[k] = v end
+  local info
+  for _, m in ipairs(map.markers()) do
+    if m.name == view.selected then
+      info = m.name .. "  " .. m.x .. ", " .. (m.y or "?") .. ", " .. m.z
+      if m.health then info = info .. "  \3" .. math.floor(m.health) end
+    end
+  end
+  if not info and map.me then info = "You: " .. map.me.x .. ", " .. map.me.y .. ", " .. map.me.z end
+  local used = 0
+  for _, b in pairs(rb) do used = math.max(used, b.x + b.w) end
+  if info and used + 2 + 6 <= w then ui.text(used + 1, h, ui.trunc(info, w - used - 1), theme.moon, theme.panel) end
+end
+
+local function zoom(dir)
+  local idx = 1
+  for i, s in ipairs(render.SCALES) do if s == view.scale then idx = i end end
+  idx = math.max(1, math.min(#render.SCALES, idx + dir))
+  view.scale = render.SCALES[idx]
+end
+
+local function readCoords(title, msg, default)
+  local v = ui.prompt(title, msg, default)
+  if not v then return end
+  local nums = {}
+  for n in v:gmatch("%-?%d+") do nums[#nums + 1] = tonumber(n) end
+  if #nums == 2 then return nums[1], 64, nums[2] end
+  if #nums >= 3 then return nums[1], nums[2], nums[3] end
+  ui.alert(title, "Type the coordinates as X Y Z (or X Z), for example: 120 64 -340")
+end
+
+local COLOURS = { { "Yellow", colors.yellow }, { "Moon", colors.lightBlue }, { "Purple", colors.purple },
+  { "Green", colors.lime }, { "Orange", colors.orange }, { "Red", colors.red } }
+
+local function act(id)
+  if id == "out" then zoom(1)
+  elseif id == "in" then zoom(-1)
+  elseif id == "fit" then
+    followMe = false
+    view.cx, view.cz, view.scale = render.fit(map.markers(), area.w, area.h, mc().dim)
+  elseif id == "me" then followMe = true; centreOnMe()
+  elseif id == "labels" then view.labels = not view.labels
+  elseif id == "addwp" then
+    local name = ui.prompt("New waypoint", "Name (for example: Stargate, Mine, Outpost):")
+    if not name or name == "" then return end
+    local dx, dy, dz
+    if picked then dx, dy, dz = picked[1], 64, picked[2]
+    elseif map.me then dx, dy, dz = map.me.x, map.me.y, map.me.z
+    else dx, dy, dz = math.floor(view.cx), 64, math.floor(view.cz) end
+    local x, y, z = readCoords("New waypoint", "Coordinates (X Y Z). Tip: click the map first to start from that spot.",
+      dx .. " " .. dy .. " " .. dz)
+    if not x then return end
+    local opts = {}
+    for i, c in ipairs(COLOURS) do opts[i] = c[1] end
+    local ci = ui.choose("Colour", opts) or 1
+    map.addWaypoint({ name = name, x = x, y = y, z = z, dim = mc().dim, colour = COLOURS[ci][2] })
+    view.selected = name
+    hollow.notify("Waypoint added: " .. name)
+  elseif id == "delwp" then
+    for i, wp in ipairs(mc().waypoints) do
+      if wp.name == view.selected then
+        if ui.confirm("Remove waypoint", "Remove " .. wp.name .. "?", "Remove", true) then
+          map.removeWaypoint(i)
+          view.selected = nil
+        end
+        break
+      end
+    end
+  elseif id == "setpos" then
+    local i = ui.choose("This computer's position", { "Type it in (X Y Z, from F3)", "Use GPS", "Dimension: " .. map.dimName(mc().dim) })
+    if i == 1 then
+      local d = map.me and (map.me.x .. " " .. map.me.y .. " " .. map.me.z) or ""
+      local x, y, z = readCoords("Position", "This computer's coordinates (press F3 in-game to see yours):", d)
+      if x then map.setHome(x, y, z); followMe = true; centreOnMe() end
+    elseif i == 2 then
+      map.clearHome()
+      hollow.notify("Asking GPS for this computer's position...")
+    elseif i == 3 then
+      local dims = { "minecraft:overworld", "minecraft:the_nether", "minecraft:the_end" }
+      local j = ui.choose("Which dimension is this computer in?", { "Overworld", "Nether", "End", "Other (type it)" })
+      if j and j <= 3 then mc().dim = dims[j]
+      elseif j == 4 then
+        local d = ui.prompt("Dimension", "Its id, like eclipsegate:moonlit_hollow", mc().dim)
+        if d and d ~= "" then mc().dim = d end
+      end
+      hollow.saveConfig()
+    end
+  end
+end
+
+centreOnMe()
+draw()
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "hollow_map" then
+    if followMe then centreOnMe() end
+    draw()
+  elseif e == "mouse_click" then
+    drag = nil
+    local id = ui.hitAny(btns, x, y)
+    if id then act(id)
+    else
+      local hit
+      for _, l in ipairs(listHits) do if ui.hit(l, x, y) then hit = l.marker end end
+      for _, d in ipairs(drawn) do if d.x == x and d.y == y then hit = d.marker end end
+      if hit then
+        view.selected = hit.name
+        if listHits[1] and x >= listHits[1].x and (not hit.dim or hit.dim == mc().dim) then
+          followMe = false
+          view.cx, view.cz = hit.x, hit.z
+        end
+      elseif ui.hit(area, x, y) then
+        view.selected = nil
+        picked = { render.toWorld(view, area.x, area.y, area.w, area.h, x, y) }
+        drag = { x = x, y = y, cx = view.cx, cz = view.cz }
+      end
+    end
+    draw()
+    if picked and not view.selected then
+      local w, h = term.getSize()
+      ui.text(2, h, ui.trunc("Spot: " .. picked[1] .. ", " .. picked[2] .. "  (+ Waypoint uses it)", w - 2), theme.moon, theme.panel)
+    end
+  elseif e == "mouse_drag" and drag then
+    followMe = false
+    view.cx = drag.cx - (x - drag.x) * view.scale
+    view.cz = drag.cz - (y - drag.y) * view.scale * 1.5
+    picked = nil
+    draw()
+  elseif e == "mouse_up" then
+    drag = nil
+  elseif e == "mouse_scroll" then
+    zoom(a)
+    draw()
+  elseif e == "key" then
+    local step = view.scale * 4
+    if a == keys.left then view.cx = view.cx - step; followMe = false
+    elseif a == keys.right then view.cx = view.cx + step; followMe = false
+    elseif a == keys.up then view.cz = view.cz - step * 1.5; followMe = false
+    elseif a == keys.down then view.cz = view.cz + step * 1.5; followMe = false
+    elseif a == keys.equals or a == keys.numPadAdd then zoom(-1)
+    elseif a == keys.minus or a == keys.numPadSubtract then zoom(1) end
+    draw()
+  elseif e == "term_resize" then draw()
+  end
+end
+]] },
   { path = "hollow/apps/monitors.lua", data = [[
 -- HollowOS Monitors: pick what each attached monitor shows.
 local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
@@ -1265,6 +1522,7 @@ local CHOICES = {
   { id = "security", label = "Security status" },
   { id = "storage", label = "Storage (RS)" },
   { id = "fusion", label = "Fusion reactor" },
+  { id = "map", label = "Map" },
   { id = "base", label = "Clock and name" },
   { id = "desktop", label = "HollowOS desktop (touch)" },
 }
@@ -2592,6 +2850,116 @@ end
 
 return html
 ]] },
+  { path = "hollow/lib/maprender.lua", data = [[
+-- HollowOS map drawing, shared by the Map app and the map monitor board.
+-- Top-down, north up. A character cell is taller than it is wide, so a row covers 1.5x the
+-- blocks a column does, which keeps distances looking right.
+
+local M = {}
+M.SCALES = { 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024 }
+local ROW = 1.5
+
+local PLAYER_COLOURS = { colors.lime, colors.orange, colors.pink, colors.cyan, colors.yellow, colors.red, colors.magenta, colors.green }
+
+function M.playerColour(name)
+  local h = 0
+  for i = 1, #name do h = (h * 31 + name:byte(i)) % 1000003 end
+  return PLAYER_COLOURS[h % #PLAYER_COLOURS + 1]
+end
+
+-- The scale and centre that fit every marker (in `dim`) in a w x h area.
+function M.fit(markers, w, h, dim)
+  local minx, maxx, minz, maxz
+  for _, m in ipairs(markers) do
+    if not dim or not m.dim or m.dim == dim then
+      minx = math.min(minx or m.x, m.x); maxx = math.max(maxx or m.x, m.x)
+      minz = math.min(minz or m.z, m.z); maxz = math.max(maxz or m.z, m.z)
+    end
+  end
+  if not minx then return 0, 0, 4 end
+  local cx, cz = (minx + maxx) / 2, (minz + maxz) / 2
+  for _, s in ipairs(M.SCALES) do
+    if (maxx - minx) / s <= w - 4 and (maxz - minz) / (s * ROW) <= h - 2 then return cx, cz, s end
+  end
+  return cx, cz, M.SCALES[#M.SCALES]
+end
+
+local function glyph(m)
+  if m.kind == "me" then return "@", colors.white
+  elseif m.kind == "player" then return m.name:sub(1, 1):upper(), M.playerColour(m.name)
+  elseif m.kind == "waypoint" then return "\4", m.colour or colors.yellow
+  elseif m.kind == "pocket" then return "\7", colors.lightBlue
+  else return "\7", colors.cyan end
+end
+M.glyph = glyph
+
+-- Draws the map into the rectangle x0, y0, w, h of the current terminal.
+-- view = { cx, cz, scale, dim, labels, selected }. Returns the drawn markers with screen positions.
+function M.draw(ui, theme, x0, y0, w, h, view, markers)
+  local s = view.scale
+  ui.fill(x0, y0, w, h, theme.bg)
+
+  -- grid: chunk lines, or bigger steps when zoomed out
+  local step = 16
+  while step / s < 4 do step = step * 2 end
+  local left = view.cx - (w / 2) * s
+  local top = view.cz - (h / 2) * s * ROW
+  -- a dot where grid lines cross: enough to judge distance without clutter
+  local cols, rows = {}, {}
+  for col = 0, w - 1 do
+    local wx = left + col * s
+    if math.floor(wx / step) ~= math.floor((wx + s) / step) then cols[#cols + 1] = col end
+  end
+  for row = 0, h - 1 do
+    local wz = top + row * s * ROW
+    if math.floor(wz / step) ~= math.floor((wz + s * ROW) / step) then rows[#rows + 1] = row end
+  end
+  for _, row in ipairs(rows) do
+    for _, col in ipairs(cols) do ui.text(x0 + col, y0 + row, "+", theme.panel, theme.bg) end
+  end
+
+  -- markers: waypoints first, then computers, players, me on top
+  local order = { waypoint = 1, computer = 2, pocket = 2, player = 3, me = 4 }
+  local list = {}
+  for _, m in ipairs(markers) do
+    if not view.dim or not m.dim or m.dim == view.dim then list[#list + 1] = m end
+  end
+  table.sort(list, function(a, b) return (order[a.kind] or 0) < (order[b.kind] or 0) end)
+  local drawn = {}
+  for _, m in ipairs(list) do
+    local sx = math.floor((m.x - left) / s)
+    local sy = math.floor((m.z - top) / (s * ROW))
+    local g, col = glyph(m)
+    local off = false
+    if sx < 0 then sx, g, off = 0, "\27", true elseif sx > w - 1 then sx, g, off = w - 1, "\26", true end
+    if sy < 0 then sy, g, off = 0, "\24", true elseif sy > h - 1 then sy, g, off = h - 1, "\25", true end
+    local sel = view.selected and view.selected == m.name
+    ui.text(x0 + sx, y0 + sy, g, sel and theme.bg or col, sel and col or theme.bg)
+    if view.labels and not off then
+      local label = m.name
+      if sx + 2 + #label <= w then ui.text(x0 + sx + 2, y0 + sy, label, col, theme.bg)
+      elseif sx - 1 - #label >= 0 then ui.text(x0 + sx - #label - 1, y0 + sy, label, col, theme.bg) end
+    end
+    drawn[#drawn + 1] = { x = x0 + sx, y = y0 + sy, marker = m, off = off }
+  end
+
+  -- north arrow and scale
+  ui.text(x0 + w - 2, y0, "\24N", theme.dim, theme.bg)
+  local scaleTxt = step .. " blocks"
+  if #scaleTxt + 4 < w then ui.text(x0 + w - #scaleTxt - 3, y0 + h - 1, ". " .. scaleTxt, theme.dim, theme.bg) end
+  return drawn
+end
+
+-- The world position at a screen cell.
+function M.toWorld(view, x0, y0, w, h, sx, sy)
+  local s = view.scale
+  local left = view.cx - (w / 2) * s
+  local top = view.cz - (h / 2) * s * ROW
+  return math.floor(left + (sx - x0 + 0.5) * s), math.floor(top + (sy - y0 + 0.5) * s * ROW)
+end
+
+return M
+]] },
   { path = "hollow/lib/sha256.lua", data = [[
 -- Pure-Lua SHA-256 (uses CC: Tweaked's bit32). Used to store passwords as salted hashes.
 
@@ -3685,6 +4053,187 @@ while true do
   end
 end
 ]] },
+  { path = "hollow/services/map.lua", data = [[
+-- HollowOS service: everything the Map shows.
+--   me        this computer's position: from GPS (gps.locate) or set by hand in the Map app
+--   players   from an Advanced Peripherals Player Detector (playerDetector), if one is attached
+--   beacons   other HollowOS computers sharing their position over rednet ("hollow_map")
+--   waypoints saved places (in the config)
+
+local cfg = hollow.config
+local PROTOCOL = "hollow_map"
+local PLAYERS_EVERY = 2
+local GPS_EVERY = 60
+local BEACON_EVERY = 10
+local BEACON_TTL = 45
+
+cfg.map = cfg.map or {}
+local mc = cfg.map
+mc.waypoints = mc.waypoints or {}   -- { { name, x, y, z, dim, colour } }
+mc.dim = mc.dim or "minecraft:overworld"
+if mc.share == nil then mc.share = true end
+
+local map = {
+  me = mc.home and { x = mc.home.x, y = mc.home.y, z = mc.home.z, source = "set" } or nil,
+  players = {},  -- name -> { x, y, z, dim, health }
+  beacons = {},  -- id -> { label, x, y, z, dim, seen, pocket }
+  detector = nil,
+}
+hollow.map = map
+
+local function changed() os.queueEvent("hollow_map") end
+
+-- Short dimension names for lists.
+function map.dimName(d)
+  d = tostring(d or "?")
+  local n = d:match(":(.+)$") or d
+  n = n:gsub("_", " ")
+  return n
+end
+
+-- Distance and compass direction from this computer.
+function map.bearing(x, z)
+  if not map.me then return nil end
+  local dx, dz = x - map.me.x, z - map.me.z
+  local dist = math.floor(math.sqrt(dx * dx + dz * dz) + 0.5)
+  if dist < 2 then return dist, "here" end
+  local ang = math.deg(math.atan2(dx, -dz)) % 360 -- 0 = north (-z), 90 = east (+x)
+  local dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
+  return dist, dirs[math.floor((ang + 22.5) / 45) % 8 + 1]
+end
+
+function map.setHome(x, y, z, dim)
+  mc.home = { x = x, y = y, z = z }
+  if dim then mc.dim = dim end
+  map.me = { x = x, y = y, z = z, source = "set" }
+  hollow.saveConfig()
+  changed()
+end
+
+function map.clearHome()
+  mc.home = nil
+  map.me = nil
+  hollow.saveConfig()
+  os.queueEvent("hollow_map_gps")
+end
+
+function map.addWaypoint(w)
+  table.insert(mc.waypoints, w)
+  hollow.saveConfig()
+  changed()
+end
+
+function map.removeWaypoint(i)
+  table.remove(mc.waypoints, i)
+  hollow.saveConfig()
+  changed()
+end
+
+-- Every marker to draw, in this dimension or all: { kind, name, x, y, z, dim, colour, info }
+function map.markers()
+  local list = {}
+  if map.me then
+    list[#list + 1] = { kind = "me", name = os.getComputerLabel() or "This computer", x = map.me.x, y = map.me.y,
+      z = map.me.z, dim = mc.dim }
+  end
+  for _, w in ipairs(mc.waypoints) do
+    list[#list + 1] = { kind = "waypoint", name = w.name, x = w.x, y = w.y, z = w.z, dim = w.dim or mc.dim, colour = w.colour }
+  end
+  for name, p in pairs(map.players) do
+    list[#list + 1] = { kind = "player", name = name, x = p.x, y = p.y, z = p.z, dim = p.dim, health = p.health }
+  end
+  for id, b in pairs(map.beacons) do
+    list[#list + 1] = { kind = b.pocket and "pocket" or "computer", name = b.label or ("#" .. id), x = b.x, y = b.y,
+      z = b.z, dim = b.dim }
+  end
+  return list
+end
+
+-- Position sources -----------------------------------------------------------------
+
+local function locate()
+  if mc.home then return end
+  if not gps then return end
+  local x, y, z = gps.locate(2)
+  if x then
+    local was = map.me
+    map.me = { x = math.floor(x), y = math.floor(y), z = math.floor(z), source = "gps" }
+    if not was or was.x ~= map.me.x or was.z ~= map.me.z then changed() end
+  end
+end
+
+local function pollPlayers()
+  local det
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "playerDetector" then det = peripheral.wrap(n); map.detector = n; break end
+  end
+  if not det then
+    if map.detector then map.detector = nil; map.players = {}; changed() end
+    return
+  end
+  local ok, names = pcall(det.getOnlinePlayers)
+  if not ok or type(names) ~= "table" then return end
+  local now = {}
+  for _, name in ipairs(names) do
+    local ok2, p = pcall(det.getPlayerPos, name)
+    if ok2 and type(p) == "table" and p.x then
+      now[name] = { x = math.floor(p.x), y = math.floor(p.y or 0), z = math.floor(p.z), dim = p.dimension, health = p.health }
+    end
+  end
+  map.players = now
+  changed()
+end
+
+local function openModems()
+  local any = false
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "modem" then
+      if not rednet.isOpen(n) then pcall(rednet.open, n) end
+      any = true
+    end
+  end
+  return any
+end
+
+local function beacon()
+  if not mc.share or not map.me or not openModems() then return end
+  rednet.broadcast({ type = "pos", label = os.getComputerLabel() or ("#" .. os.getComputerID()),
+    x = map.me.x, y = map.me.y, z = map.me.z, dim = mc.dim, pocket = pocket ~= nil }, PROTOCOL)
+end
+
+-- Main --------------------------------------------------------------------------------
+-- One timer drives everything and is re-armed after each round: gps.locate waits a couple of
+-- seconds and swallows other events meanwhile, so separate timers could be lost.
+
+local last = { players = -100, gps = -100, beacon = -100 }
+local tick = os.startTimer(0)
+while true do
+  local e, a, b, c = os.pullEvent()
+  if e == "timer" and a == tick then
+    local now = os.clock()
+    if now - last.players >= PLAYERS_EVERY then
+      last.players = now
+      pollPlayers()
+      for id, bc in pairs(map.beacons) do
+        if now - bc.seen > BEACON_TTL then map.beacons[id] = nil; changed() end
+      end
+    end
+    if now - last.beacon >= BEACON_EVERY then last.beacon = now; beacon() end
+    if now - last.gps >= GPS_EVERY then last.gps = now; locate() end
+    tick = os.startTimer(1)
+  elseif e == "hollow_map_gps" then
+    last.gps = -100
+  elseif e == "rednet_message" and c == PROTOCOL and type(b) == "table" and b.type == "pos"
+      and tonumber(b.x) and tonumber(b.z) and a ~= os.getComputerID() then
+    map.beacons[a] = { label = tostring(b.label or ("#" .. a)), x = tonumber(b.x), y = tonumber(b.y) or 0,
+      z = tonumber(b.z), dim = b.dim and tostring(b.dim) or nil, seen = os.clock(), pocket = b.pocket == true }
+    changed()
+  elseif e == "playerJoin" or e == "playerLeave" or e == "playerChangedDimension"
+      or e == "peripheral" or e == "peripheral_detach" then
+    last.players = -100
+  end
+end
+]] },
   { path = "hollow/services/monitors.lua", data = [[
 -- HollowOS service: status boards on monitors.
 -- Each monitor gets a board picked in the Monitors app: gate, security, storage or base.
@@ -3702,6 +4251,7 @@ local BOARDS = {
   { id = "security", label = "Security status",  minW = 24, minH = 10 },
   { id = "storage",  label = "Storage (RS)",     minW = 24, minH = 12 },
   { id = "fusion",   label = "Fusion reactor",   minW = 26, minH = 13 },
+  { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "base",     label = "Clock and name",   minW = 16, minH = 5 },
 }
 local byId = {}
@@ -4024,6 +4574,19 @@ local function drawFusion(w, h)
   end
 end
 
+local maprender = dofile(hollow.root .. "/lib/maprender.lua")
+
+local function drawMap(w, h)
+  title(w, "MAP", clock())
+  local m = hollow.map
+  if not m then bigRow(3, w, "STARTING", theme.text, theme.panel); return end
+  local markers = m.markers()
+  local dim = cfg.map and cfg.map.dim
+  local cx, cz, scale = maprender.fit(markers, w, h - 1, dim)
+  maprender.draw(ui, theme, 1, 2, w, h - 1, { cx = cx, cz = cz, scale = math.max(scale, 2), dim = dim, labels = true }, markers)
+  if #markers == 0 then ui.center(math.floor(h / 2), "Nothing to show yet", theme.dim, theme.bg) end
+end
+
 local function drawBase(w, h)
   local name = os.getComputerLabel() or "Darkmoon Hollow"
   title(w, ui.trunc(name, w - 3))
@@ -4033,7 +4596,7 @@ local function drawBase(w, h)
   if h >= 7 then ui.center(h, "Darkmoon Hollow", theme.accent, theme.bg) end
 end
 
-local DRAW = { gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, base = drawBase }
+local DRAW = { gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 

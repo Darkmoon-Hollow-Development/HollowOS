@@ -14,6 +14,7 @@ local BOARDS = {
   { id = "security", label = "Security status",  minW = 24, minH = 10 },
   { id = "storage",  label = "Storage (RS)",     minW = 24, minH = 12 },
   { id = "fusion",   label = "Fusion reactor",   minW = 26, minH = 13 },
+  { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "base",     label = "Clock and name",   minW = 16, minH = 5 },
 }
 local byId = {}
@@ -336,6 +337,19 @@ local function drawFusion(w, h)
   end
 end
 
+local maprender = dofile(hollow.root .. "/lib/maprender.lua")
+
+local function drawMap(w, h)
+  title(w, "MAP", clock())
+  local m = hollow.map
+  if not m then bigRow(3, w, "STARTING", theme.text, theme.panel); return end
+  local markers = m.markers()
+  local dim = cfg.map and cfg.map.dim
+  local cx, cz, scale = maprender.fit(markers, w, h - 1, dim)
+  maprender.draw(ui, theme, 1, 2, w, h - 1, { cx = cx, cz = cz, scale = math.max(scale, 2), dim = dim, labels = true }, markers)
+  if #markers == 0 then ui.center(math.floor(h / 2), "Nothing to show yet", theme.dim, theme.bg) end
+end
+
 local function drawBase(w, h)
   local name = os.getComputerLabel() or "Darkmoon Hollow"
   title(w, ui.trunc(name, w - 3))
@@ -345,7 +359,7 @@ local function drawBase(w, h)
   if h >= 7 then ui.center(h, "Darkmoon Hollow", theme.accent, theme.bg) end
 end
 
-local DRAW = { gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, base = drawBase }
+local DRAW = { gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 
