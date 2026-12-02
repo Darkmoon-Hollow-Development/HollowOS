@@ -15,6 +15,7 @@ local BOARDS = {
   { id = "storage",  label = "Storage (RS)",     minW = 24, minH = 12 },
   { id = "fusion",   label = "Fusion reactor",   minW = 26, minH = 13 },
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
+  { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "base",     label = "Clock and name",   minW = 16, minH = 5 },
 }
 local byId = {}
@@ -350,6 +351,44 @@ local function drawMap(w, h)
   if #markers == 0 then ui.center(math.floor(h / 2), "Nothing to show yet", theme.dim, theme.bg) end
 end
 
+local function drawColony(w, h)
+  local col = hollow.colony
+  title(w, col and col.name and ui.trunc(col.name:upper(), w - 12) or "COLONY", clock())
+  if not col or col.err then
+    bigRow(3, w, "NO COLONY", theme.text, theme.panel)
+    local lines = ui.wrap((col and col.err) or "Starting...", w - 2)
+    for i, l in ipairs(lines) do if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end end
+    return
+  end
+  if col.underRaid or col.underAttack then
+    bigRow(3, w, col.underRaid and "RAID!" or "UNDER ATTACK", colors.white, tick and theme.err or theme.bg)
+  else
+    local hap = tonumber(col.happiness) or 0
+    bigRow(3, w, col.amount .. " / " .. col.max .. " CITIZENS", colors.black, hap >= 7 and theme.ok or (hap >= 4 and colors.yellow or theme.err))
+  end
+  local y = 7
+  local hap = tonumber(col.happiness) or 0
+  ui.text(2, y, "HAPPINESS", theme.dim, theme.bg)
+  local hv = string.format("%.1f", hap)
+  ui.text(w - #hv, y, hv, theme.text, theme.bg)
+  bar(2, y + 1, w - 2, hap / 10, hap >= 7 and theme.ok or (hap >= 4 and colors.yellow or theme.err))
+  y = y + 2
+  local line = "IDLE " .. col.idle .. "  HUNGRY " .. col.hungry .. "  SITES " .. col.sites
+  ui.text(2, y, ui.trunc(line, w - 2), (col.idle + col.hungry > 0) and colors.yellow or theme.moon, theme.bg)
+  y = y + 2
+  if y <= h then
+    ui.text(2, y, "REQUESTS (" .. #col.requests .. ")", theme.dim, theme.bg)
+    y = y + 1
+  end
+  for _, r in ipairs(col.requests) do
+    if y > h then break end
+    local count = tostring(r.count or 1) .. "x "
+    ui.text(2, y, count, colors.yellow, theme.bg)
+    ui.text(2 + #count, y, ui.trunc(col.label(r), w - #count - 2), theme.text, theme.bg)
+    y = y + 1
+  end
+end
+
 local function drawBase(w, h)
   local name = os.getComputerLabel() or "Darkmoon Hollow"
   title(w, ui.trunc(name, w - 3))
@@ -359,7 +398,7 @@ local function drawBase(w, h)
   if h >= 7 then ui.center(h, "Darkmoon Hollow", theme.accent, theme.bg) end
 end
 
-local DRAW = { gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, base = drawBase }
+local DRAW = { gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 

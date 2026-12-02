@@ -107,6 +107,13 @@ return function(env)
     desktopTiles = {}
     local tileW, tileH = 10, 4
     local function colsFor(width) return math.max(1, math.floor((width - 2) / (tileW + 1))) end
+    -- narrower tiles when there are more apps than fit (names are at most 8 letters)
+    -- rows start at y = 3, one every tileH rows, and each tile needs 3 rows above the footer
+    local function fits(width) return 3 + (math.ceil(#apps / colsFor(width)) - 1) * tileH + 2 <= H - 1 end
+    if not fits(W) then
+      tileW = 8
+      if not fits(W) then tileW = 10 end -- still too many: keep the wide tiles; the menu has the rest
+    end
     -- the moon only shows when every tile still fits beside it
     local showMoon = W >= 40 and H >= 14 and math.ceil(#apps / colsFor(W - 15)) * tileH <= H - 3
     if showMoon then ui.drawArt(W - 13, 3, ui.moonBig, theme.moon) end
@@ -122,8 +129,9 @@ return function(env)
       local x = x0 + c * (tileW + 1)
       local y = y0 + r * stepY
       if y + tileH - 2 <= H - 1 then
-        ui.fill(x + 3, y, 4, 2, app.bg)
-        ui.text(x + 4, y, app.icon:sub(1, 2), app.fg, app.bg)
+        local ix = x + math.floor((tileW - 4) / 2)
+        ui.fill(ix, y, 4, 2, app.bg)
+        ui.text(ix + 1, y, app.icon:sub(1, 2), app.fg, app.bg)
         ui.center(y + 2, ui.trunc(app.name, tileW), theme.text, theme.bg, x, tileW)
         desktopTiles[#desktopTiles + 1] = { x = x, y = y, w = tileW, h = 3, app = app }
       end

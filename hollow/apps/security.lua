@@ -170,6 +170,7 @@ local OPTIONS = {
   { key = "autoLockIncoming", label = "Lock down on incoming wormhole" },
   { key = "autoUnlockClosed", label = "Lift it when the wormhole closes" },
   { key = "siren", label = "Siren on a speaker" },
+  { key = "lockOnRaid", label = "Lock down on a colony raid" },
 }
 
 local function drawOptions(w, h)

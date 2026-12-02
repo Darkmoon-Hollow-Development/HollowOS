@@ -17,6 +17,7 @@ sc.outputs = sc.outputs or {}
 if sc.autoLockIncoming == nil then sc.autoLockIncoming = true end
 if sc.autoUnlockClosed == nil then sc.autoUnlockClosed = false end
 if sc.siren == nil then sc.siren = true end
+if sc.lockOnRaid == nil then sc.lockOnRaid = false end
 
 local sec = {
   locked = sc.locked == true,
@@ -191,6 +192,8 @@ while true do
   elseif e == "hollow_sgc_incoming" then
     if sc.autoLockIncoming then sec.lock("Incoming wormhole") end
     sec.addLog("Incoming wormhole", "alert")
+  elseif e == "hollow_colony_raid" then
+    if sc.lockOnRaid then sec.lock("Colony raid") end
   elseif e == "hollow_sgc_closed" then
     if sc.autoUnlockClosed and sec.locked and sec.reason == "Incoming wormhole" then
       sec.unlock("wormhole closed")

@@ -1,16 +1,16 @@
--- HollowOS 1.6.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.7.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.6.0"
+local VERSION = "1.7.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.6.0"
+local VERSION = "1.7.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -317,6 +317,7 @@ local apps = {
   { id = "terminal",  name = "Terminal",  icon = ">_", bg = colors.gray,      fg = colors.lime },
   { id = "editor",    name = "Editor",    icon = "Ed", bg = colors.magenta,   fg = colors.white },
   { id = "browser",   name = "Browser",   icon = "//", bg = colors.white,     fg = colors.black },
+  { id = "colony",    name = "Colony",    icon = "MC", bg = colors.orange,    fg = colors.white },
   { id = "map",       name = "Map",       icon = "N+", bg = colors.gray,      fg = colors.yellow },
   { id = "stargate",  name = "Stargate",  icon = "()", bg = colors.lightBlue, fg = colors.black },
   { id = "security",  name = "Security",  icon = "!!", bg = colors.yellow,    fg = colors.black },
@@ -399,6 +400,7 @@ local function main()
       { title = "Fusion", path = svc .. "fusion.lua" },
       { title = "Monitor boards", path = svc .. "monitors.lua" },
       { title = "Map", path = svc .. "map.lua" },
+      { title = "Colony", path = svc .. "colony.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
     },
     lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,
@@ -838,6 +840,246 @@ while true do
     end
     draw()
   elseif e == "term_resize" then draw()
+  end
+end
+]] },
+  { path = "hollow/apps/colony.lua", data = [[
+-- HollowOS Colony: your MineColonies colony at a glance.
+local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
+local col = hollow.colony
+
+local PAGES = {
+  { id = "overview", label = "Status" },
+  { id = "citizens", label = "Citizens" },
+  { id = "buildings", label = "Huts" },
+  { id = "requests", label = "Requests" },
+  { id = "orders", label = "Work" },
+}
+local page = "overview"
+local scroll, sel = 0, nil
+local tabs, btns, rows = {}, {}, {}
+
+local function cc() return cfg.colony end
+
+-- "com.minecolonies.job.builder" -> "Builder"
+local function jobName(c)
+  if not c.work then return "unemployed" end
+  local j = tostring(c.work.job or c.work.name or c.work.type or "?")
+  j = j:match("([%w_]+)$") or j
+  j = j:gsub("_", " ")
+  return j:sub(1, 1):upper() .. j:sub(2)
+end
+
+local function bar(x, y, w, frac, colour)
+  frac = math.max(0, math.min(1, frac or 0))
+  ui.fill(x, y, w, 1, theme.panel)
+  ui.fill(x, y, math.floor(w * frac + 0.5), 1, colour)
+end
+
+local function drawTabs(w)
+  tabs = {}
+  local total = 0
+  for _, p in ipairs(PAGES) do total = total + #p.label + 3 end
+  if col and #col.requests > 0 then total = total + #tostring(#col.requests) + 1 end
+  local short = total > w
+  local x = 1
+  ui.fill(1, 2, w, 1, theme.bg)
+  for _, p in ipairs(PAGES) do
+    local label = short and p.label:sub(1, 3) or p.label
+    if p.id == "requests" and col and #col.requests > 0 then label = label .. " " .. #col.requests end
+    local on = p.id == page
+    local t = " " .. label .. " "
+    if x + #t - 1 > w then break end
+    ui.text(x, 2, t, on and theme.onAccent or theme.text, on and theme.accent or theme.panel)
+    tabs[p.id] = { x = x, y = 2, w = #t, h = 1 }
+    x = x + #t + 1
+  end
+end
+
+local function list(w, h, items, line)
+  rows = {}
+  local top = 3
+  local n = h - top
+  scroll = math.max(0, math.min(scroll, math.max(0, #items - n)))
+  for i = 1, n do
+    local idx = i + scroll
+    local it = items[idx]
+    if not it then break end
+    local y = top + i - 1
+    local isSel = sel == idx
+    local bg = isSel and theme.accent or ((i % 2 == 0) and theme.bg or theme.panel)
+    ui.fill(1, y, w, 1, bg)
+    line(it, y, bg, isSel)
+    rows[#rows + 1] = { x = 1, y = y, w = w, h = 1, idx = idx }
+  end
+  if #items == 0 then ui.text(2, top + 1, "Nothing here.", theme.dim, theme.bg) end
+end
+
+local function drawOverview(w, h)
+  local y = 4
+  if col.underRaid or col.underAttack then
+    ui.fill(1, y, w, 3, theme.err)
+    ui.center(y + 1, col.underRaid and "RAID IN PROGRESS" or "UNDER ATTACK", colors.white, theme.err)
+    y = y + 4
+  end
+  local function stat(label, value, colour)
+    if y > h - 1 then return end
+    ui.text(2, y, label, theme.dim, theme.bg)
+    ui.text(w - #tostring(value), y, tostring(value), colour or theme.text, theme.bg)
+    y = y + 1
+  end
+  local hap = tonumber(col.happiness) or 0
+  ui.text(2, y, "Happiness", theme.dim, theme.bg)
+  local hv = string.format("%.1f / 10", hap)
+  if w >= 34 then bar(14, y, w - 14 - #hv - 2, hap / 10, hap >= 7 and theme.ok or (hap >= 4 and colors.yellow or theme.err)) end
+  ui.text(w - #hv, y, hv, theme.text, theme.bg)
+  y = y + 1
+  stat("Citizens", col.amount .. " / " .. col.max)
+  stat("Building sites", col.sites)
+  stat("Open requests", #col.requests, #col.requests > 0 and colors.yellow or theme.text)
+  stat("Work orders", #col.workOrders)
+  y = y + 1
+  local function n(k, one, many) return k .. " " .. (k == 1 and one or many) end
+  local warn = {}
+  if col.idle > 0 then warn[#warn + 1] = { n(col.idle, "worker", "workers") .. " idle", colors.yellow } end
+  if col.hungry > 0 then warn[#warn + 1] = { n(col.hungry, "citizen", "citizens") .. " hungry", colors.orange } end
+  if col.hurt > 0 then warn[#warn + 1] = { n(col.hurt, "citizen", "citizens") .. " hurt", theme.err } end
+  if col.graves > 0 then warn[#warn + 1] = { n(col.graves, "grave", "graves") .. " to collect", theme.err } end
+  if not col.active then warn[#warn + 1] = { "Colony inactive (no one has visited lately)", theme.dim } end
+  if #warn == 0 then warn[1] = { "All good.", theme.ok } end
+  for _, wv in ipairs(warn) do
+    if y > h then break end
+    ui.text(2, y, "\7 " .. wv[1], wv[2], theme.bg)
+    y = y + 1
+  end
+end
+
+local function drawCitizens(w, h)
+  list(w, h, col.citizens, function(c, y, bg, isSel)
+    local fg = isSel and theme.onAccent or theme.text
+    local state = tostring(c.state or "?")
+    local stateCol = isSel and fg or (c.isIdle and colors.yellow or (c.isAsleep and theme.dim or theme.moon))
+    ui.text(2, y, ui.trunc(c.name or "?", math.floor(w * 0.4)), fg, bg)
+    ui.text(math.floor(w * 0.4) + 3, y, ui.trunc(jobName(c), math.floor(w * 0.3)), isSel and fg or theme.dim, bg)
+    local right = ui.trunc(state, w - math.floor(w * 0.7) - 4)
+    if c.health and c.maxHealth and c.health < c.maxHealth * 0.5 then right, stateCol = "hurt", theme.err end
+    ui.text(w - #right, y, right, stateCol, bg)
+  end)
+end
+
+local function drawBuildings(w, h)
+  list(w, h, col.buildings, function(b, y, bg, isSel)
+    local fg = isSel and theme.onAccent or (b.built and theme.text or theme.dim)
+    local lvl = "lvl " .. tostring(b.level or 0) .. "/" .. tostring(b.maxLevel or "?")
+    if b.isWorkingOn then lvl = "building \26 " .. lvl end
+    ui.text(2, y, ui.trunc(b.name or b.type or "?", w - #lvl - 4), fg, bg)
+    ui.text(w - #lvl, y, lvl, isSel and fg or (b.isWorkingOn and colors.yellow or theme.moon), bg)
+  end)
+end
+
+local function drawRequests(w, h)
+  list(w, h - 1, col.requests, function(r, y, bg, isSel)
+    local fg = isSel and theme.onAccent or theme.text
+    local count = tostring(r.count or 1) .. "x "
+    local target = ui.trunc(tostring(r.target or ""), math.floor(w * 0.35))
+    ui.text(2, y, count, isSel and fg or colors.yellow, bg)
+    ui.text(2 + #count, y, ui.trunc(col.label(r), w - #count - #target - 5), fg, bg)
+    ui.text(w - #target, y, target, isSel and fg or theme.dim, bg)
+    if col.wasSent(r) then ui.text(1, y, "\26", theme.ok, bg) end
+  end)
+  ui.fill(1, h, w, 1, theme.panel)
+  local items = {}
+  local req = sel and col.requests[sel]
+  if req and hollow.storage and not hollow.storage.err then
+    local name = req.items and req.items[1] and req.items[1].name
+    local have = name and hollow.storage.amount(name) or 0
+    items[#items + 1] = { id = "send", label = "Send from RS (" .. have .. ")", bg = have > 0 and theme.accent or theme.bar, fg = have > 0 and theme.onAccent or theme.dim }
+  end
+  items[#items + 1] = { id = "auto", label = "Auto-send: " .. (cc().autoSend and "on" or "off"), bg = theme.bar, fg = cc().autoSend and theme.ok or theme.text }
+  items[#items + 1] = { id = "side", label = "Chest: " .. cc().sendSide, bg = theme.bar, fg = theme.text }
+  btns = ui.buttonRow(2, h, items, w)
+end
+
+local function drawOrders(w, h)
+  list(w, h, col.workOrders, function(o, y, bg, isSel)
+    local fg = isSel and theme.onAccent or theme.text
+    local what = tostring(o.workOrderType or ""):lower()
+    what = what == "build" and "build" or (what == "upgrade" and "upgrade" or (what == "repair" and "repair" or (what == "remove" and "remove" or what)))
+    local right = (o.isClaimed and "claimed" or "waiting")
+    ui.text(2, y, ui.trunc((o.buildingName or o.type or "?") .. " \26 lvl " .. tostring(o.targetLevel or "?"), w - #right - #what - 6), fg, bg)
+    ui.text(w - #right - #what - 2, y, what, isSel and fg or theme.dim, bg)
+    ui.text(w - #right, y, right, isSel and fg or (o.isClaimed and theme.ok or colors.yellow), bg)
+  end)
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  btns, rows = {}, {}
+  if not col then
+    ui.header("Colony")
+    ui.text(2, 3, "The colony service isn't running.", theme.err, theme.bg)
+    return
+  end
+  if col.err then
+    ui.header("Colony")
+    ui.text(2, 3, col.err, theme.err, theme.bg)
+    local help = ui.wrap("Place an Advanced Peripherals Colony Integrator inside your MineColonies colony and connect it to this computer: touching it, or through wired modems. You need to be an officer or owner of the colony.", w - 3)
+    for i, l in ipairs(help) do ui.text(2, 4 + i, l, theme.dim, theme.bg) end
+    return
+  end
+  ui.header(col.name or "Colony", (col.underRaid or col.underAttack) and "UNDER ATTACK" or (col.style or ""))
+  if col.underRaid or col.underAttack then
+    local t = "UNDER ATTACK"
+    ui.text(w - #t, 1, t, theme.err, theme.panel)
+  end
+  drawTabs(w)
+  if page == "overview" then drawOverview(w, h)
+  elseif page == "citizens" then drawCitizens(w, h)
+  elseif page == "buildings" then drawBuildings(w, h)
+  elseif page == "requests" then drawRequests(w, h)
+  elseif page == "orders" then drawOrders(w, h) end
+end
+
+local function act(id)
+  if id == "send" then
+    local req = sel and col.requests[sel]
+    if req then
+      local n, err = col.send(req)
+      hollow.notify(n and ("Sent " .. n .. " " .. col.label(req)) or ("Not sent: " .. tostring(err)), 4)
+    end
+  elseif id == "auto" then
+    if not cc().autoSend and not ui.confirm("Auto-send",
+      "Send every request's items from Refined Storage into the chest on the RS Bridge's " .. cc().sendSide
+      .. " side, as soon as the colony asks?", "Turn on") then return end
+    cc().autoSend = not cc().autoSend
+    hollow.saveConfig()
+  elseif id == "side" then
+    local sides = { "up", "down", "north", "south", "east", "west" }
+    local i = ui.choose("Delivery chest is on the RS Bridge's...", sides)
+    if i then cc().sendSide = sides[i]; hollow.saveConfig() end
+  end
+end
+
+draw()
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "hollow_colony" or e == "hollow_storage" or e == "term_resize" then draw()
+  elseif e == "mouse_click" then
+    local tab = ui.hitAny(tabs, x, y)
+    if tab then page, scroll, sel = tab, 0, nil
+    else
+      local id = ui.hitAny(btns, x, y)
+      if id then act(id)
+      else
+        sel = nil
+        for _, r in ipairs(rows) do if ui.hit(r, x, y) then sel = r.idx end end
+      end
+    end
+    draw()
+  elseif e == "mouse_scroll" then
+    scroll = math.max(0, scroll + a)
+    draw()
   end
 end
 ]] },
@@ -1523,6 +1765,7 @@ local CHOICES = {
   { id = "storage", label = "Storage (RS)" },
   { id = "fusion", label = "Fusion reactor" },
   { id = "map", label = "Map" },
+  { id = "colony", label = "MineColonies" },
   { id = "base", label = "Clock and name" },
   { id = "desktop", label = "HollowOS desktop (touch)" },
 }
@@ -1841,6 +2084,7 @@ local OPTIONS = {
   { key = "autoLockIncoming", label = "Lock down on incoming wormhole" },
   { key = "autoUnlockClosed", label = "Lift it when the wormhole closes" },
   { key = "siren", label = "Siren on a speaker" },
+  { key = "lockOnRaid", label = "Lock down on a colony raid" },
 }
 
 local function drawOptions(w, h)
@@ -3495,6 +3739,13 @@ return function(env)
     desktopTiles = {}
     local tileW, tileH = 10, 4
     local function colsFor(width) return math.max(1, math.floor((width - 2) / (tileW + 1))) end
+    -- narrower tiles when there are more apps than fit (names are at most 8 letters)
+    -- rows start at y = 3, one every tileH rows, and each tile needs 3 rows above the footer
+    local function fits(width) return 3 + (math.ceil(#apps / colsFor(width)) - 1) * tileH + 2 <= H - 1 end
+    if not fits(W) then
+      tileW = 8
+      if not fits(W) then tileW = 10 end -- still too many: keep the wide tiles; the menu has the rest
+    end
     -- the moon only shows when every tile still fits beside it
     local showMoon = W >= 40 and H >= 14 and math.ceil(#apps / colsFor(W - 15)) * tileH <= H - 3
     if showMoon then ui.drawArt(W - 13, 3, ui.moonBig, theme.moon) end
@@ -3510,8 +3761,9 @@ return function(env)
       local x = x0 + c * (tileW + 1)
       local y = y0 + r * stepY
       if y + tileH - 2 <= H - 1 then
-        ui.fill(x + 3, y, 4, 2, app.bg)
-        ui.text(x + 4, y, app.icon:sub(1, 2), app.fg, app.bg)
+        local ix = x + math.floor((tileW - 4) / 2)
+        ui.fill(ix, y, 4, 2, app.bg)
+        ui.text(ix + 1, y, app.icon:sub(1, 2), app.fg, app.bg)
         ui.center(y + 2, ui.trunc(app.name, tileW), theme.text, theme.bg, x, tileW)
         desktopTiles[#desktopTiles + 1] = { x = x, y = y, w = tileW, h = 3, app = app }
       end
@@ -3906,6 +4158,159 @@ return function(env)
   return wm
 end
 ]] },
+  { path = "hollow/services/colony.lua", data = [[
+-- HollowOS service: a MineColonies colony, read through an Advanced Peripherals Colony
+-- Integrator (peripheral "colonyIntegrator", placed inside the colony's borders).
+-- Optional: sends the colony's requested items from Refined Storage (RS Bridge) into a chest
+-- next to the bridge, for a courier to pick up (for example a warehouse rack or a hut's chest).
+
+local cfg = hollow.config
+local POLL = 10
+
+cfg.colony = cfg.colony or {}
+local cc = cfg.colony
+if cc.autoSend == nil then cc.autoSend = false end
+cc.sendSide = cc.sendSide or "up"   -- which side of the RS Bridge the delivery chest is on
+
+local col = {
+  name = nil, err = nil, updated = nil,
+  happiness = nil, citizens = {}, amount = 0, max = 0, graves = 0, sites = 0,
+  underAttack = false, underRaid = false, active = true, location = nil, style = nil,
+  buildings = {}, workOrders = {}, requests = {}, visitors = {},
+  idle = 0, hungry = 0, hurt = 0,
+}
+hollow.colony = col
+local sent = {} -- request id -> os.clock() when we sent items for it
+
+local function find()
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "colonyIntegrator" then return peripheral.wrap(n), n end
+  end
+end
+
+local function call(p, m, ...)
+  if not p[m] then return nil end
+  local ok, v = pcall(p[m], ...)
+  if ok then return v end
+  return nil, v
+end
+
+local function log(text, kind) if hollow.security then hollow.security.addLog(text, kind) end end
+
+local function itemOf(req)
+  local it = type(req.items) == "table" and req.items[1]
+  return it and it.name, it and (it.displayName or it.name)
+end
+
+-- Sends what Refined Storage has of a request. Returns how many went, or nil and why.
+function col.send(req)
+  local rs = hollow.storage
+  if not rs or rs.err then return nil, "No RS Bridge" end
+  local name = itemOf(req)
+  if not name then return nil, "This request isn't for a specific item" end
+  local have = rs.amount(name)
+  if have <= 0 then return nil, "None in storage" end
+  local n, err = rs.export(name, math.min(have, req.count or 1), cc.sendSide)
+  if n and n > 0 then
+    sent[req.id] = os.clock()
+    log("Colony: sent " .. n .. " " .. col.label(req) .. " for " .. tostring(req.target), "info")
+    return n
+  end
+  return nil, err or "Couldn't export (is there a chest on the bridge's " .. cc.sendSide .. " side?)"
+end
+
+local wasAttacked = false
+local function refresh()
+  local p, name = find()
+  if not p then
+    col.err, col.name = "No Colony Integrator attached", nil
+    os.queueEvent("hollow_colony")
+    return
+  end
+  local inColony = call(p, "isInColony")
+  if not inColony then
+    col.err = "The Colony Integrator isn't inside a colony (or you don't have permission in it)"
+    os.queueEvent("hollow_colony")
+    return
+  end
+  col.err = nil
+  col.integrator = name
+  col.name = call(p, "getColonyName")
+  col.id = call(p, "getColonyID")
+  col.style = call(p, "getColonyStyle")
+  col.active = call(p, "isActive") ~= false
+  col.happiness = call(p, "getHappiness")
+  col.amount = call(p, "amountOfCitizens") or 0
+  col.max = call(p, "maxOfCitizens") or 0
+  col.graves = call(p, "amountOfGraves") or 0
+  col.sites = call(p, "amountOfConstructionSites") or 0
+  col.underAttack = call(p, "isUnderAttack") == true
+  col.underRaid = call(p, "isUnderRaid") == true
+  col.location = call(p, "getLocation")
+  col.citizens = call(p, "getCitizens") or {}
+  col.buildings = call(p, "getBuildings") or {}
+  col.workOrders = call(p, "getWorkOrders") or {}
+  col.requests = call(p, "getRequests") or {}
+  col.visitors = call(p, "getVisitors") or {}
+  col.updated = os.clock()
+
+  col.idle, col.hungry, col.hurt = 0, 0, 0
+  for _, c in ipairs(col.citizens) do
+    if c.isIdle and c.work then col.idle = col.idle + 1 end
+    if c.betterFood or (c.saturation and c.saturation < 4) then col.hungry = col.hungry + 1 end
+    if c.health and c.maxHealth and c.health < c.maxHealth * 0.5 then col.hurt = col.hurt + 1 end
+  end
+  table.sort(col.buildings, function(a, b) return tostring(a.name) < tostring(b.name) end)
+  table.sort(col.citizens, function(a, b) return tostring(a.name) < tostring(b.name) end)
+
+  -- raids and attacks
+  local attacked = col.underAttack or col.underRaid
+  if attacked and not wasAttacked then
+    local what = col.underRaid and "raid" or "attack"
+    hollow.notify("Colony under " .. what .. "!", 8)
+    log((col.name or "Colony") .. " is under " .. what, "alert")
+    os.queueEvent("hollow_colony_raid")
+  elseif wasAttacked and not attacked then
+    log((col.name or "Colony") .. ": the " .. "attack is over", "ok")
+  end
+  wasAttacked = attacked
+
+  -- send requested items from storage
+  if cc.autoSend then
+    for _, req in ipairs(col.requests) do
+      if req.id and not sent[req.id] then col.send(req) end
+    end
+  end
+  -- forget requests that are done
+  local open = {}
+  for _, req in ipairs(col.requests) do if req.id then open[req.id] = true end end
+  for id in pairs(sent) do if not open[id] then sent[id] = nil end end
+
+  os.queueEvent("hollow_colony")
+end
+
+-- A request's item name without the count MineColonies puts in front ("16 Iron Ingot").
+function col.label(req)
+  local it = type(req.items) == "table" and req.items[1]
+  local n = (it and it.displayName) or tostring(req.name or "?")
+  return (n:gsub("^%d+%s*x?%s+", ""))
+end
+
+function col.wasSent(req) return req.id and sent[req.id] ~= nil end
+function col.refresh() os.queueEvent("hollow_colony_poll") end
+
+refresh()
+local timer = os.startTimer(POLL)
+while true do
+  local e, a = os.pullEvent()
+  if e == "timer" and a == timer then
+    refresh()
+    timer = os.startTimer(POLL)
+  elseif e == "hollow_colony_poll" or e == "peripheral" or e == "peripheral_detach" then
+    refresh()
+  end
+end
+]] },
   { path = "hollow/services/fusion.lua", data = [[
 -- HollowOS service: watches a Mekanism Fusion Reactor through a Fusion Reactor Logic Adapter
 -- (peripheral "fusionReactorLogicAdapter"; a Fusion Reactor Port also works).
@@ -4252,6 +4657,7 @@ local BOARDS = {
   { id = "storage",  label = "Storage (RS)",     minW = 24, minH = 12 },
   { id = "fusion",   label = "Fusion reactor",   minW = 26, minH = 13 },
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
+  { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "base",     label = "Clock and name",   minW = 16, minH = 5 },
 }
 local byId = {}
@@ -4587,6 +4993,44 @@ local function drawMap(w, h)
   if #markers == 0 then ui.center(math.floor(h / 2), "Nothing to show yet", theme.dim, theme.bg) end
 end
 
+local function drawColony(w, h)
+  local col = hollow.colony
+  title(w, col and col.name and ui.trunc(col.name:upper(), w - 12) or "COLONY", clock())
+  if not col or col.err then
+    bigRow(3, w, "NO COLONY", theme.text, theme.panel)
+    local lines = ui.wrap((col and col.err) or "Starting...", w - 2)
+    for i, l in ipairs(lines) do if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end end
+    return
+  end
+  if col.underRaid or col.underAttack then
+    bigRow(3, w, col.underRaid and "RAID!" or "UNDER ATTACK", colors.white, tick and theme.err or theme.bg)
+  else
+    local hap = tonumber(col.happiness) or 0
+    bigRow(3, w, col.amount .. " / " .. col.max .. " CITIZENS", colors.black, hap >= 7 and theme.ok or (hap >= 4 and colors.yellow or theme.err))
+  end
+  local y = 7
+  local hap = tonumber(col.happiness) or 0
+  ui.text(2, y, "HAPPINESS", theme.dim, theme.bg)
+  local hv = string.format("%.1f", hap)
+  ui.text(w - #hv, y, hv, theme.text, theme.bg)
+  bar(2, y + 1, w - 2, hap / 10, hap >= 7 and theme.ok or (hap >= 4 and colors.yellow or theme.err))
+  y = y + 2
+  local line = "IDLE " .. col.idle .. "  HUNGRY " .. col.hungry .. "  SITES " .. col.sites
+  ui.text(2, y, ui.trunc(line, w - 2), (col.idle + col.hungry > 0) and colors.yellow or theme.moon, theme.bg)
+  y = y + 2
+  if y <= h then
+    ui.text(2, y, "REQUESTS (" .. #col.requests .. ")", theme.dim, theme.bg)
+    y = y + 1
+  end
+  for _, r in ipairs(col.requests) do
+    if y > h then break end
+    local count = tostring(r.count or 1) .. "x "
+    ui.text(2, y, count, colors.yellow, theme.bg)
+    ui.text(2 + #count, y, ui.trunc(col.label(r), w - #count - 2), theme.text, theme.bg)
+    y = y + 1
+  end
+end
+
 local function drawBase(w, h)
   local name = os.getComputerLabel() or "Darkmoon Hollow"
   title(w, ui.trunc(name, w - 3))
@@ -4596,7 +5040,7 @@ local function drawBase(w, h)
   if h >= 7 then ui.center(h, "Darkmoon Hollow", theme.accent, theme.bg) end
 end
 
-local DRAW = { gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, base = drawBase }
+local DRAW = { gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 
@@ -4841,6 +5285,7 @@ sc.outputs = sc.outputs or {}
 if sc.autoLockIncoming == nil then sc.autoLockIncoming = true end
 if sc.autoUnlockClosed == nil then sc.autoUnlockClosed = false end
 if sc.siren == nil then sc.siren = true end
+if sc.lockOnRaid == nil then sc.lockOnRaid = false end
 
 local sec = {
   locked = sc.locked == true,
@@ -5015,6 +5460,8 @@ while true do
   elseif e == "hollow_sgc_incoming" then
     if sc.autoLockIncoming then sec.lock("Incoming wormhole") end
     sec.addLog("Incoming wormhole", "alert")
+  elseif e == "hollow_colony_raid" then
+    if sc.lockOnRaid then sec.lock("Colony raid") end
   elseif e == "hollow_sgc_closed" then
     if sc.autoUnlockClosed and sec.locked and sec.reason == "Incoming wormhole" then
       sec.unlock("wormhole closed")

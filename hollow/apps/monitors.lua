@@ -11,6 +11,7 @@ local CHOICES = {
   { id = "storage", label = "Storage (RS)" },
   { id = "fusion", label = "Fusion reactor" },
   { id = "map", label = "Map" },
+  { id = "colony", label = "MineColonies" },
   { id = "base", label = "Clock and name" },
   { id = "desktop", label = "HollowOS desktop (touch)" },
 }

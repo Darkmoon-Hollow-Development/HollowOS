@@ -1,4 +1,4 @@
-# HollowOS 1.6.0
+# HollowOS 1.7.0
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
@@ -58,6 +58,7 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Redstone | Shows inputs and switches outputs (on/off and 0–15) on every side. |
 | Chat | Talk with other HollowOS computers over any modem (protocol `hollow_chat`). |
 | Browser | A text web browser: address bar and search, clickable links, back, bookmarks, and saving pages or programs to /downloads. |
+| Colony | Your MineColonies colony: happiness, citizens, huts, work orders and requests, with requests filled from Refined Storage. |
 | Map | A live top-down map: players (with a Player Detector), waypoints and other HollowOS computers, with distances and directions. |
 | Stargate | Remote control for your Stargate Command dialing computer (`sgc.lua`): gate status, iris, power, address book, Dial, Iris, Close, Stop. |
 | Security | Base lockdown over redstone: sensors, lockdown outputs, auto-lock on incoming wormholes, siren, and a log. |
@@ -143,6 +144,28 @@ Pages come through ComputerCraft's `http` API, so the server decides what it can
 says the internet is turned off, an admin can enable `http` in CC: Tweaked's server config. If it
 says an address isn't allowed, the server's http rules block that site.
 
+## Colony (MineColonies)
+
+Place an Advanced Peripherals **Colony Integrator** inside your colony's borders and connect it
+to the computer (touching it, or through wired modems). You need to be an officer or the owner
+of the colony. Open **Colony**:
+
+- **Status:** happiness, citizens, building sites, open requests and work orders, plus warnings
+  for idle workers, hungry or hurt citizens, and graves to collect. A red banner shows during a
+  raid or attack.
+- **Citizens:** each one's job and what they're doing (idle in yellow, hurt in red).
+- **Huts:** every building's level out of its maximum, and which are being built.
+- **Requests:** what your citizens are asking for, and who for.
+- **Work:** the builders' work orders: what, which level, and whether a builder has taken it.
+
+**Filling requests from Refined Storage:** put a chest next to your **RS Bridge** where a
+courier or warehouse can collect from, and set **Chest:** to the side it's on. Select a request
+and press **Send from RS** to export what's needed, or turn **Auto-send** on to send every new
+request as soon as it appears (each request once). Sends go in the security log.
+
+Raids and attacks pop up on every screen and go in the security log. In **Security → Options**,
+**Lock down on a colony raid** locks the base down by itself.
+
 ## Map
 
 A live top-down map, north up. It can't read the world's terrain (or Xaero's / JourneyMap's
@@ -196,6 +219,8 @@ Use advanced monitors. Open **Monitors** and tap a monitor to choose what it sho
   plasma and casing temperature against their limits, fuel and coolant, and a graph of the
   last minute's output when the monitor is tall enough.
 - **Map:** the live map, zoomed to fit everyone in this dimension, with names.
+- **MineColonies:** citizens and happiness, idle and hungry counts, open requests, and a flashing
+  **RAID!** during raids.
 - **Clock and name:** the in-game time and the computer's name.
 - **HollowOS desktop:** the whole OS on the monitor, used by touch. Type on the computer. This
   applies after a restart.
