@@ -44,6 +44,8 @@ local WHENS = {
   { kind = "raid", label = "The colony is raided" },
   { kind = "power_below", label = "Power is below a %" },
   { kind = "power_above", label = "Power is above a %" },
+  { kind = "time", label = "At a time of day" },
+  { kind = "item_below", label = "An item runs low in RS" },
   { kind = "night", label = "It's night" },
   { kind = "day", label = "It's day" },
   { kind = "input", label = "A redstone input is on" },
@@ -54,7 +56,48 @@ local ACTS = {
   { kind = "pulse", label = "Pulse an output once" },
   { kind = "alert", label = "Alert me (and Discord)" },
   { kind = "lock", label = "Lock the base down" },
+  { kind = "craft", label = "Autocraft an item in RS" },
+  { kind = "dial", label = "Dial a gate" },
 }
+
+-- Find an item in Refined Storage by part of its name.
+local function pickItem(title)
+  local rs = hollow.storage
+  if not rs or rs.err or not rs.items then
+    ui.alert(title, "This needs an RS Bridge connected to this computer.")
+    return
+  end
+  local q = ui.prompt(title, "Part of the item's name (like \"iron\" or \"torch\"):", "")
+  if not q or q == "" then return end
+  q = q:lower()
+  local found = {}
+  for _, it in ipairs(rs.items) do
+    if it.label:lower():find(q, 1, true) or it.name:lower():find(q, 1, true) then found[#found + 1] = it end
+  end
+  table.sort(found, function(a, b) return #a.label < #b.label end)
+  if #found == 0 then ui.alert(title, "Nothing in storage matches \"" .. q .. "\"."); return end
+  local opts = {}
+  for i = 1, math.min(#found, 30) do opts[i] = found[i].label .. "  (" .. found[i].amount .. ")" end
+  local i = ui.choose(title, opts)
+  if i then return found[i].name, found[i].label end
+end
+
+local function askNumber(title, text, default, min, max)
+  local v = tonumber(ui.prompt(title, text, tostring(default)))
+  if not v or v < min or v > max then return end
+  return math.floor(v)
+end
+
+-- "6:30 AM", "18:30", "6pm", "6" -> hours (0-24)
+local function parseTime(s)
+  s = (s or ""):lower():gsub("%s", "")
+  local h, m, ap = s:match("^(%d+):?(%d*)([ap]?)m?$")
+  h, m = tonumber(h), tonumber(m ~= "" and m or "0")
+  if not h or not m or m > 59 then return end
+  if ap == "p" and h < 12 then h = h + 12 elseif ap == "a" and h == 12 then h = 0 end
+  if h > 23 then return end
+  return h + m / 60
+end
 
 local function addRule()
   local opts = {}
@@ -67,6 +110,15 @@ local function addRule()
   elseif when.kind == "input" then
     when.source, when.side = pickOutput("Input")
     if not when.side then return end
+  elseif when.kind == "time" then
+    local t = parseTime(ui.prompt("At a time of day", "In-game time, like 6:00 AM or 18:30:", "6:00 AM"))
+    if not t then return end
+    when.value = t
+  elseif when.kind == "item_below" then
+    when.item, when.label = pickItem("Item running low")
+    if not when.item then return end
+    when.value = askNumber("Running low", "Below how many?", 64, 1, 1000000000)
+    if not when.value then return end
   end
   opts = {}
   for j, a in ipairs(ACTS) do opts[j] = a.label end
@@ -76,6 +128,24 @@ local function addRule()
   if act.kind == "on" or act.kind == "off" or act.kind == "pulse" then
     act.source, act.side = pickOutput("Output")
     if not act.side then return end
+  elseif act.kind == "craft" then
+    if when.kind == "item_below" and ui.confirm("Autocraft", "Craft " .. tostring(when.label) .. "?", "Yes") then
+      act.item, act.label = when.item, when.label
+    else
+      act.item, act.label = pickItem("Item to craft")
+      if not act.item then return end
+    end
+    act.count = askNumber("Autocraft", "How many each time?", 64, 1, 100000)
+    if not act.count then return end
+  elseif act.kind == "dial" then
+    local s = hollow.sgc and hollow.sgc.state
+    local names = s and s.names or {}
+    if #names == 0 then ui.alert("Dial a gate", "The Stargate app isn't linked to a dialing computer yet, or it has no addresses."); return end
+    local opts = {}
+    for k = 1, #names do opts[k] = names[k] end
+    local k = ui.choose("Dial which gate?", opts)
+    if not k then return end
+    act.name = names[k]
   elseif act.kind == "alert" then
     local t = ui.prompt("Alert", "What should the alert say?", "")
     if not t or t == "" then return end

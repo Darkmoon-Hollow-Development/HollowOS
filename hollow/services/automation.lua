@@ -2,10 +2,13 @@
 --
 -- A rule is { id, enabled, when = {...}, act = {...} }.
 --   when.kind: gate_open, gate_incoming, lockdown, power_below (value %), power_above (value %),
---              night, day, input (source, side), raid, intruder
+--              night, day, input (source, side), raid, intruder, time (value = hour, 0-24),
+--              item_below (item, label, value = count in Refined Storage)
 --   act.kind:  on  (power an output while it's true)       off (cut an output while it's true)
 --              pulse (one short pulse when it becomes true) alert (pop-up, log and Discord)
 --              lock (lock the base down when it becomes true)
+--              craft (item, label, count: autocraft in RS; again every 2 minutes while still true)
+--              dial (name: dial that gate address on the dialing computer)
 -- Intruders: a Player Detector reports anyone within the radius who isn't on the trusted list.
 
 local cfg = hollow.config
@@ -53,7 +56,18 @@ local WHEN = {
   raid = "the colony is raided",
   intruder = "an intruder is near",
 }
+local function clockText(h)
+  local hh, mm = math.floor(h), math.floor((h % 1) * 60 + 0.5)
+  if mm == 60 then hh, mm = hh + 1, 0 end
+  local ampm = hh % 24 >= 12 and "PM" or "AM"
+  local h12 = hh % 12; if h12 == 0 then h12 = 12 end
+  return string.format("%d:%02d %s", h12, mm, ampm)
+end
+auto.clockText = clockText
+
 function auto.describeWhen(w)
+  if w.kind == "time" then return "it's " .. clockText(w.value) end
+  if w.kind == "item_below" then return tostring(w.label or w.item) .. " is below " .. w.value end
   if w.kind == "power_below" then return "power is below " .. w.value .. "%" end
   if w.kind == "power_above" then return "power is above " .. w.value .. "%" end
   if w.kind == "input" then return sourceLabel(w.source, w.side) .. " input is on" end
@@ -65,6 +79,8 @@ function auto.describeAct(a)
   if a.kind == "pulse" then return "pulse " .. sourceLabel(a.source, a.side) end
   if a.kind == "alert" then return "alert \"" .. tostring(a.text) .. "\"" end
   if a.kind == "lock" then return "lock down" end
+  if a.kind == "craft" then return "craft " .. a.count .. " " .. tostring(a.label or a.item) end
+  if a.kind == "dial" then return "dial " .. tostring(a.name) end
   return a.kind
 end
 function auto.describe(r) return "When " .. auto.describeWhen(r.when) .. ": " .. auto.describeAct(r.act) end
@@ -103,6 +119,12 @@ local function check(w)
     return c ~= nil and (c.underRaid or c.underAttack) == true
   elseif k == "intruder" then
     return #auto.intruders > 0
+  elseif k == "time" then
+    return (os.time() - w.value) % 24 < 0.25 -- a quarter of an in-game hour (about 12 seconds)
+  elseif k == "item_below" then
+    local rs = hollow.storage
+    if not rs or rs.err or not rs.byName then return false end
+    return rs.amount(w.item) < w.value
   end
   return false
 end
@@ -116,6 +138,18 @@ local function fire(r)
   elseif a.kind == "alert" then
     hollow.notify(a.text, 6)
     log(a.text, "alert")
+  elseif a.kind == "craft" then
+    local rs = hollow.storage
+    if rs and rs.craft then
+      local ok, err = rs.craft(a.item, a.count)
+      if ok then log("Automation: crafting " .. a.count .. " " .. tostring(a.label or a.item), "info")
+      else log("Automation couldn't craft " .. tostring(a.label or a.item) .. ": " .. tostring(err or "not craftable"), "alert") end
+    end
+  elseif a.kind == "dial" then
+    if hollow.sgc then
+      hollow.sgc.send("dial", a.name)
+      log("Automation: dialling " .. tostring(a.name), "info")
+    end
   elseif a.kind == "lock" then
     if hollow.security and not hollow.security.locked then
       hollow.security.lock("Automation: " .. auto.describeWhen(r.when))
@@ -123,10 +157,17 @@ local function fire(r)
   end
 end
 
+local lastCraft = {} -- rule id -> os.clock() of the last craft order
 local function evaluate(first)
   for _, r in ipairs(ac.rules) do
     local now = r.enabled ~= false and check(r.when) or false
     local was = auto.active[r.id]
+    -- crafting keeps going while it's still short (the last order may have been too small or failed)
+    if now and was and r.act.kind == "craft" and os.clock() - (lastCraft[r.id] or 0) >= 120 then
+      lastCraft[r.id] = os.clock()
+      fire(r)
+    end
+    if now and not was and r.act.kind == "craft" then lastCraft[r.id] = os.clock() end
     if now ~= was or first then
       auto.active[r.id] = now
       if r.act.kind == "on" then setOut(r.act, now)

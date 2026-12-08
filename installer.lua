@@ -1,16 +1,16 @@
--- HollowOS 1.9.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.10.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.9.0"
+local VERSION = "1.10.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.9.0"
+local VERSION = "1.10.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -124,6 +124,7 @@ theme.setAccent(config.accent)
 -- Native-screen helpers ------------------------------------------------------
 
 local W, H = native.getSize()
+local hollow -- the API table, filled in further down (the lock screen reads it)
 
 local function starfield()
   ui.fill(1, 1, W, H, theme.bg)
@@ -205,6 +206,32 @@ local function loginCard(title, sub)
     { id = "reboot", label = "Restart", bg = theme.bg, fg = theme.text },
     { id = "off", label = "Off", bg = theme.bg, fg = theme.err },
   }, cx + cw - 2)
+  -- on the lock screen (services running): what's going on, without unlocking
+  local bits = {}
+  local n = hollow and hollow.notices
+  if n and n.unread > 0 then bits[#bits + 1] = { n.unread .. " alert" .. (n.unread == 1 and "" or "s"), colors.yellow } end
+  if hollow and hollow.security and hollow.security.locked then bits[#bits + 1] = { "LOCKDOWN", theme.err } end
+  local p = hollow and hollow.power
+  if p and p.capacity > 0 then
+    local pct = math.floor(p.stored / p.capacity * 100)
+    bits[#bits + 1] = { "Power " .. pct .. "%", pct < 15 and theme.err or theme.ok }
+  end
+  local g = hollow and hollow.sgc and hollow.sgc.state
+  if g then
+    local st = g.incoming and "INCOMING" or (g.open and "open" or (g.dialing and "dialing" or "idle"))
+    bits[#bits + 1] = { "Gate " .. st, g.incoming and theme.err or theme.moon }
+  end
+  local a = hollow and hollow.automation
+  if a and #a.intruders > 0 then bits[#bits + 1] = { "Intruder: " .. a.intruders[1], theme.err } end
+  if #bits > 0 then
+    ui.fill(1, H, W, 1, theme.bar)
+    local x = 2
+    for _, b in ipairs(bits) do
+      if x + #b[1] > W then break end
+      ui.text(x, H, b[1], b[2], theme.bar)
+      x = x + #b[1] + 3
+    end
+  end
   return field, status, btns
 end
 
@@ -339,7 +366,7 @@ for _, a in ipairs(apps) do a.path = ROOT .. "/apps/" .. a.id .. ".lua" end
 
 -- Public API for apps -----------------------------------------------------------
 
-local hollow = {
+hollow = {
   version = VERSION,
   root = ROOT,
   theme = theme,
@@ -408,6 +435,7 @@ local function main()
       { title = "Power", path = svc .. "power.lua" },
       { title = "Discord", path = svc .. "discord.lua" },
       { title = "Automation", path = svc .. "automation.lua" },
+      { title = "Share", path = svc .. "share.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
     },
     lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,
@@ -480,6 +508,8 @@ local function draw()
     items[#items + 1] = { id = "level", label = dc.level == "all" and "Everything" or "Alerts only", bg = theme.bar, fg = theme.text }
     items[#items + 1] = { id = "test", label = "Test", bg = theme.bar, fg = theme.text }
   end
+  local sh = cfg.share or {}
+  items[#items + 1] = { id = "share", label = (sh.send or sh.receive) and "Sharing on" or "Share", bg = theme.bar, fg = (sh.send or sh.receive) and theme.ok or theme.text }
   items[#items + 1] = { id = "clear", label = "Clear", bg = theme.bar, fg = theme.err }
   btns = ui.buttonRow(2, h, items, w)
 end
@@ -505,6 +535,31 @@ local function act(id)
     if i then dc.level = i == 2 and "all" or "alerts"; hollow.saveConfig() end
   elseif id == "test" then
     if hollow.discord then hollow.discord.test() end
+  elseif id == "share" then
+    cfg.share = cfg.share or {}
+    local sh = cfg.share
+    while true do
+      draw()
+      local opts = {
+        "Send this computer's alerts: " .. (sh.send and "on" or "off"),
+        "Show other computers' alerts: " .. (sh.receive and "on" or "off"),
+        "Share code: " .. ((sh.code and sh.code ~= "") and "set" or "not set"),
+      }
+      local i = ui.choose("Share alerts between HollowOS computers", opts)
+      if not i then break end
+      if i == 3 or not (sh.code and sh.code ~= "") then
+        local code = ui.prompt("Share code",
+          "Any word or number. Use the same code on every HollowOS computer that should share alerts (your base computers and your pocket computer). They need modems: wireless or ender for distance.",
+          sh.code or "")
+        if code and code ~= "" then sh.code = code end
+      end
+      if i == 1 and sh.code then sh.send = not sh.send end
+      if i == 2 and sh.code then sh.receive = not sh.receive end
+      hollow.saveConfig()
+    end
+    if (cfg.share.send or cfg.share.receive) and hollow.share and not hollow.share.hasModem() then
+      ui.alert("Share alerts", "This computer has no modem yet. Add a wireless or ender modem so it can reach the others.")
+    end
   elseif id == "clear" then
     for i = #notices.list, 1, -1 do notices.list[i] = nil end
     notices.unread = 0
@@ -573,6 +628,8 @@ local WHENS = {
   { kind = "raid", label = "The colony is raided" },
   { kind = "power_below", label = "Power is below a %" },
   { kind = "power_above", label = "Power is above a %" },
+  { kind = "time", label = "At a time of day" },
+  { kind = "item_below", label = "An item runs low in RS" },
   { kind = "night", label = "It's night" },
   { kind = "day", label = "It's day" },
   { kind = "input", label = "A redstone input is on" },
@@ -583,7 +640,48 @@ local ACTS = {
   { kind = "pulse", label = "Pulse an output once" },
   { kind = "alert", label = "Alert me (and Discord)" },
   { kind = "lock", label = "Lock the base down" },
+  { kind = "craft", label = "Autocraft an item in RS" },
+  { kind = "dial", label = "Dial a gate" },
 }
+
+-- Find an item in Refined Storage by part of its name.
+local function pickItem(title)
+  local rs = hollow.storage
+  if not rs or rs.err or not rs.items then
+    ui.alert(title, "This needs an RS Bridge connected to this computer.")
+    return
+  end
+  local q = ui.prompt(title, "Part of the item's name (like \"iron\" or \"torch\"):", "")
+  if not q or q == "" then return end
+  q = q:lower()
+  local found = {}
+  for _, it in ipairs(rs.items) do
+    if it.label:lower():find(q, 1, true) or it.name:lower():find(q, 1, true) then found[#found + 1] = it end
+  end
+  table.sort(found, function(a, b) return #a.label < #b.label end)
+  if #found == 0 then ui.alert(title, "Nothing in storage matches \"" .. q .. "\"."); return end
+  local opts = {}
+  for i = 1, math.min(#found, 30) do opts[i] = found[i].label .. "  (" .. found[i].amount .. ")" end
+  local i = ui.choose(title, opts)
+  if i then return found[i].name, found[i].label end
+end
+
+local function askNumber(title, text, default, min, max)
+  local v = tonumber(ui.prompt(title, text, tostring(default)))
+  if not v or v < min or v > max then return end
+  return math.floor(v)
+end
+
+-- "6:30 AM", "18:30", "6pm", "6" -> hours (0-24)
+local function parseTime(s)
+  s = (s or ""):lower():gsub("%s", "")
+  local h, m, ap = s:match("^(%d+):?(%d*)([ap]?)m?$")
+  h, m = tonumber(h), tonumber(m ~= "" and m or "0")
+  if not h or not m or m > 59 then return end
+  if ap == "p" and h < 12 then h = h + 12 elseif ap == "a" and h == 12 then h = 0 end
+  if h > 23 then return end
+  return h + m / 60
+end
 
 local function addRule()
   local opts = {}
@@ -596,6 +694,15 @@ local function addRule()
   elseif when.kind == "input" then
     when.source, when.side = pickOutput("Input")
     if not when.side then return end
+  elseif when.kind == "time" then
+    local t = parseTime(ui.prompt("At a time of day", "In-game time, like 6:00 AM or 18:30:", "6:00 AM"))
+    if not t then return end
+    when.value = t
+  elseif when.kind == "item_below" then
+    when.item, when.label = pickItem("Item running low")
+    if not when.item then return end
+    when.value = askNumber("Running low", "Below how many?", 64, 1, 1000000000)
+    if not when.value then return end
   end
   opts = {}
   for j, a in ipairs(ACTS) do opts[j] = a.label end
@@ -605,6 +712,24 @@ local function addRule()
   if act.kind == "on" or act.kind == "off" or act.kind == "pulse" then
     act.source, act.side = pickOutput("Output")
     if not act.side then return end
+  elseif act.kind == "craft" then
+    if when.kind == "item_below" and ui.confirm("Autocraft", "Craft " .. tostring(when.label) .. "?", "Yes") then
+      act.item, act.label = when.item, when.label
+    else
+      act.item, act.label = pickItem("Item to craft")
+      if not act.item then return end
+    end
+    act.count = askNumber("Autocraft", "How many each time?", 64, 1, 100000)
+    if not act.count then return end
+  elseif act.kind == "dial" then
+    local s = hollow.sgc and hollow.sgc.state
+    local names = s and s.names or {}
+    if #names == 0 then ui.alert("Dial a gate", "The Stargate app isn't linked to a dialing computer yet, or it has no addresses."); return end
+    local opts = {}
+    for k = 1, #names do opts[k] = names[k] end
+    local k = ui.choose("Dial which gate?", opts)
+    if not k then return end
+    act.name = names[k]
   elseif act.kind == "alert" then
     local t = ui.prompt("Alert", "What should the alert say?", "")
     if not t or t == "" then return end
@@ -4230,20 +4355,56 @@ end
 
 -- Pick one option from a list. Returns the index or nil.
 function ui.choose(title, options)
-  local lines = {}
-  for i, o in ipairs(options) do lines[i] = o end
-  local bx, by, bw, bh = box(title, {}, #options + 5)
-  local rows = {}
-  for i, o in ipairs(options) do
-    rows[i] = { x = bx + 1, y = by + 1 + i, w = bw - 2, h = 1 }
-    ui.text(bx + 2, by + 1 + i, ui.pad(o, bw - 4), theme.text, theme.panel)
+  local w, h = term.getSize()
+  -- as wide as the longest option (up to the screen), as tall as fits; the rest scrolls
+  local wide = title
+  for _, o in ipairs(options) do if #o + 2 > #wide then wide = o .. "  " end end
+  local maxRows = math.max(1, h - 6)
+  local visible = math.min(#options, maxRows)
+  local scrolls = #options > visible
+  local bx, by, bw, bh = box(title, { wide }, visible + 5)
+  local top = 0
+  local rows, up, down
+  local function draw()
+    ui.fill(bx + 1, by + 1, bw - 2, bh - 2, theme.panel)
+    rows = {}
+    for i = 1, visible do
+      local idx = i + top
+      local o = options[idx]
+      if not o then break end
+      rows[#rows + 1] = { idx = idx, x = bx + 1, y = by + 1 + i, w = bw - 2, h = 1 }
+      ui.text(bx + 2, by + 1 + i, ui.pad(ui.trunc(o, bw - 4 - (scrolls and 2 or 0)), bw - 4 - (scrolls and 2 or 0)), theme.text, theme.panel)
+    end
+    up, down = nil, nil
+    if scrolls then
+      if top > 0 then
+        up = { x = bx + bw - 3, y = by + 2, w = 2, h = 1 }
+        ui.text(up.x, up.y, "\30", theme.onAccent, theme.accent)
+      end
+      if top + visible < #options then
+        down = { x = bx + bw - 3, y = by + 1 + visible, w = 2, h = 1 }
+        ui.text(down.x, down.y, "\31", theme.onAccent, theme.accent)
+      end
+      ui.text(bx + 2, by + bh - 2, (top + 1) .. "-" .. math.min(top + visible, #options) .. " of " .. #options, theme.dim, theme.panel)
+    end
+    return ui.button(bx + bw - 10, by + bh - 2, "Cancel", theme.bg, theme.text)
   end
-  local cancel = ui.button(bx + bw - 10, by + bh - 2, "Cancel", theme.bg, theme.text)
+  local cancel = draw()
   while true do
     local e, a, x, y = os.pullEvent()
     if e == "mouse_click" then
       if ui.hit(cancel, x, y) then return nil end
-      for i, r in ipairs(rows) do if ui.hit(r, x, y) then return i end end
+      if up and ui.hit(up, x, y) then top = math.max(0, top - visible); cancel = draw()
+      elseif down and ui.hit(down, x, y) then top = math.min(#options - visible, top + visible); cancel = draw()
+      else
+        for _, r in ipairs(rows) do if ui.hit(r, x, y) then return r.idx end end
+      end
+    elseif e == "mouse_scroll" and scrolls then
+      top = math.max(0, math.min(#options - visible, top + a)); cancel = draw()
+    elseif e == "key" and a == keys.down and scrolls then
+      top = math.min(#options - visible, top + 1); cancel = draw()
+    elseif e == "key" and a == keys.up and scrolls then
+      top = math.max(0, top - 1); cancel = draw()
     end
   end
 end
@@ -4837,10 +4998,13 @@ end
 --
 -- A rule is { id, enabled, when = {...}, act = {...} }.
 --   when.kind: gate_open, gate_incoming, lockdown, power_below (value %), power_above (value %),
---              night, day, input (source, side), raid, intruder
+--              night, day, input (source, side), raid, intruder, time (value = hour, 0-24),
+--              item_below (item, label, value = count in Refined Storage)
 --   act.kind:  on  (power an output while it's true)       off (cut an output while it's true)
 --              pulse (one short pulse when it becomes true) alert (pop-up, log and Discord)
 --              lock (lock the base down when it becomes true)
+--              craft (item, label, count: autocraft in RS; again every 2 minutes while still true)
+--              dial (name: dial that gate address on the dialing computer)
 -- Intruders: a Player Detector reports anyone within the radius who isn't on the trusted list.
 
 local cfg = hollow.config
@@ -4888,7 +5052,18 @@ local WHEN = {
   raid = "the colony is raided",
   intruder = "an intruder is near",
 }
+local function clockText(h)
+  local hh, mm = math.floor(h), math.floor((h % 1) * 60 + 0.5)
+  if mm == 60 then hh, mm = hh + 1, 0 end
+  local ampm = hh % 24 >= 12 and "PM" or "AM"
+  local h12 = hh % 12; if h12 == 0 then h12 = 12 end
+  return string.format("%d:%02d %s", h12, mm, ampm)
+end
+auto.clockText = clockText
+
 function auto.describeWhen(w)
+  if w.kind == "time" then return "it's " .. clockText(w.value) end
+  if w.kind == "item_below" then return tostring(w.label or w.item) .. " is below " .. w.value end
   if w.kind == "power_below" then return "power is below " .. w.value .. "%" end
   if w.kind == "power_above" then return "power is above " .. w.value .. "%" end
   if w.kind == "input" then return sourceLabel(w.source, w.side) .. " input is on" end
@@ -4900,6 +5075,8 @@ function auto.describeAct(a)
   if a.kind == "pulse" then return "pulse " .. sourceLabel(a.source, a.side) end
   if a.kind == "alert" then return "alert \"" .. tostring(a.text) .. "\"" end
   if a.kind == "lock" then return "lock down" end
+  if a.kind == "craft" then return "craft " .. a.count .. " " .. tostring(a.label or a.item) end
+  if a.kind == "dial" then return "dial " .. tostring(a.name) end
   return a.kind
 end
 function auto.describe(r) return "When " .. auto.describeWhen(r.when) .. ": " .. auto.describeAct(r.act) end
@@ -4938,6 +5115,12 @@ local function check(w)
     return c ~= nil and (c.underRaid or c.underAttack) == true
   elseif k == "intruder" then
     return #auto.intruders > 0
+  elseif k == "time" then
+    return (os.time() - w.value) % 24 < 0.25 -- a quarter of an in-game hour (about 12 seconds)
+  elseif k == "item_below" then
+    local rs = hollow.storage
+    if not rs or rs.err or not rs.byName then return false end
+    return rs.amount(w.item) < w.value
   end
   return false
 end
@@ -4951,6 +5134,18 @@ local function fire(r)
   elseif a.kind == "alert" then
     hollow.notify(a.text, 6)
     log(a.text, "alert")
+  elseif a.kind == "craft" then
+    local rs = hollow.storage
+    if rs and rs.craft then
+      local ok, err = rs.craft(a.item, a.count)
+      if ok then log("Automation: crafting " .. a.count .. " " .. tostring(a.label or a.item), "info")
+      else log("Automation couldn't craft " .. tostring(a.label or a.item) .. ": " .. tostring(err or "not craftable"), "alert") end
+    end
+  elseif a.kind == "dial" then
+    if hollow.sgc then
+      hollow.sgc.send("dial", a.name)
+      log("Automation: dialling " .. tostring(a.name), "info")
+    end
   elseif a.kind == "lock" then
     if hollow.security and not hollow.security.locked then
       hollow.security.lock("Automation: " .. auto.describeWhen(r.when))
@@ -4958,10 +5153,17 @@ local function fire(r)
   end
 end
 
+local lastCraft = {} -- rule id -> os.clock() of the last craft order
 local function evaluate(first)
   for _, r in ipairs(ac.rules) do
     local now = r.enabled ~= false and check(r.when) or false
     local was = auto.active[r.id]
+    -- crafting keeps going while it's still short (the last order may have been too small or failed)
+    if now and was and r.act.kind == "craft" and os.clock() - (lastCraft[r.id] or 0) >= 120 then
+      lastCraft[r.id] = os.clock()
+      fire(r)
+    end
+    if now and not was and r.act.kind == "craft" then lastCraft[r.id] = os.clock() end
     if now ~= was or first then
       auto.active[r.id] = now
       if r.act.kind == "on" then setOut(r.act, now)
@@ -7091,6 +7293,55 @@ while true do
       and link.kind and c == KINDS[link.kind].protocol then
     onReply(b, waiting == nil)
   elseif e == "peripheral" or e == "peripheral_detach" then
+    openModems()
+  end
+end
+]] },
+  { path = "hollow/services/share.lua", data = [[
+-- HollowOS service: shares alerts between HollowOS computers over rednet (wireless or ender
+-- modems, or cable). A pocket computer can show the base's alerts wherever you are.
+-- Both ends need the same share code, so other players' computers can't send you fake alerts.
+
+local PROTOCOL = "hollow_alert"
+local cfg = hollow.config
+cfg.share = cfg.share or {}
+local sc = cfg.share
+
+local share = { received = 0, sent = 0 }
+hollow.share = share
+
+local function openModems()
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "modem" and not rednet.isOpen(n) then pcall(rednet.open, n) end
+  end
+  return rednet.isOpen()
+end
+
+function share.ready() return sc.code ~= nil and sc.code ~= "" end
+function share.hasModem() return openModems() end
+
+local function label() return os.getComputerLabel() or ("Computer #" .. os.getComputerID()) end
+
+openModems()
+while true do
+  local e, a, b, c = os.pullEvent()
+  if e == "hollow_log" then
+    local text, kind = a, b
+    -- only alerts (red security-log entries), and never ones that came from another computer
+    if sc.send and share.ready() and kind == "alert" and not tostring(text):find("^%[from ") then
+      if openModems() then
+        rednet.broadcast({ code = sc.code, text = text, from = label(), kind = kind }, PROTOCOL)
+        share.sent = share.sent + 1
+      end
+    end
+  elseif e == "rednet_message" and c == PROTOCOL then
+    local id, msg = a, b
+    if sc.receive and share.ready() and type(msg) == "table" and msg.code == sc.code
+        and id ~= os.getComputerID() and type(msg.text) == "string" then
+      share.received = share.received + 1
+      hollow.notify(tostring(msg.from or ("#" .. id)) .. ": " .. msg.text:sub(1, 200), 6)
+    end
+  elseif e == "peripheral" then
     openModems()
   end
 end

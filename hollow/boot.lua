@@ -2,7 +2,7 @@
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.9.0"
+local VERSION = "1.10.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -116,6 +116,7 @@ theme.setAccent(config.accent)
 -- Native-screen helpers ------------------------------------------------------
 
 local W, H = native.getSize()
+local hollow -- the API table, filled in further down (the lock screen reads it)
 
 local function starfield()
   ui.fill(1, 1, W, H, theme.bg)
@@ -197,6 +198,32 @@ local function loginCard(title, sub)
     { id = "reboot", label = "Restart", bg = theme.bg, fg = theme.text },
     { id = "off", label = "Off", bg = theme.bg, fg = theme.err },
   }, cx + cw - 2)
+  -- on the lock screen (services running): what's going on, without unlocking
+  local bits = {}
+  local n = hollow and hollow.notices
+  if n and n.unread > 0 then bits[#bits + 1] = { n.unread .. " alert" .. (n.unread == 1 and "" or "s"), colors.yellow } end
+  if hollow and hollow.security and hollow.security.locked then bits[#bits + 1] = { "LOCKDOWN", theme.err } end
+  local p = hollow and hollow.power
+  if p and p.capacity > 0 then
+    local pct = math.floor(p.stored / p.capacity * 100)
+    bits[#bits + 1] = { "Power " .. pct .. "%", pct < 15 and theme.err or theme.ok }
+  end
+  local g = hollow and hollow.sgc and hollow.sgc.state
+  if g then
+    local st = g.incoming and "INCOMING" or (g.open and "open" or (g.dialing and "dialing" or "idle"))
+    bits[#bits + 1] = { "Gate " .. st, g.incoming and theme.err or theme.moon }
+  end
+  local a = hollow and hollow.automation
+  if a and #a.intruders > 0 then bits[#bits + 1] = { "Intruder: " .. a.intruders[1], theme.err } end
+  if #bits > 0 then
+    ui.fill(1, H, W, 1, theme.bar)
+    local x = 2
+    for _, b in ipairs(bits) do
+      if x + #b[1] > W then break end
+      ui.text(x, H, b[1], b[2], theme.bar)
+      x = x + #b[1] + 3
+    end
+  end
   return field, status, btns
 end
 
@@ -331,7 +358,7 @@ for _, a in ipairs(apps) do a.path = ROOT .. "/apps/" .. a.id .. ".lua" end
 
 -- Public API for apps -----------------------------------------------------------
 
-local hollow = {
+hollow = {
   version = VERSION,
   root = ROOT,
   theme = theme,
@@ -400,6 +427,7 @@ local function main()
       { title = "Power", path = svc .. "power.lua" },
       { title = "Discord", path = svc .. "discord.lua" },
       { title = "Automation", path = svc .. "automation.lua" },
+      { title = "Share", path = svc .. "share.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
     },
     lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,

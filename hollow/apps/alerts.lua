@@ -43,6 +43,8 @@ local function draw()
     items[#items + 1] = { id = "level", label = dc.level == "all" and "Everything" or "Alerts only", bg = theme.bar, fg = theme.text }
     items[#items + 1] = { id = "test", label = "Test", bg = theme.bar, fg = theme.text }
   end
+  local sh = cfg.share or {}
+  items[#items + 1] = { id = "share", label = (sh.send or sh.receive) and "Sharing on" or "Share", bg = theme.bar, fg = (sh.send or sh.receive) and theme.ok or theme.text }
   items[#items + 1] = { id = "clear", label = "Clear", bg = theme.bar, fg = theme.err }
   btns = ui.buttonRow(2, h, items, w)
 end
@@ -68,6 +70,31 @@ local function act(id)
     if i then dc.level = i == 2 and "all" or "alerts"; hollow.saveConfig() end
   elseif id == "test" then
     if hollow.discord then hollow.discord.test() end
+  elseif id == "share" then
+    cfg.share = cfg.share or {}
+    local sh = cfg.share
+    while true do
+      draw()
+      local opts = {
+        "Send this computer's alerts: " .. (sh.send and "on" or "off"),
+        "Show other computers' alerts: " .. (sh.receive and "on" or "off"),
+        "Share code: " .. ((sh.code and sh.code ~= "") and "set" or "not set"),
+      }
+      local i = ui.choose("Share alerts between HollowOS computers", opts)
+      if not i then break end
+      if i == 3 or not (sh.code and sh.code ~= "") then
+        local code = ui.prompt("Share code",
+          "Any word or number. Use the same code on every HollowOS computer that should share alerts (your base computers and your pocket computer). They need modems: wireless or ender for distance.",
+          sh.code or "")
+        if code and code ~= "" then sh.code = code end
+      end
+      if i == 1 and sh.code then sh.send = not sh.send end
+      if i == 2 and sh.code then sh.receive = not sh.receive end
+      hollow.saveConfig()
+    end
+    if (cfg.share.send or cfg.share.receive) and hollow.share and not hollow.share.hasModem() then
+      ui.alert("Share alerts", "This computer has no modem yet. Add a wireless or ender modem so it can reach the others.")
+    end
   elseif id == "clear" then
     for i = #notices.list, 1, -1 do notices.list[i] = nil end
     notices.unread = 0

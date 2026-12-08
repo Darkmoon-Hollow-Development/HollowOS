@@ -1,4 +1,4 @@
-# HollowOS 1.9.0
+# HollowOS 1.10.0
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
@@ -232,10 +232,13 @@ Press **Add**, pick a *when* and a *then*:
 | An intruder is near | **Pulse an output** once (a door, a dispenser, a note block) |
 | The colony is raided | **Alert me** with your own text (pop-up, log and Discord) |
 | Power is below / above a % | **Lock the base down** |
+| At a time of day (in-game, like 6:00 AM) | **Autocraft an item in RS** (again every 2 minutes while still true) |
+| An item runs low in Refined Storage | **Dial a gate** from the dialing computer's address book |
 | It's night / it's day | |
 | A redstone input is on (this computer or a Redstone Relay) | |
 
-Examples: *when an incoming wormhole opens, power the gate room's alarm*; *when it's night, power
+Examples: *when Iron Ingot is below 5000, craft 64 Iron Ingot* (keeps it stocked);
+*at 6:00 AM, dial Abydos*; *when an incoming wormhole opens, power the gate room's alarm*; *when it's night, power
 the base lights*; *when power is below 20%, power the backup generator's enable line*. A green dot
 shows which rules are true right now. Select a rule to turn it off or remove it. Give automation
 outputs their own sides, separate from the Security app's outputs.
@@ -267,7 +270,15 @@ incoming wormhole when you're not in-game.
    message is sent straight away.
 3. **Alerts only** sends red security-log entries; switch it to **Everything** for the whole log.
 
-It needs the server to allow HTTP to `discord.com` (it does by default). Keep the webhook URL
+**Share between HollowOS computers:** in Alerts, press **Share**, set the same **share code** on
+every computer, then turn on **Send this computer's alerts** on the base computers and **Show
+other computers' alerts** where you want to see them, like a pocket computer. Each needs a modem
+(wireless or ender for distance). Shared alerts show with the sending computer's name.
+
+**Lock screen:** while locked, the bottom line shows unread alerts, lockdown, power, the gate and
+any intruder, so you can check the base without unlocking.
+
+The Discord part needs the server to allow HTTP to `discord.com` (it does by default). Keep the webhook URL
 private: anyone with it can post to that channel.
 
 ## Backups

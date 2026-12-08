@@ -239,20 +239,56 @@ end
 
 -- Pick one option from a list. Returns the index or nil.
 function ui.choose(title, options)
-  local lines = {}
-  for i, o in ipairs(options) do lines[i] = o end
-  local bx, by, bw, bh = box(title, {}, #options + 5)
-  local rows = {}
-  for i, o in ipairs(options) do
-    rows[i] = { x = bx + 1, y = by + 1 + i, w = bw - 2, h = 1 }
-    ui.text(bx + 2, by + 1 + i, ui.pad(o, bw - 4), theme.text, theme.panel)
+  local w, h = term.getSize()
+  -- as wide as the longest option (up to the screen), as tall as fits; the rest scrolls
+  local wide = title
+  for _, o in ipairs(options) do if #o + 2 > #wide then wide = o .. "  " end end
+  local maxRows = math.max(1, h - 6)
+  local visible = math.min(#options, maxRows)
+  local scrolls = #options > visible
+  local bx, by, bw, bh = box(title, { wide }, visible + 5)
+  local top = 0
+  local rows, up, down
+  local function draw()
+    ui.fill(bx + 1, by + 1, bw - 2, bh - 2, theme.panel)
+    rows = {}
+    for i = 1, visible do
+      local idx = i + top
+      local o = options[idx]
+      if not o then break end
+      rows[#rows + 1] = { idx = idx, x = bx + 1, y = by + 1 + i, w = bw - 2, h = 1 }
+      ui.text(bx + 2, by + 1 + i, ui.pad(ui.trunc(o, bw - 4 - (scrolls and 2 or 0)), bw - 4 - (scrolls and 2 or 0)), theme.text, theme.panel)
+    end
+    up, down = nil, nil
+    if scrolls then
+      if top > 0 then
+        up = { x = bx + bw - 3, y = by + 2, w = 2, h = 1 }
+        ui.text(up.x, up.y, "\30", theme.onAccent, theme.accent)
+      end
+      if top + visible < #options then
+        down = { x = bx + bw - 3, y = by + 1 + visible, w = 2, h = 1 }
+        ui.text(down.x, down.y, "\31", theme.onAccent, theme.accent)
+      end
+      ui.text(bx + 2, by + bh - 2, (top + 1) .. "-" .. math.min(top + visible, #options) .. " of " .. #options, theme.dim, theme.panel)
+    end
+    return ui.button(bx + bw - 10, by + bh - 2, "Cancel", theme.bg, theme.text)
   end
-  local cancel = ui.button(bx + bw - 10, by + bh - 2, "Cancel", theme.bg, theme.text)
+  local cancel = draw()
   while true do
     local e, a, x, y = os.pullEvent()
     if e == "mouse_click" then
       if ui.hit(cancel, x, y) then return nil end
-      for i, r in ipairs(rows) do if ui.hit(r, x, y) then return i end end
+      if up and ui.hit(up, x, y) then top = math.max(0, top - visible); cancel = draw()
+      elseif down and ui.hit(down, x, y) then top = math.min(#options - visible, top + visible); cancel = draw()
+      else
+        for _, r in ipairs(rows) do if ui.hit(r, x, y) then return r.idx end end
+      end
+    elseif e == "mouse_scroll" and scrolls then
+      top = math.max(0, math.min(#options - visible, top + a)); cancel = draw()
+    elseif e == "key" and a == keys.down and scrolls then
+      top = math.min(#options - visible, top + 1); cancel = draw()
+    elseif e == "key" and a == keys.up and scrolls then
+      top = math.max(0, top - 1); cancel = draw()
     end
   end
 end
