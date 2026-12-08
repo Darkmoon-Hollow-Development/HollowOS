@@ -1,0 +1,229 @@
+# HollowOS changelog
+
+The same changelog is in HollowOS itself: open **Changes** (What's New) on the desktop. It also
+opens by itself the first time a computer starts after an update.
+
+The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
+file is regenerated from it by `build.py`.
+
+## 1.14.0
+
+### Summary
+
+A What's New app so everyone can see what each update brings, plus Timers and a Calculator. The TARDIS app is gone.
+
+### Added
+
+- **What's New**
+  - This changelog. It opens by itself the first time HollowOS starts after an update, and any time from the desktop.
+- **Timers**
+  - Countdown timers (real minutes) and daily alarms (in-game time). They keep running while the app is closed or the screen is locked, and pop up an alert when they go off.
+- **Calculator**
+  - A calculator with buttons and keyboard input, including brackets, powers and percentages.
+
+### Changed
+
+- **Removed boards**
+  - A monitor still set to a board that no longer exists shows the clock board instead of an error.
+
+### Removed
+
+- **TARDIS**
+  - The TARDIS app, monitor board, overview tile and Automate triggers. The updater deletes the old files by itself.
+
+## 1.13.0
+
+### Summary
+
+TARDIS Refined support through the Flight Detector and a Create Display Link.
+
+### Added
+
+- **TARDIS**
+  - App, monitor board, overview tile, flight log, landing and low-fuel alerts, and Automate triggers.
+
+### Changed
+
+- Nothing.
+
+### Removed
+
+- Nothing.
+
+## 1.12.0
+
+### Summary
+
+A Base overview board, a richer Security board and a Stargate activity log.
+
+### Added
+
+- **Base overview board**
+  - A tile per system (gate, security, intruders, power, storage, fusion, colony, alerts). Tap a tile to open that system's board.
+- **Lock down button**
+  - On the Security board: tap twice to lock the base down. Lifting it still needs the password.
+- **Stargate log**
+  - The Stargate app's Log button lists recent gate activity.
+
+### Changed
+
+- **Security board**
+  - Shows recent events and intruders, and fits small monitors better.
+
+### Removed
+
+- Nothing.
+
+## 1.11.0
+
+### Summary
+
+The Stargate monitor board shows the dial and can control the gate.
+
+### Added
+
+- **Chevrons**
+  - Light up as they lock, with the address being dialled.
+- **Board controls**
+  - Tap an address twice to dial; Abort, Close Gate and Iris buttons. Only the safe buttons work in a lockdown.
+- **Recent activity**
+  - Dialling out, wormholes opening and closing, incoming, iris.
+
+### Changed
+
+- **Status**
+  - Reads INCOMING WORMHOLE, DIALING or WORMHOLE OPEN.
+
+### Removed
+
+- Nothing.
+
+## 1.10.0
+
+### Summary
+
+More automation, alerts shared between computers, and status on the lock screen.
+
+### Added
+
+- **Automate**
+  - Triggers: at a time of day, an item runs low in RS. Actions: autocraft in RS, dial a gate.
+- **Shared alerts**
+  - Alerts > Share sends alerts between HollowOS computers with a share code.
+- **Lock screen status**
+  - Unread alerts, lockdown, power, gate and intruders while locked.
+
+### Changed
+
+- **Option lists**
+  - Long lists scroll and fit long names.
+
+### Removed
+
+- Nothing.
+
+## 1.9.0
+
+### Summary
+
+Automation rules, intruder alerts and Notes.
+
+### Added
+
+- **Automate**
+  - When-this-do-that rules for redstone, lockdowns and alerts.
+- **Intruder alerts**
+  - A Player Detector warns about untrusted players near the base.
+- **Notes**
+  - Quick notes, kept in backups.
+
+### Changed
+
+- **Desktop**
+  - Fits more apps.
+
+### Removed
+
+- Nothing.
+
+## 1.8.0
+
+### Summary
+
+Alerts, Discord, Power and backups.
+
+### Added
+
+- **Alerts**
+  - Every pop-up kept in a list, with an unread badge on the top bar.
+- **Discord**
+  - Important alerts posted to a Discord webhook.
+- **Power**
+  - Batteries, energy cells and induction matrices: totals, rates, time to full or empty.
+- **Backups**
+  - Settings copies HollowOS data to a floppy disk and restores it.
+
+### Changed
+
+- Nothing.
+
+### Removed
+
+- Nothing.
+
+## 1.7.0
+
+### Summary
+
+MineColonies support.
+
+### Added
+
+- **Colony**
+  - Citizens, huts, requests and work orders; sending requests from Refined Storage; raid alerts.
+
+### Changed
+
+- Nothing.
+
+### Removed
+
+- Nothing.
+
+## 1.6.0
+
+### Summary
+
+An in-game map.
+
+### Added
+
+- **Map**
+  - Players, waypoints and beacons on a map, on the computer and on monitors.
+
+### Changed
+
+- Nothing.
+
+### Removed
+
+- Nothing.
+
+## 1.5.0
+
+### Summary
+
+HollowOS with automatic updates from GitHub.
+
+### Added
+
+- **Auto-update**
+  - New versions install by themselves, checked against their checksums.
+
+### Changed
+
+- Nothing.
+
+### Removed
+
+- Nothing.

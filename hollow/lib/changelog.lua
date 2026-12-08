@@ -1,0 +1,119 @@
+-- HollowOS changelog, newest first. Shown in the What's New app, and once after each update.
+-- Each release: version, summary, and lists of { title, text } for added, changed and removed.
+return {
+  {
+    version = "1.14.0",
+    summary = "A What's New app so everyone can see what each update brings, plus Timers and a Calculator. The TARDIS app is gone.",
+    added = {
+      { "What's New", "This changelog. It opens by itself the first time HollowOS starts after an update, and any time from the desktop." },
+      { "Timers", "Countdown timers (real minutes) and daily alarms (in-game time). They keep running while the app is closed or the screen is locked, and pop up an alert when they go off." },
+      { "Calculator", "A calculator with buttons and keyboard input, including brackets, powers and percentages." },
+    },
+    changed = {
+      { "Removed boards", "A monitor still set to a board that no longer exists shows the clock board instead of an error." },
+    },
+    removed = {
+      { "TARDIS", "The TARDIS app, monitor board, overview tile and Automate triggers. The updater deletes the old files by itself." },
+    },
+  },
+  {
+    version = "1.13.0",
+    summary = "TARDIS Refined support through the Flight Detector and a Create Display Link.",
+    added = {
+      { "TARDIS", "App, monitor board, overview tile, flight log, landing and low-fuel alerts, and Automate triggers." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
+    version = "1.12.0",
+    summary = "A Base overview board, a richer Security board and a Stargate activity log.",
+    added = {
+      { "Base overview board", "A tile per system (gate, security, intruders, power, storage, fusion, colony, alerts). Tap a tile to open that system's board." },
+      { "Lock down button", "On the Security board: tap twice to lock the base down. Lifting it still needs the password." },
+      { "Stargate log", "The Stargate app's Log button lists recent gate activity." },
+    },
+    changed = {
+      { "Security board", "Shows recent events and intruders, and fits small monitors better." },
+    },
+    removed = {},
+  },
+  {
+    version = "1.11.0",
+    summary = "The Stargate monitor board shows the dial and can control the gate.",
+    added = {
+      { "Chevrons", "Light up as they lock, with the address being dialled." },
+      { "Board controls", "Tap an address twice to dial; Abort, Close Gate and Iris buttons. Only the safe buttons work in a lockdown." },
+      { "Recent activity", "Dialling out, wormholes opening and closing, incoming, iris." },
+    },
+    changed = {
+      { "Status", "Reads INCOMING WORMHOLE, DIALING or WORMHOLE OPEN." },
+    },
+    removed = {},
+  },
+  {
+    version = "1.10.0",
+    summary = "More automation, alerts shared between computers, and status on the lock screen.",
+    added = {
+      { "Automate", "Triggers: at a time of day, an item runs low in RS. Actions: autocraft in RS, dial a gate." },
+      { "Shared alerts", "Alerts > Share sends alerts between HollowOS computers with a share code." },
+      { "Lock screen status", "Unread alerts, lockdown, power, gate and intruders while locked." },
+    },
+    changed = {
+      { "Option lists", "Long lists scroll and fit long names." },
+    },
+    removed = {},
+  },
+  {
+    version = "1.9.0",
+    summary = "Automation rules, intruder alerts and Notes.",
+    added = {
+      { "Automate", "When-this-do-that rules for redstone, lockdowns and alerts." },
+      { "Intruder alerts", "A Player Detector warns about untrusted players near the base." },
+      { "Notes", "Quick notes, kept in backups." },
+    },
+    changed = {
+      { "Desktop", "Fits more apps." },
+    },
+    removed = {},
+  },
+  {
+    version = "1.8.0",
+    summary = "Alerts, Discord, Power and backups.",
+    added = {
+      { "Alerts", "Every pop-up kept in a list, with an unread badge on the top bar." },
+      { "Discord", "Important alerts posted to a Discord webhook." },
+      { "Power", "Batteries, energy cells and induction matrices: totals, rates, time to full or empty." },
+      { "Backups", "Settings copies HollowOS data to a floppy disk and restores it." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
+    version = "1.7.0",
+    summary = "MineColonies support.",
+    added = {
+      { "Colony", "Citizens, huts, requests and work orders; sending requests from Refined Storage; raid alerts." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
+    version = "1.6.0",
+    summary = "An in-game map.",
+    added = {
+      { "Map", "Players, waypoints and beacons on a map, on the computer and on monitors." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
+    version = "1.5.0",
+    summary = "HollowOS with automatic updates from GitHub.",
+    added = {
+      { "Auto-update", "New versions install by themselves, checked against their checksums." },
+    },
+    changed = {},
+    removed = {},
+  },
+}

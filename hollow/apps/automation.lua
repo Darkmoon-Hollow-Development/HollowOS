@@ -44,9 +44,6 @@ local WHENS = {
   { kind = "raid", label = "The colony is raided" },
   { kind = "power_below", label = "Power is below a %" },
   { kind = "power_above", label = "Power is above a %" },
-  { kind = "tardis_flight", label = "The TARDIS is in flight" },
-  { kind = "tardis_landed", label = "The TARDIS has landed" },
-  { kind = "tardis_fuel", label = "TARDIS fuel is below a %" },
   { kind = "time", label = "At a time of day" },
   { kind = "item_below", label = "An item runs low in RS" },
   { kind = "night", label = "It's night" },
@@ -109,7 +106,6 @@ local function addRule()
   if not i then return end
   local when = { kind = WHENS[i].kind }
   if when.kind == "power_below" then when.value = askPercent("Power below", 20); if not when.value then return end
-  elseif when.kind == "tardis_fuel" then when.value = askPercent("TARDIS fuel below", 20); if not when.value then return end
   elseif when.kind == "power_above" then when.value = askPercent("Power above", 90); if not when.value then return end
   elseif when.kind == "input" then
     when.source, when.side = pickOutput("Input")

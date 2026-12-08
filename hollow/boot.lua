@@ -2,7 +2,7 @@
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.13.0"
+local VERSION = "1.14.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -341,7 +341,6 @@ local apps = {
   { id = "stargate",  name = "Stargate",  icon = "()", bg = colors.lightBlue, fg = colors.black },
   { id = "security",  name = "Security",  icon = "!!", bg = colors.yellow,    fg = colors.black },
   { id = "storage",   name = "Storage",   icon = "RS", bg = colors.brown,     fg = colors.white },
-  { id = "tardis",    name = "TARDIS",    icon = "[]", bg = colors.blue,      fg = colors.white },
   { id = "fusion",    name = "Fusion",    icon = "Fu", bg = colors.cyan,      fg = colors.black },
   { id = "power",     name = "Power",     icon = "+-", bg = colors.red,       fg = colors.yellow },
   { id = "automation", name = "Automate",   icon = "=>", bg = colors.purple,   fg = colors.yellow },
@@ -351,7 +350,10 @@ local apps = {
   { id = "devices",   name = "Devices",   icon = "<>", bg = colors.orange,    fg = colors.black },
   { id = "redstone",  name = "Redstone",  icon = "Rd", bg = colors.red,       fg = colors.white },
   { id = "chat",      name = "Chat",      icon = "@",  bg = colors.lime,     fg = colors.black },
+  { id = "timers",    name = "Timers",    icon = "(:", bg = colors.cyan,      fg = colors.black },
+  { id = "calculator", name = "Calc",     icon = "+=", bg = colors.gray,      fg = colors.white },
   { id = "notes",     name = "Notes",     icon = "N:", bg = colors.white,     fg = colors.purple },
+  { id = "whatsnew",  name = "Changes",   icon = "*!", bg = colors.magenta, fg = colors.white },
   { id = "alerts",    name = "Alerts",    icon = "\4", bg = colors.yellow,    fg = colors.black },
   { id = "settings",  name = "Settings",  icon = "**", bg = colors.lightGray, fg = colors.black },
 }
@@ -429,7 +431,7 @@ local function main()
       { title = "Discord", path = svc .. "discord.lua" },
       { title = "Automation", path = svc .. "automation.lua" },
       { title = "Share", path = svc .. "share.lua" },
-      { title = "TARDIS", path = svc .. "tardis.lua" },
+      { title = "Timers", path = svc .. "timers.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
     },
     lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,

@@ -1,16 +1,16 @@
--- HollowOS 1.13.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.14.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.13.0"
+local VERSION = "1.14.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.13.0"
+local VERSION = "1.14.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -349,7 +349,6 @@ local apps = {
   { id = "stargate",  name = "Stargate",  icon = "()", bg = colors.lightBlue, fg = colors.black },
   { id = "security",  name = "Security",  icon = "!!", bg = colors.yellow,    fg = colors.black },
   { id = "storage",   name = "Storage",   icon = "RS", bg = colors.brown,     fg = colors.white },
-  { id = "tardis",    name = "TARDIS",    icon = "[]", bg = colors.blue,      fg = colors.white },
   { id = "fusion",    name = "Fusion",    icon = "Fu", bg = colors.cyan,      fg = colors.black },
   { id = "power",     name = "Power",     icon = "+-", bg = colors.red,       fg = colors.yellow },
   { id = "automation", name = "Automate",   icon = "=>", bg = colors.purple,   fg = colors.yellow },
@@ -359,7 +358,10 @@ local apps = {
   { id = "devices",   name = "Devices",   icon = "<>", bg = colors.orange,    fg = colors.black },
   { id = "redstone",  name = "Redstone",  icon = "Rd", bg = colors.red,       fg = colors.white },
   { id = "chat",      name = "Chat",      icon = "@",  bg = colors.lime,     fg = colors.black },
+  { id = "timers",    name = "Timers",    icon = "(:", bg = colors.cyan,      fg = colors.black },
+  { id = "calculator", name = "Calc",     icon = "+=", bg = colors.gray,      fg = colors.white },
   { id = "notes",     name = "Notes",     icon = "N:", bg = colors.white,     fg = colors.purple },
+  { id = "whatsnew",  name = "Changes",   icon = "*!", bg = colors.magenta, fg = colors.white },
   { id = "alerts",    name = "Alerts",    icon = "\4", bg = colors.yellow,    fg = colors.black },
   { id = "settings",  name = "Settings",  icon = "**", bg = colors.lightGray, fg = colors.black },
 }
@@ -437,7 +439,7 @@ local function main()
       { title = "Discord", path = svc .. "discord.lua" },
       { title = "Automation", path = svc .. "automation.lua" },
       { title = "Share", path = svc .. "share.lua" },
-      { title = "TARDIS", path = svc .. "tardis.lua" },
+      { title = "Timers", path = svc .. "timers.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
     },
     lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,
@@ -630,9 +632,6 @@ local WHENS = {
   { kind = "raid", label = "The colony is raided" },
   { kind = "power_below", label = "Power is below a %" },
   { kind = "power_above", label = "Power is above a %" },
-  { kind = "tardis_flight", label = "The TARDIS is in flight" },
-  { kind = "tardis_landed", label = "The TARDIS has landed" },
-  { kind = "tardis_fuel", label = "TARDIS fuel is below a %" },
   { kind = "time", label = "At a time of day" },
   { kind = "item_below", label = "An item runs low in RS" },
   { kind = "night", label = "It's night" },
@@ -695,7 +694,6 @@ local function addRule()
   if not i then return end
   local when = { kind = WHENS[i].kind }
   if when.kind == "power_below" then when.value = askPercent("Power below", 20); if not when.value then return end
-  elseif when.kind == "tardis_fuel" then when.value = askPercent("TARDIS fuel below", 20); if not when.value then return end
   elseif when.kind == "power_above" then when.value = askPercent("Power above", 90); if not when.value then return end
   elseif when.kind == "input" then
     when.source, when.side = pickOutput("Input")
@@ -1208,6 +1206,179 @@ while true do
   elseif e == "term_resize" then
     layout()
     draw()
+  end
+end
+]] },
+  { path = "hollow/apps/calculator.lua", data = [[
+-- HollowOS Calculator: buttons or the keyboard. + - * / ^, brackets, % (of a hundred), decimals.
+local ui, theme = hollow.ui, hollow.theme
+local expr, result, err = "", nil, nil
+local keysGrid = {
+  { "C", "(", ")", "/" },
+  { "7", "8", "9", "*" },
+  { "4", "5", "6", "-" },
+  { "1", "2", "3", "+" },
+  { "0", ".", "^", "%" },
+  { "<", "ans", "=", "=" },
+}
+local hits = {}
+local ans = 0
+
+-- A small parser, so nothing typed here runs as Lua.
+local function evaluate(s)
+  local pos = 1
+  local function peek() return s:sub(pos, pos) end
+  local function skip() while peek():match("%s") do pos = pos + 1 end end
+  local expr_
+  local function number()
+    skip()
+    if s:sub(pos, pos + 2) == "ans" then pos = pos + 3; return ans end
+    local n = s:match("^%d*%.?%d+", pos) or s:match("^%d+%.?", pos)
+    if not n then error("Expected a number", 0) end
+    pos = pos + #n
+    return tonumber(n)
+  end
+  local function atom()
+    skip()
+    local c = peek()
+    if c == "(" then
+      pos = pos + 1
+      local v = expr_()
+      skip()
+      if peek() ~= ")" then error("Missing )", 0) end
+      pos = pos + 1
+      return v
+    elseif c == "-" then pos = pos + 1; return -atom()
+    elseif c == "+" then pos = pos + 1; return atom()
+    end
+    return number()
+  end
+  local function postfix()
+    local v = atom()
+    skip()
+    while peek() == "%" do pos = pos + 1; v = v / 100; skip() end
+    return v
+  end
+  local function power()
+    local v = postfix()
+    skip()
+    if peek() == "^" then pos = pos + 1; return v ^ power() end
+    return v
+  end
+  local function term_()
+    local v = power()
+    while true do
+      skip()
+      local c = peek()
+      if c == "*" then pos = pos + 1; v = v * power()
+      elseif c == "/" then
+        pos = pos + 1
+        local d = power()
+        if d == 0 then error("Can't divide by zero", 0) end
+        v = v / d
+      elseif c == "(" then v = v * power() -- 2(3) = 6
+      else return v end
+    end
+  end
+  expr_ = function()
+    local v = term_()
+    while true do
+      skip()
+      local c = peek()
+      if c == "+" then pos = pos + 1; v = v + term_()
+      elseif c == "-" then pos = pos + 1; v = v - term_()
+      else return v end
+    end
+  end
+  local v = expr_()
+  skip()
+  if pos <= #s then error("Unexpected " .. s:sub(pos, pos), 0) end
+  return v
+end
+
+local function fmt(v)
+  if v ~= v or v == math.huge or v == -math.huge then return "not a number" end
+  if v == math.floor(v) and math.abs(v) < 1e15 then return string.format("%d", v) end
+  local s = string.format("%.10g", v)
+  return s
+end
+
+local function calc()
+  if expr == "" then return end
+  local ok, v = pcall(evaluate, expr)
+  if ok then result, err, ans = v, nil, v else result, err = nil, v end
+end
+
+local function press(k)
+  if k == "C" then expr, result, err = "", nil, nil
+  elseif k == "<" then expr = expr:sub(1, -2); err = nil
+  elseif k == "=" then calc()
+  elseif k == "ans" then expr = expr .. "ans"
+  else
+    -- typing after a result starts a new sum, unless it's an operator (then it carries on from the answer)
+    if result and not err and expr ~= "" and k:match("^[%d%.%(]$") then expr = "" end
+    if result and not err and k:match("^[%+%-%*/%^%%]$") then expr = "ans" end
+    result = nil
+    expr = expr .. k
+  end
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  ui.header("Calculator")
+  -- display
+  ui.fill(2, 3, w - 2, 3, theme.panel)
+  local shown = expr ~= "" and expr or "0"
+  ui.text(w - 1 - math.min(#shown, w - 4), 3, ui.trunc(shown:sub(-(w - 4)), w - 4), theme.dim, theme.panel)
+  local big = err or (result and ("= " .. fmt(result))) or ""
+  ui.text(w - 1 - math.min(#big, w - 4), 4, ui.trunc(big, w - 4), err and theme.err or theme.text, theme.panel)
+  -- keypad
+  hits = {}
+  local top = 7
+  local rowsAvail = h - top + 1
+  local kh = rowsAvail >= 12 and 2 or 1
+  local gap = rowsAvail >= 12 and 0 or 0
+  local kw = math.max(3, math.floor((math.min(w, 40) - 3) / 4))
+  local x0 = math.floor((w - (kw * 4 + 3)) / 2) + 1
+  for r, row in ipairs(keysGrid) do
+    local y = top + (r - 1) * (kh + gap)
+    if y + kh - 1 > h then break end
+    local c = 1
+    while c <= 4 do
+      local k = row[c]
+      local span = 1
+      while row[c + span] == k do span = span + 1 end
+      local x = x0 + (c - 1) * (kw + 1)
+      local bw = kw * span + (span - 1)
+      local bg, fg = theme.panel, theme.text
+      if k == "=" then bg, fg = theme.accent, theme.onAccent
+      elseif k == "C" then bg, fg = theme.err, colors.white
+      elseif k:match("^[%+%-%*/%^%%%(%)]$") then bg, fg = theme.bar, theme.moon end
+      ui.fill(x, y, bw, kh, bg)
+      local label = k == "<" and "\27" or k
+      ui.text(x + math.floor((bw - #label) / 2), y + math.floor((kh - 1) / 2), label, fg, bg)
+      hits[#hits + 1] = { key = k, x = x, y = y, w = bw, h = kh }
+      c = c + span
+    end
+  end
+end
+
+draw()
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "mouse_click" then
+    for _, b in ipairs(hits) do if ui.hit(b, x, y) then press(b.key) end end
+    draw()
+  elseif e == "char" then
+    if a:match("^[%d%.%+%-%*/%^%%%(%)]$") then press(a); draw()
+    elseif a == "=" then press("="); draw()
+    elseif a:lower() == "c" then press("C"); draw() end
+  elseif e == "key" then
+    if a == keys.enter or a == keys.numPadEnter then press("="); draw()
+    elseif a == keys.backspace then press("<"); draw()
+    elseif a == keys.delete then press("C"); draw() end
+  elseif e == "term_resize" then draw()
   end
 end
 ]] },
@@ -2255,7 +2426,6 @@ local CHOICES = {
   { id = "colony", label = "MineColonies" },
   { id = "power", label = "Power" },
   { id = "overview", label = "Base overview" },
-  { id = "tardis", label = "TARDIS" },
   { id = "base", label = "Clock and name" },
   { id = "desktop", label = "HollowOS desktop (touch)" },
 }
@@ -3530,136 +3700,6 @@ while true do
   end
 end
 ]] },
-  { path = "hollow/apps/tardis.lua", data = [[
--- HollowOS TARDIS: flight status, journey, fuel and location for TARDIS Refined.
-local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
-local td = hollow.tardis
-local btns = {}
-
-if not td then
-  ui.clear(theme.bg); ui.header("TARDIS")
-  ui.text(2, 3, "The TARDIS service isn't running.", theme.err, theme.bg)
-  os.pullEvent("key")
-  return
-end
-
-local SIDES = { "top", "bottom", "left", "right", "front", "back" }
-
-local function bar(x, y, w, frac, col)
-  frac = math.max(0, math.min(1, frac or 0))
-  ui.fill(x, y, w, 1, theme.panel)
-  ui.fill(x, y, math.floor(w * frac + 0.5), 1, col)
-end
-
-local function draw()
-  local w, h = term.getSize()
-  ui.clear(theme.bg)
-  local tc = cfg.tardis or {}
-  ui.header("TARDIS", td.configured and ("Flight Detector: " .. (tc.source and tc.source ~= "computer" and (tc.source .. " ") or "") .. tc.side) or "not set up")
-  local y = 3
-  if not td.configured and not td.readerOk then
-    local help = "Place a Flight Detector inside the TARDIS and run its redstone to this computer (or a Redstone Relay), then press Detector to pick the side.\n\nFor fuel, position and dimension too: put a Create Display Link on the Flight Detector, link it to a sign, and put an Advanced Peripherals Block Reader against that sign, connected to this computer."
-    for _, para in ipairs({ help:match("^(.-)\n\n(.*)$") }) do
-      for _, l in ipairs(ui.wrap(para, w - 3)) do
-        if y >= h - 1 then break end
-        ui.text(2, y, l, theme.dim, theme.bg); y = y + 1
-      end
-      y = y + 1
-    end
-  else
-    -- status
-    local st, bg, fg = "LANDED", theme.ok, colors.black
-    if td.inFlight then st, bg, fg = "IN FLIGHT", colors.blue, colors.white end
-    ui.fill(1, y, w, 1, bg); ui.center(y, st, fg, bg)
-    y = y + 2
-    if td.inFlight then
-      ui.text(2, y, "Journey", theme.dim, theme.bg)
-      local p = math.floor(td.progress * 100) .. "%"
-      ui.text(w - #p, y, p, theme.text, theme.bg)
-      bar(2, y + 1, w - 2, td.progress, colors.lightBlue)
-      y = y + 3
-    end
-    if td.fuel then
-      ui.text(2, y, "Fuel", theme.dim, theme.bg)
-      local p = td.fuel .. "%"
-      local col = td.fuel < (cfg.tardis.lowFuel or 15) and theme.err or (td.fuel < 40 and colors.yellow or theme.ok)
-      ui.text(w - #p, y, p, col, theme.bg)
-      bar(2, y + 1, w - 2, td.fuel / 100, col)
-      y = y + 3
-    end
-    local function row(label, value)
-      if not value or y > h - 2 then return end
-      ui.text(2, y, label, theme.dim, theme.bg)
-      ui.text(13, y, ui.trunc(value, w - 13), theme.text, theme.bg)
-      y = y + 1
-    end
-    row(td.inFlight and "Departed" or "Location", td.position)
-    row("Dimension", td.dimension)
-    row("Shell", td.shell)
-    if not td.readerOk and y <= h - 3 then
-      ui.text(2, y, ui.trunc("Fuel and location: add a Display Link + Block Reader", w - 2), theme.dim, theme.bg)
-      y = y + 1
-    end
-    -- flight log
-    y = y + 1
-    if y <= h - 2 then
-      ui.fill(1, y, w, 1, theme.panel)
-      ui.text(2, y, "Flight log", theme.dim, theme.panel)
-      y = y + 1
-      local COL = { ok = theme.ok, dial = colors.lightBlue, alert = theme.err, info = theme.text }
-      for _, e in ipairs(td.history) do
-        if y > h - 1 then break end
-        ui.text(2, y, e.time, theme.dim, theme.bg)
-        ui.text(3 + #e.time, y, ui.trunc(e.text, w - 3 - #e.time), COL[e.kind] or theme.text, theme.bg)
-        y = y + 1
-      end
-      if #td.history == 0 and y <= h - 1 then ui.text(2, y, "No flights since HollowOS started.", theme.dim, theme.bg) end
-    end
-  end
-  ui.fill(1, h, w, 1, theme.panel)
-  btns = ui.buttonRow(2, h, {
-    { id = "detector", label = "Detector" },
-    { id = "fuel", label = "Low fuel: " .. ((cfg.tardis and cfg.tardis.lowFuel) or 15) .. "%", bg = theme.bar, fg = theme.text },
-  }, w)
-end
-
-local function act(id)
-  if id == "detector" then
-    local srcs = { "computer" }
-    for _, n in ipairs(peripheral.getNames()) do
-      if peripheral.getType(n) == "redstone_relay" then srcs[#srcs + 1] = n end
-    end
-    local src = "computer"
-    if #srcs > 1 then
-      local opts = {}
-      for i, s in ipairs(srcs) do opts[i] = s == "computer" and "This computer" or ("Relay " .. s) end
-      local i = ui.choose("Flight Detector: where is it wired?", opts)
-      if not i then return end
-      src = srcs[i]
-    end
-    local opts = {}
-    for i, s in ipairs(SIDES) do opts[i] = s end
-    opts[#opts + 1] = "None (Display Link only)"
-    local i = ui.choose("Flight Detector: which side?", opts)
-    if not i then return end
-    if i > #SIDES then td.setDetector(nil, nil) else td.setDetector(src, SIDES[i]) end
-  elseif id == "fuel" then
-    local v = tonumber(ui.prompt("Low fuel", "Alert when fuel drops below (percent):", tostring(cfg.tardis.lowFuel or 15)))
-    if v and v >= 1 and v <= 99 then cfg.tardis.lowFuel = math.floor(v); hollow.saveConfig() end
-  end
-end
-
-draw()
-while true do
-  local e, a, x, y = os.pullEvent()
-  if e == "hollow_tardis" or e == "term_resize" then draw()
-  elseif e == "mouse_click" then
-    local id = ui.hitAny(btns, x, y)
-    if id then act(id) end
-    draw()
-  end
-end
-]] },
   { path = "hollow/apps/terminal.lua", data = [[
 -- HollowOS Terminal: a CraftOS shell inside a HollowOS tab. Type 'exit' to close.
 term.setBackgroundColor(colors.black)
@@ -3673,6 +3713,340 @@ print("Type 'exit' to close this tab.")
 term.setTextColor(colors.white)
 -- Passing our shell as the parent stops the new shell re-running /startup.
 os.run({ shell = shell }, "/rom/programs/shell.lua")
+]] },
+  { path = "hollow/apps/timers.lua", data = [[
+-- HollowOS Timers: countdowns (real time) and daily alarms (in-game time).
+local ui, theme = hollow.ui, hollow.theme
+local tm = hollow.timers
+local sel = nil
+local rows, btns = {}, {}
+
+if not tm then
+  ui.clear(theme.bg); ui.header("Timers")
+  ui.text(2, 3, "The timers service isn't running.", theme.err, theme.bg)
+  os.pullEvent("key")
+  return
+end
+
+local function clockText(h)
+  local hh, mm = math.floor(h), math.floor((h % 1) * 60 + 0.5)
+  if mm == 60 then hh, mm = hh + 1, 0 end
+  local ampm = hh % 24 >= 12 and "PM" or "AM"
+  local h12 = hh % 12; if h12 == 0 then h12 = 12 end
+  return string.format("%d:%02d %s", h12, mm, ampm)
+end
+
+local function left(s)
+  s = math.ceil(s)
+  if s >= 3600 then return string.format("%d:%02d:%02d", math.floor(s / 3600), math.floor(s % 3600 / 60), s % 60) end
+  return string.format("%d:%02d", math.floor(s / 60), s % 60)
+end
+
+-- "5", "5m", "90s", "1h30", "1:30" (minutes:seconds) -> seconds
+local function parseDuration(s)
+  s = (s or ""):lower():gsub("%s", "")
+  if s == "" then return end
+  local m, sec = s:match("^(%d+):(%d%d)$")
+  if m then return tonumber(m) * 60 + tonumber(sec) end
+  local total, found = 0, false
+  for n, unit in s:gmatch("(%d+%.?%d*)([hms]?)") do
+    found = true
+    n = tonumber(n)
+    if unit == "h" then total = total + n * 3600
+    elseif unit == "s" then total = total + n
+    else total = total + n * 60 end -- plain numbers are minutes
+  end
+  if found and total > 0 then return math.floor(total) end
+end
+
+local function parseTime(s)
+  s = (s or ""):lower():gsub("%s", "")
+  local h, m, ap = s:match("^(%d+):?(%d*)([ap]?)m?$")
+  h, m = tonumber(h), tonumber(m ~= "" and m or "0")
+  if not h or not m or m > 59 then return end
+  if ap == "p" and h < 12 then h = h + 12 elseif ap == "a" and h == 12 then h = 0 end
+  if h > 23 then return end
+  return h + m / 60
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  local list = tm.list()
+  ui.header("Timers", "In-game " .. textutils.formatTime(os.time(), false))
+  rows = {}
+  if #list == 0 then
+    for i, l in ipairs(ui.wrap("No timers. New timer counts down real minutes (for a furnace, a crop, a break). New alarm goes off every in-game day at a time you pick.", w - 3)) do
+      ui.text(2, 2 + i, l, theme.dim, theme.bg)
+    end
+  end
+  for i, t in ipairs(list) do
+    local y = 2 + i
+    if y > h - 2 then break end
+    local on = i == sel
+    local bg = on and theme.accent or theme.bg
+    ui.fill(1, y, w, 1, bg)
+    local right, col
+    if t.kind == "countdown" then
+      if t.done then right, col = "DONE", colors.yellow
+      else right, col = left(tm.remaining(t)), theme.ok end
+      ui.text(2, y, "\7", t.done and colors.yellow or theme.ok, bg)
+    else
+      right, col = clockText(t.hour) .. " daily", theme.moon
+      ui.text(2, y, "@", theme.moon, bg)
+    end
+    ui.text(4, y, ui.trunc(t.name, w - #right - 6), on and theme.onAccent or theme.text, bg)
+    ui.text(w - #right, y, right, on and theme.onAccent or col, bg)
+    rows[#rows + 1] = { idx = i, x = 1, y = y, w = w, h = 1 }
+  end
+  ui.fill(1, h, w, 1, theme.panel)
+  local items = {
+    { id = "timer", label = "New timer" },
+    { id = "alarm", label = "New alarm", bg = theme.bar, fg = theme.text },
+  }
+  local t = sel and list[sel]
+  if t then
+    if t.kind == "countdown" then items[#items + 1] = { id = "again", label = "Restart", bg = theme.bar, fg = theme.text } end
+    items[#items + 1] = { id = "remove", label = "Remove", bg = theme.bar, fg = theme.err }
+  end
+  btns = ui.buttonRow(2, h, items, w)
+end
+
+local function act(id)
+  if id == "timer" then
+    local d = parseDuration(ui.prompt("New timer", "How long? Minutes, or like 1h30, 90s, 4:30:", "5"))
+    if not d then return end
+    local n = ui.prompt("New timer", "Name it:", "Timer")
+    if not n or n == "" then return end
+    tm.addCountdown(n, d)
+  elseif id == "alarm" then
+    local t = parseTime(ui.prompt("New alarm", "In-game time, like 6:00 AM or 18:30:", "6:00 AM"))
+    if not t then return end
+    local n = ui.prompt("New alarm", "Name it:", "Alarm")
+    if not n or n == "" then return end
+    tm.addAlarm(n, t)
+  elseif id == "again" and sel then tm.restart(sel)
+  elseif id == "remove" and sel then tm.remove(sel); sel = nil
+  end
+end
+
+draw()
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "hollow_timers" or e == "term_resize" then draw()
+  elseif e == "mouse_click" then
+    local id = ui.hitAny(btns, x, y)
+    if id then act(id)
+    else
+      local hit = false
+      for _, r in ipairs(rows) do if ui.hit(r, x, y) then sel = (sel == r.idx) and nil or r.idx; hit = true end end
+      if not hit then sel = nil end
+    end
+    draw()
+  end
+end
+]] },
+  { path = "hollow/apps/whatsnew.lua", data = [[
+-- HollowOS What's New: the changelog, one release at a time.
+local ui, theme = hollow.ui, hollow.theme
+local ok, log = pcall(dofile, "/hollow/lib/changelog.lua")
+if not ok or type(log) ~= "table" then log = {} end
+
+local idx, scroll = 1, 0
+for i, r in ipairs(log) do if r.version == hollow.version then idx = i end end
+local btns, lines = {}, {}
+
+-- the release as coloured lines, wrapped to the screen
+local function build(w)
+  lines = {}
+  local r = log[idx]
+  if not r then return end
+  local function add(text, fg, indent)
+    for _, l in ipairs(ui.wrap(text, w - 2 - (indent or 0))) do
+      lines[#lines + 1] = { text = string.rep(" ", indent or 0) .. l, fg = fg }
+    end
+  end
+  lines[#lines + 1] = { text = "HollowOS " .. r.version .. (r.version == hollow.version and "  (this version)" or ""), fg = theme.moon }
+  lines[#lines + 1] = { text = "" }
+  lines[#lines + 1] = { text = "Summary", fg = theme.text }
+  add(r.summary or "", theme.dim, 2)
+  local function section(name, list, colour)
+    lines[#lines + 1] = { text = "" }
+    lines[#lines + 1] = { text = name, fg = colour }
+    if not list or #list == 0 then add("- Nothing.", theme.dim, 2); return end
+    for _, item in ipairs(list) do
+      add("\7 " .. item[1], theme.text, 2)
+      add(item[2] or "", theme.dim, 6)
+    end
+  end
+  section("Added", r.added, theme.ok)
+  section("Changed", r.changed, colors.yellow)
+  section("Removed", r.removed, theme.err)
+end
+
+local function draw()
+  local w, h = term.getSize()
+  build(w)
+  ui.clear(theme.bg)
+  ui.header("What's New", #log > 0 and (idx .. " of " .. #log) or "")
+  local rows = h - 3
+  scroll = math.max(0, math.min(scroll, math.max(0, #lines - rows)))
+  for i = 1, rows do
+    local l = lines[i + scroll]
+    if not l then break end
+    ui.text(2, 1 + i, l.text, l.fg or theme.text, theme.bg)
+  end
+  if #log == 0 then ui.text(2, 3, "No changelog found.", theme.err, theme.bg) end
+  if #lines > rows then
+    local s = (scroll + rows < #lines) and "\31 more" or ""
+    ui.text(w - #s, h - 1, s, theme.dim, theme.bg)
+  end
+  ui.fill(1, h, w, 1, theme.panel)
+  btns = ui.buttonRow(2, h, {
+    { id = "newer", label = "\17 Newer", bg = idx > 1 and theme.accent or theme.bar, fg = idx > 1 and theme.onAccent or theme.dim },
+    { id = "older", label = "Older \16", bg = idx < #log and theme.accent or theme.bar, fg = idx < #log and theme.onAccent or theme.dim },
+  }, w)
+end
+
+draw()
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "mouse_click" then
+    local id = ui.hitAny(btns, x, y)
+    if id == "newer" and idx > 1 then idx, scroll = idx - 1, 0
+    elseif id == "older" and idx < #log then idx, scroll = idx + 1, 0 end
+    draw()
+  elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw()
+  elseif e == "key" then
+    if a == keys.down then scroll = scroll + 1
+    elseif a == keys.up then scroll = math.max(0, scroll - 1)
+    elseif a == keys.left and idx > 1 then idx, scroll = idx - 1, 0
+    elseif a == keys.right and idx < #log then idx, scroll = idx + 1, 0 end
+    draw()
+  elseif e == "term_resize" then draw()
+  end
+end
+]] },
+  { path = "hollow/lib/changelog.lua", data = [[
+-- HollowOS changelog, newest first. Shown in the What's New app, and once after each update.
+-- Each release: version, summary, and lists of { title, text } for added, changed and removed.
+return {
+  {
+    version = "1.14.0",
+    summary = "A What's New app so everyone can see what each update brings, plus Timers and a Calculator. The TARDIS app is gone.",
+    added = {
+      { "What's New", "This changelog. It opens by itself the first time HollowOS starts after an update, and any time from the desktop." },
+      { "Timers", "Countdown timers (real minutes) and daily alarms (in-game time). They keep running while the app is closed or the screen is locked, and pop up an alert when they go off." },
+      { "Calculator", "A calculator with buttons and keyboard input, including brackets, powers and percentages." },
+    },
+    changed = {
+      { "Removed boards", "A monitor still set to a board that no longer exists shows the clock board instead of an error." },
+    },
+    removed = {
+      { "TARDIS", "The TARDIS app, monitor board, overview tile and Automate triggers. The updater deletes the old files by itself." },
+    },
+  },
+  {
+    version = "1.13.0",
+    summary = "TARDIS Refined support through the Flight Detector and a Create Display Link.",
+    added = {
+      { "TARDIS", "App, monitor board, overview tile, flight log, landing and low-fuel alerts, and Automate triggers." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
+    version = "1.12.0",
+    summary = "A Base overview board, a richer Security board and a Stargate activity log.",
+    added = {
+      { "Base overview board", "A tile per system (gate, security, intruders, power, storage, fusion, colony, alerts). Tap a tile to open that system's board." },
+      { "Lock down button", "On the Security board: tap twice to lock the base down. Lifting it still needs the password." },
+      { "Stargate log", "The Stargate app's Log button lists recent gate activity." },
+    },
+    changed = {
+      { "Security board", "Shows recent events and intruders, and fits small monitors better." },
+    },
+    removed = {},
+  },
+  {
+    version = "1.11.0",
+    summary = "The Stargate monitor board shows the dial and can control the gate.",
+    added = {
+      { "Chevrons", "Light up as they lock, with the address being dialled." },
+      { "Board controls", "Tap an address twice to dial; Abort, Close Gate and Iris buttons. Only the safe buttons work in a lockdown." },
+      { "Recent activity", "Dialling out, wormholes opening and closing, incoming, iris." },
+    },
+    changed = {
+      { "Status", "Reads INCOMING WORMHOLE, DIALING or WORMHOLE OPEN." },
+    },
+    removed = {},
+  },
+  {
+    version = "1.10.0",
+    summary = "More automation, alerts shared between computers, and status on the lock screen.",
+    added = {
+      { "Automate", "Triggers: at a time of day, an item runs low in RS. Actions: autocraft in RS, dial a gate." },
+      { "Shared alerts", "Alerts > Share sends alerts between HollowOS computers with a share code." },
+      { "Lock screen status", "Unread alerts, lockdown, power, gate and intruders while locked." },
+    },
+    changed = {
+      { "Option lists", "Long lists scroll and fit long names." },
+    },
+    removed = {},
+  },
+  {
+    version = "1.9.0",
+    summary = "Automation rules, intruder alerts and Notes.",
+    added = {
+      { "Automate", "When-this-do-that rules for redstone, lockdowns and alerts." },
+      { "Intruder alerts", "A Player Detector warns about untrusted players near the base." },
+      { "Notes", "Quick notes, kept in backups." },
+    },
+    changed = {
+      { "Desktop", "Fits more apps." },
+    },
+    removed = {},
+  },
+  {
+    version = "1.8.0",
+    summary = "Alerts, Discord, Power and backups.",
+    added = {
+      { "Alerts", "Every pop-up kept in a list, with an unread badge on the top bar." },
+      { "Discord", "Important alerts posted to a Discord webhook." },
+      { "Power", "Batteries, energy cells and induction matrices: totals, rates, time to full or empty." },
+      { "Backups", "Settings copies HollowOS data to a floppy disk and restores it." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
+    version = "1.7.0",
+    summary = "MineColonies support.",
+    added = {
+      { "Colony", "Citizens, huts, requests and work orders; sending requests from Refined Storage; raid alerts." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
+    version = "1.6.0",
+    summary = "An in-game map.",
+    added = {
+      { "Map", "Players, waypoints and beacons on a map, on the computer and on monitors." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
+    version = "1.5.0",
+    summary = "HollowOS with automatic updates from GitHub.",
+    added = {
+      { "Auto-update", "New versions install by themselves, checked against their checksums." },
+    },
+    changed = {},
+    removed = {},
+  },
+}
 ]] },
   { path = "hollow/lib/html.lua", data = [[
 -- HollowOS HTML renderer: turns a web page into lines of coloured text with clickable links.
@@ -5207,8 +5581,6 @@ local WHEN = {
   day = "it's day",
   raid = "the colony is raided",
   intruder = "an intruder is near",
-  tardis_flight = "the TARDIS is in flight",
-  tardis_landed = "the TARDIS has landed",
 }
 local function clockText(h)
   local hh, mm = math.floor(h), math.floor((h % 1) * 60 + 0.5)
@@ -5221,7 +5593,6 @@ auto.clockText = clockText
 
 function auto.describeWhen(w)
   if w.kind == "time" then return "it's " .. clockText(w.value) end
-  if w.kind == "tardis_fuel" then return "TARDIS fuel is below " .. w.value .. "%" end
   if w.kind == "item_below" then return tostring(w.label or w.item) .. " is below " .. w.value end
   if w.kind == "power_below" then return "power is below " .. w.value .. "%" end
   if w.kind == "power_above" then return "power is above " .. w.value .. "%" end
@@ -5274,12 +5645,6 @@ local function check(w)
     return c ~= nil and (c.underRaid or c.underAttack) == true
   elseif k == "intruder" then
     return #auto.intruders > 0
-  elseif k == "tardis_flight" or k == "tardis_landed" or k == "tardis_fuel" then
-    local td = hollow.tardis
-    if not td or not (td.configured or td.readerOk) then return false end
-    if k == "tardis_flight" then return td.inFlight == true end
-    if k == "tardis_landed" then return not td.inFlight end
-    return td.fuel ~= nil and td.fuel < w.value
   elseif k == "time" then
     return (os.time() - w.value) % 24 < 0.25 -- a quarter of an in-game hour (about 12 seconds)
   elseif k == "item_below" then
@@ -5450,7 +5815,7 @@ while true do
     setOut(pulses[a], false)
     pulses[a] = nil
   elseif e == "hollow_sgc_incoming" or e == "hollow_sgc_closed" or e == "hollow_security"
-      or e == "redstone" or e == "hollow_colony_raid" or e == "hollow_tardis" then
+      or e == "redstone" or e == "hollow_colony_raid" then
     evaluate(false)
   end
 end
@@ -6078,7 +6443,6 @@ local BOARDS = {
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "power",    label = "Power",            minW = 24, minH = 10 },
-  { id = "tardis",   label = "TARDIS",           minW = 24, minH = 10 },
   { id = "overview", label = "Base overview",    minW = 44, minH = 15 },
   { id = "base",     label = "Clock and name",   minW = 16, minH = 5 },
 }
@@ -6818,66 +7182,6 @@ local function drawBase(w, h)
   if h >= 7 then ui.center(h, "Darkmoon Hollow", theme.accent, theme.bg) end
 end
 
-local function drawTardis(w, h)
-  local td = hollow.tardis
-  title(w, "TARDIS", clock())
-  if not td or (not td.configured and not td.readerOk) then
-    bigRow(3, w, "NOT SET UP", theme.text, theme.panel)
-    for i, l in ipairs(ui.wrap("Open the TARDIS app on the computer to set up the Flight Detector.", w - 2)) do
-      if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end
-    end
-    return
-  end
-  local big = h >= 14
-  if td.inFlight then
-    if big then bigRow(3, w, "IN FLIGHT", colors.white, colors.blue) else ui.fill(1, 2, w, 1, colors.blue); ui.center(2, "IN FLIGHT", colors.white, colors.blue) end
-  else
-    if big then bigRow(3, w, "LANDED", colors.black, theme.ok) else ui.fill(1, 2, w, 1, theme.ok); ui.center(2, "LANDED", colors.black, theme.ok) end
-  end
-  local y = big and 7 or 4
-  if td.inFlight then
-    ui.text(2, y, "JOURNEY", theme.dim, theme.bg)
-    local p = pct(td.progress)
-    ui.text(w - #p, y, p, theme.text, theme.bg)
-    -- the TARDIS travelling along the bar
-    bar(2, y + 1, w - 2, td.progress, colors.lightBlue)
-    local tx = 2 + math.floor((w - 3) * td.progress)
-    ui.text(tx, y + 1, "\127", tick and colors.white or colors.blue, theme.bg)
-    y = y + 3
-  end
-  if td.fuel and y + 1 <= h then
-    local low = (cfg.tardis and cfg.tardis.lowFuel) or 15
-    local col = td.fuel < low and theme.err or (td.fuel < 40 and colors.yellow or theme.ok)
-    ui.text(2, y, "FUEL", theme.dim, theme.bg)
-    local p = td.fuel .. "%"
-    ui.text(w - #p, y, p, col, theme.bg)
-    bar(2, y + 1, w - 2, td.fuel / 100, col)
-    y = y + 3
-  end
-  local function row(label, v)
-    if not v or y > h then return end
-    ui.text(2, y, label, theme.dim, theme.bg)
-    ui.text(w - math.min(#v, w - #label - 3), y, ui.trunc(v, w - #label - 3), theme.text, theme.bg)
-    y = y + 1
-  end
-  row(td.inFlight and "FROM" or "AT", td.position)
-  row("DIMENSION", td.dimension and td.dimension:upper())
-  row("SHELL", td.shell and td.shell:upper())
-  y = y + 1
-  if y < h and #td.history > 0 then
-    ui.text(2, y, "FLIGHT LOG", theme.dim, theme.bg)
-    y = y + 1
-    local COL = { ok = theme.ok, dial = colors.lightBlue, alert = theme.err, info = theme.text }
-    for _, e in ipairs(td.history) do
-      if y > h then break end
-      local t = e.time .. " "
-      ui.text(2, y, t, theme.dim, theme.bg)
-      ui.text(2 + #t, y, ui.trunc(e.text, w - 2 - #t), COL[e.kind] or theme.text, theme.bg)
-      y = y + 1
-    end
-  end
-end
-
 -- Base overview: a tile per system HollowOS can see. Tap a tile to show that board for a while.
 local function overviewTiles()
   local t = {}
@@ -6932,12 +7236,6 @@ local function overviewTiles()
     if #a.intruders > 0 then add("security", "INTRUDERS", tostring(#a.intruders), a.intruders[1], tick and theme.err or theme.bg, colors.white)
     else add("security", "INTRUDERS", "NONE", "radius " .. cfg.intruders.radius, theme.panel, theme.text) end
   end
-  local td = hollow.tardis
-  if td and (td.configured or td.readerOk) then
-    local sub = td.fuel and ("fuel " .. td.fuel .. "%") or nil
-    if td.inFlight then add("tardis", "TARDIS", "IN FLIGHT", pct(td.progress) .. " there", colors.blue, colors.white)
-    else add("tardis", "TARDIS", "LANDED", sub, (td.fuel and td.fuel < ((cfg.tardis and cfg.tardis.lowFuel) or 15)) and colors.orange or theme.ok) end
-  end
   local n = hollow.notices
   if n then
     local last = n.list[1]
@@ -6982,7 +7280,7 @@ local function drawOverview(w, h, scr)
   end
 end
 
-local DRAW = { tardis = drawTardis, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+local DRAW = { overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 
@@ -7007,7 +7305,7 @@ local function render(board, name, w, h, scr)
     -- the overview's tiles open a system's board for a minute (or until BACK)
     local sub = board == "overview" and scr.override and os.clock() < scr.override.untilT and scr.override.board
     if not sub then scr.override = nil end
-    local ok, err = pcall(DRAW[sub or board], w, h, scr)
+    local ok, err = pcall(DRAW[sub or board] or DRAW.base, w, h, scr)
     if not ok then ui.text(1, 1, ui.trunc(tostring(err), w), theme.err, theme.bg) end
     if sub then
       scr.hits = scr.hits or {}
@@ -8061,187 +8359,73 @@ while true do
   end
 end
 ]] },
-  { path = "hollow/services/tardis.lua", data = [[
--- HollowOS service: TARDIS Refined.
--- TARDIS Refined has no ComputerCraft peripheral on 1.20.1, so HollowOS reads what it can:
---   1. A Flight Detector (inside the TARDIS) gives a redstone signal while it flies, stronger as the
---      journey goes on (1..15). Wire it to a side of this computer or of a Redstone Relay.
---   2. Optional, for fuel, position, dimension and shell: a Create Display Link on the Flight
---      Detector, writing to a sign; an Advanced Peripherals Block Reader touching that sign reads it.
-
+  { path = "hollow/services/timers.lua", data = [[
+-- HollowOS service: countdown timers (real time, kept across restarts) and daily alarms
+-- (in-game time). Each one pops up an alert when it goes off.
 local cfg = hollow.config
-cfg.tardis = cfg.tardis or {}
-local tc = cfg.tardis
-tc.lowFuel = tc.lowFuel or 15
+cfg.timers = cfg.timers or {}
+local list = cfg.timers
+local tm = {}
+hollow.timers = tm
 
-local td = {
-  configured = false,      -- a Flight Detector side is set
-  inFlight = false, progress = 0, signal = 0,
-  fuel = nil, position = nil, dimension = nil, shell = nil, -- from the Display Link sign, if any
-  reader = nil, readerOk = false,
-  history = {},            -- newest first: { time, day, text, kind }
-  updated = nil,
-}
-hollow.tardis = td
+local function now() return os.epoch("utc") / 1000 end
 
-local function log(text, kind)
-  table.insert(td.history, 1, { time = textutils.formatTime(os.time(), false), day = os.day(), text = text, kind = kind or "info" })
-  while #td.history > 40 do table.remove(td.history) end
+function tm.list() return list end
+function tm.remaining(t) return math.max(0, (t.endsAt or 0) - now()) end
+
+function tm.addCountdown(name, seconds)
+  list[#list + 1] = { kind = "countdown", name = name, seconds = seconds, endsAt = now() + seconds }
+  hollow.saveConfig()
+  os.queueEvent("hollow_timers")
 end
 
-local function source()
-  if not tc.source or tc.source == "computer" then return redstone end
-  if peripheral.isPresent(tc.source) then return peripheral.wrap(tc.source) end
+function tm.addAlarm(name, hour)
+  list[#list + 1] = { kind = "alarm", name = name, hour = hour, lastDay = nil }
+  hollow.saveConfig()
+  os.queueEvent("hollow_timers")
 end
 
--- Display Link text ----------------------------------------------------------------
-
-local KEYS = { in_flight = "inFlight", position = "position", dimension = "dimension", fuel = "fuel", shell = "shell", journey_progress = "journey" }
-
--- Plain text of a chat component (a table from JSON, or a string).
-local function plain(c)
-  if type(c) == "string" then return c end
-  if type(c) ~= "table" then return tostring(c) end
-  local s = ""
-  if c.text then s = s .. tostring(c.text) end
-  if c.translate then
-    -- "dimension.minecraft.the_nether" -> "The Nether"; other keys: their arguments
-    local key = tostring(c.translate)
-    if c.with then
-      local parts = {}
-      for _, w in ipairs(c.with) do parts[#parts + 1] = plain(w) end
-      s = s .. table.concat(parts, " ")
-    else
-      local last = key:match("([^%.]+)$") or key
-      last = last:gsub("_", " "):gsub("(%a)([%w]*)", function(a, b) return a:upper() .. b end)
-      s = s .. last
-    end
-  end
-  if c.extra then for _, e in ipairs(c.extra) do s = s .. plain(e) end end
-  return s
+function tm.remove(i)
+  table.remove(list, i)
+  hollow.saveConfig()
+  os.queueEvent("hollow_timers")
 end
 
--- One line of the sign: pick out which value it is.
-local function readLine(raw, out)
-  if type(raw) ~= "string" or raw == "" then return end
-  local ok, c = pcall(textutils.unserializeJSON, raw)
-  if ok and type(c) == "table" then
-    local key = c.translate and tostring(c.translate):match("([%w_]+)$")
-    local field = key and KEYS[key]
-    if field and c.with and c.with[1] ~= nil then
-      local v = plain(c.with[1])
-      if c.extra then for _, e in ipairs(c.extra) do v = v .. plain(e) end end
-      out[field] = v
-      return
-    end
-    raw = plain(c)
-  end
-  -- already plain text ("Fuel: 52%")
-  local label, value = raw:match("^%s*([%a ]+):%s*(.-)%s*$")
-  if label then
-    label = label:lower()
-    if label == "flight" then out.inFlight = value
-    elseif label == "position" then out.position = value
-    elseif label == "dimension" then out.dimension = value
-    elseif label == "fuel" then out.fuel = value
-    elseif label == "shell" then out.shell = value
-    elseif label:find("journey") then out.journey = value end
+function tm.restart(i)
+  local t = list[i]
+  if t and t.kind == "countdown" then
+    t.endsAt, t.done = now() + t.seconds, nil
+    hollow.saveConfig()
+    os.queueEvent("hollow_timers")
   end
 end
 
--- Every string anywhere in the block's data (signs keep their lines in front_text.messages).
-local function walk(t, out, depth)
-  if depth > 6 then return end
-  for _, v in pairs(t) do
-    if type(v) == "string" then readLine(v, out)
-    elseif type(v) == "table" then walk(v, out, depth + 1) end
-  end
-end
-
-local function readDisplay()
-  for _, n in ipairs(peripheral.getNames()) do
-    if peripheral.getType(n) == "blockReader" then
-      local ok, data = pcall(peripheral.call, n, "getBlockData")
-      if ok and type(data) == "table" then
-        local out = {}
-        walk(data, out, 0)
-        if out.fuel or out.position or out.inFlight then return n, out end
+local function check()
+  local changed = false
+  for _, t in ipairs(list) do
+    if t.kind == "countdown" and not t.done and now() >= (t.endsAt or 0) then
+      t.done = true
+      changed = true
+      hollow.notify("Timer: " .. t.name .. " is done", 8)
+    elseif t.kind == "alarm" then
+      local inWindow = (os.time() - t.hour) % 24 < 0.25
+      if inWindow and t.lastDay ~= os.day() then
+        t.lastDay = os.day()
+        changed = true
+        hollow.notify("Alarm: " .. t.name, 8)
       end
     end
   end
+  if changed then hollow.saveConfig() end
+  os.queueEvent("hollow_timers")
 end
 
--- Polling ----------------------------------------------------------------------------
-
-local lowWarned = false
-local pendingLand = nil
-local function poll()
-  local was = td.inFlight
-  -- the Flight Detector
-  local src = source()
-  td.configured = tc.side ~= nil and src ~= nil
-  if td.configured then
-    local ok, v = pcall(src.getAnalogInput, tc.side)
-    td.signal = ok and tonumber(v) or 0
-    td.inFlight = td.signal > 0
-    td.progress = td.inFlight and math.min(1, td.signal / 15) or 0
-  end
-  -- the Display Link sign
-  local name, d = readDisplay()
-  td.reader, td.readerOk = name, d ~= nil
-  if d then
-    td.fuel = tonumber((d.fuel or ""):match("([%d%.]+)")) or td.fuel
-    td.position = d.position or td.position
-    td.dimension = d.dimension or td.dimension
-    td.shell = d.shell and d.shell:gsub("_", " ") or td.shell
-    if not td.configured and d.inFlight then td.inFlight = d.inFlight:lower():find("true") ~= nil end
-    local jp = tonumber((d.journey or ""):match("([%d%.]+)"))
-    if jp and td.inFlight then td.progress = math.min(1, jp / 100) end
-  end
-  td.updated = os.clock()
-  -- what changed
-  if td.inFlight and not was then
-    log("Took off" .. (td.position and (" from " .. td.position) or ""), "dial")
-    hollow.notify("TARDIS: dematerialising", 3)
-  elseif was and not td.inFlight then
-    pendingLand = 3 -- the Display Link sign updates a moment later: wait for the new position
-  end
-  if pendingLand then
-    pendingLand = pendingLand - 1
-  end
-  if pendingLand == 0 then
-    pendingLand = nil
-    local where = td.position and (" at " .. td.position .. (td.dimension and (", " .. td.dimension) or "")) or ""
-    log("Landed" .. where, "ok")
-    hollow.notify("TARDIS landed" .. where, 4)
-    if hollow.security then hollow.security.addLog("TARDIS landed" .. where, "info") end
-  end
-  if td.fuel then
-    if td.fuel < tc.lowFuel and not lowWarned then
-      lowWarned = true
-      log("Fuel low: " .. td.fuel .. "%", "alert")
-      hollow.notify("TARDIS fuel low: " .. td.fuel .. "%", 6)
-      if hollow.security then hollow.security.addLog("TARDIS fuel low: " .. td.fuel .. "%", "alert") end
-    elseif td.fuel >= tc.lowFuel + 5 then lowWarned = false end
-  end
-  os.queueEvent("hollow_tardis")
-end
-
-function td.setDetector(src, side)
-  tc.source, tc.side = src, side
-  hollow.saveConfig()
-  poll()
-end
-
-poll()
 local timer = os.startTimer(1)
 while true do
   local e, a = os.pullEvent()
   if e == "timer" and a == timer then
-    poll()
+    check()
     timer = os.startTimer(1)
-  elseif e == "redstone" then
-    poll()
   end
 end
 ]] },
@@ -8254,6 +8438,14 @@ end
 local cfg = hollow.config
 cfg.update = cfg.update or {}
 local uc = cfg.update
+
+-- First start after an update: show what's new (not on a brand-new install).
+if cfg.seenVersion ~= hollow.version then
+  local updated = cfg.seenVersion ~= nil
+  cfg.seenVersion = hollow.version
+  hollow.saveConfig()
+  if updated and hollow.open then pcall(hollow.open, "whatsnew") end
+end
 uc.repo = uc.repo or "Darkmoon-Hollow-Development/HollowOS"
 uc.branch = uc.branch or "main"
 uc.mode = uc.mode or "auto"         -- "auto" installs, "ask" tells you, "manual" only when you check

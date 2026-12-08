@@ -141,3 +141,29 @@ open(os.path.join(ROOT, "manifest.lua"), "w", encoding="latin-1").write("\n".joi
 out = os.path.join(ROOT, "installer.lua")
 open(out, "w", encoding="latin-1").write(installer)
 print(f"wrote {out}: {len(files)} files, {len(installer)} bytes")
+
+# CHANGELOG.md, from the in-game changelog (hollow/lib/changelog.lua)
+try:
+    from lupa import LuaRuntime
+    log = LuaRuntime().execute(open(os.path.join(ROOT, "hollow/lib/changelog.lua"), encoding="latin-1").read())
+    out = ["# HollowOS changelog", "",
+           "The same changelog is in HollowOS itself: open **Changes** (What's New) on the desktop. It also",
+           "opens by itself the first time a computer starts after an update.", "",
+           "The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this",
+           "file is regenerated from it by `build.py`.", ""]
+    for i in range(1, len(log) + 1):
+        rel = log[i]
+        out += [f"## {rel.version}", "", "### Summary", "", rel.summary, ""]
+        for name, key in (("Added", "added"), ("Changed", "changed"), ("Removed", "removed")):
+            out += [f"### {name}", ""]
+            items = rel[key]
+            if not items or len(items) == 0:
+                out += ["- Nothing.", ""]
+                continue
+            for j in range(1, len(items) + 1):
+                out += [f"- **{items[j][1]}**", f"  - {items[j][2]}"]
+            out.append("")
+    open(os.path.join(ROOT, "CHANGELOG.md"), "w").write("\n".join(out).rstrip() + "\n")
+    print("wrote CHANGELOG.md")
+except ImportError:
+    print("lupa not installed: CHANGELOG.md not regenerated")

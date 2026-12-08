@@ -6,6 +6,14 @@
 local cfg = hollow.config
 cfg.update = cfg.update or {}
 local uc = cfg.update
+
+-- First start after an update: show what's new (not on a brand-new install).
+if cfg.seenVersion ~= hollow.version then
+  local updated = cfg.seenVersion ~= nil
+  cfg.seenVersion = hollow.version
+  hollow.saveConfig()
+  if updated and hollow.open then pcall(hollow.open, "whatsnew") end
+end
 uc.repo = uc.repo or "Darkmoon-Hollow-Development/HollowOS"
 uc.branch = uc.branch or "main"
 uc.mode = uc.mode or "auto"         -- "auto" installs, "ask" tells you, "manual" only when you check
