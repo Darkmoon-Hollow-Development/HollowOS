@@ -14,6 +14,7 @@ local CHOICES = {
   { id = "colony", label = "MineColonies" },
   { id = "power", label = "Power" },
   { id = "overview", label = "Base overview" },
+  { id = "world", label = "World" },
   { id = "base", label = "Clock and name" },
   { id = "desktop", label = "HollowOS desktop (touch)" },
 }

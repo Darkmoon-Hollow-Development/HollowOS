@@ -6,6 +6,27 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.17.1
+
+### Summary
+
+A World board for monitors.
+
+### Added
+
+- **World board**
+  - Pick World in the Monitors app: the weather in big letters (flashing in a thunderstorm), time of day, moon phase, biome, dimension, light with a warning when mobs can spawn, slime chunk and whether you can sleep.
+- **World tile**
+  - The Base overview shows the weather too; tap it for the World board.
+
+### Changed
+
+- Nothing.
+
+### Removed
+
+- Nothing.
+
 ## 1.17.0
 
 ### Summary

@@ -17,6 +17,7 @@ local BOARDS = {
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "power",    label = "Power",            minW = 24, minH = 10 },
+  { id = "world",    label = "World",            minW = 24, minH = 10 },
   { id = "overview", label = "Base overview",    minW = 44, minH = 15 },
   { id = "base",     label = "Clock and name",   minW = 16, minH = 5 },
 }
@@ -756,6 +757,75 @@ local function drawBase(w, h)
   if h >= 7 then ui.center(h, "Darkmoon Hollow", theme.accent, theme.bg) end
 end
 
+-- World: from an Environment Detector. Read every few seconds, not every frame (each read waits a tick).
+local worldCache = { at = -100 }
+local function worldData()
+  if os.clock() - worldCache.at < 4 then return worldCache.data end
+  worldCache.at = os.clock()
+  local d
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "environmentDetector" then d = n; break end
+  end
+  if not d then worldCache.data = nil; return nil end
+  local function call(m) local ok, v = pcall(peripheral.call, d, m); if ok then return v end end
+  worldCache.data = {
+    rain = call("isRaining"), thunder = call("isThunder"),
+    moonId = call("getMoonId"), moonName = call("getMoonName"),
+    biome = call("getBiome"), dim = call("getDimension") or call("getDimensionName"),
+    sky = call("getSkyLightLevel"), block = call("getBlockLightLevel"),
+    slime = call("isSlimeChunk"), sleep = call("canSleepHere"),
+  }
+  return worldCache.data
+end
+
+local function prettyId(id)
+  if not id then return nil end
+  local n = (tostring(id):match(":(.+)$") or tostring(id)):gsub("_", " ")
+  return (n:gsub("(%a)([%w']*)", function(a, b) return a:upper() .. b end))
+end
+
+local MOON_ART = { "( )", "(  ", "(| ", "(||", "(O)", "||)", " |)", "  )" }
+
+local function drawWorld(w, h)
+  title(w, "WORLD", clock())
+  local d = worldData()
+  if not d then
+    bigRow(3, w, "NO DETECTOR", theme.text, theme.panel)
+    for i, l in ipairs(ui.wrap("Connect an Advanced Peripherals Environment Detector to this computer.", w - 2)) do
+      if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end
+    end
+    return
+  end
+  local weather, bg, fg = "CLEAR", colors.yellow, colors.black
+  if d.thunder then weather, bg, fg = "THUNDERSTORM", tick and colors.purple or colors.magenta, colors.white
+  elseif d.rain then weather, bg, fg = "RAIN", colors.blue, colors.white end
+  local big = h >= 14
+  if big then bigRow(3, w, weather, fg, bg) else ui.fill(1, 2, w, 1, bg); ui.center(2, weather, fg, bg) end
+  local y = big and 7 or 4
+  local function row(label, value, col)
+    if value == nil or y > h then return end
+    ui.text(2, y, label, theme.dim, theme.bg)
+    local v = ui.trunc(tostring(value), w - #label - 3)
+    ui.text(w - #v, y, v, col or theme.text, theme.bg)
+    y = y + 1
+  end
+  local t = os.time()
+  local night = t >= 18.5 or t < 5.5
+  row("TIME", textutils.formatTime(t, false) .. (night and " NIGHT" or " DAY"), night and theme.moon or colors.yellow)
+  if d.moonId or d.moonName then
+    row("MOON", (d.moonId and (MOON_ART[(d.moonId % 8) + 1] .. " ") or "") .. (prettyId(d.moonName) or ""):upper(), theme.moon)
+  end
+  row("BIOME", d.biome and prettyId(d.biome):upper())
+  row("DIMENSION", d.dim and prettyId(d.dim):upper())
+  if d.sky or d.block then
+    local mobs = d.block == 0 and (not d.sky or d.sky < 8)
+    row("LIGHT", "SKY " .. tostring(d.sky or "?") .. " BLOCK " .. tostring(d.block or "?"), mobs and theme.err or theme.text)
+    if mobs then row("", "MOBS CAN SPAWN", tick and theme.err or colors.orange) end
+  end
+  if d.slime ~= nil then row("SLIME CHUNK", d.slime and "YES" or "NO", d.slime and theme.ok or theme.dim) end
+  if d.sleep ~= nil then row("CAN SLEEP", d.sleep and "YES" or "NOT NOW", d.sleep and theme.ok or theme.dim) end
+end
+
 -- Base overview: a tile per system HollowOS can see. Tap a tile to show that board for a while.
 local function overviewTiles()
   local t = {}
@@ -810,6 +880,14 @@ local function overviewTiles()
     if #a.intruders > 0 then add("security", "INTRUDERS", tostring(#a.intruders), a.intruders[1], tick and theme.err or theme.bg, colors.white)
     else add("security", "INTRUDERS", "NONE", "radius " .. cfg.intruders.radius, theme.panel, theme.text) end
   end
+  local wd = worldData()
+  if wd then
+    local t = os.time()
+    local night = t >= 18.5 or t < 5.5
+    if wd.thunder then add("world", "WORLD", "STORM", night and "night" or "day", colors.purple, colors.white)
+    elseif wd.rain then add("world", "WORLD", "RAIN", night and "night" or "day", colors.blue, colors.white)
+    else add("world", "WORLD", "CLEAR", night and "night" or "day", colors.yellow) end
+  end
   local n = hollow.notices
   if n then
     local last = n.list[1]
@@ -854,7 +932,7 @@ local function drawOverview(w, h, scr)
   end
 end
 
-local DRAW = { overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+local DRAW = { world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 

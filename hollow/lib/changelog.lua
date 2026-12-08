@@ -2,6 +2,16 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.17.1",
+    summary = "A World board for monitors.",
+    added = {
+      { "World board", "Pick World in the Monitors app: the weather in big letters (flashing in a thunderstorm), time of day, moon phase, biome, dimension, light with a warning when mobs can spawn, slime chunk and whether you can sleep." },
+      { "World tile", "The Base overview shows the weather too; tap it for the World board." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
     version = "1.17.0",
     summary = "Drive your turtles from any HollowOS computer, keep a to-do list for the base, and find apps by typing in the menu.",
     added = {
