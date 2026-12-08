@@ -1,16 +1,16 @@
--- HollowOS 1.14.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.15.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.14.0"
+local VERSION = "1.15.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.14.0"
+local VERSION = "1.15.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -358,6 +358,7 @@ local apps = {
   { id = "devices",   name = "Devices",   icon = "<>", bg = colors.orange,    fg = colors.black },
   { id = "redstone",  name = "Redstone",  icon = "Rd", bg = colors.red,       fg = colors.white },
   { id = "chat",      name = "Chat",      icon = "@",  bg = colors.lime,     fg = colors.black },
+  { id = "chests",    name = "Chests",    icon = "[=", bg = colors.brown,     fg = colors.yellow },
   { id = "timers",    name = "Timers",    icon = "(:", bg = colors.cyan,      fg = colors.black },
   { id = "calculator", name = "Calc",     icon = "+=", bg = colors.gray,      fg = colors.white },
   { id = "notes",     name = "Notes",     icon = "N:", bg = colors.white,     fg = colors.purple },
@@ -440,9 +441,11 @@ local function main()
       { title = "Automation", path = svc .. "automation.lua" },
       { title = "Share", path = svc .. "share.lua" },
       { title = "Timers", path = svc .. "timers.lua" },
+      { title = "Sounds", path = svc .. "sounds.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
     },
     lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,
+    autoLock = function() return config.hash and config.autoLock or nil end,
   })
 end
 
@@ -1481,6 +1484,176 @@ while true do
       add(nil, modemName and ("Modem connected: " .. modemName) or "Modem disconnected.", theme.dim)
     end
     draw()
+  elseif e == "term_resize" then draw()
+  end
+end
+]] },
+  { path = "hollow/apps/chests.lua", data = [[
+-- HollowOS Chests: storage without Refined Storage. Every chest, barrel or other inventory on this
+-- computer's wired network, searched together; pull items into one "output" chest.
+local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
+cfg.chests = cfg.chests or {}
+local cc = cfg.chests
+
+local items, invs = {}, {}     -- items: { name, label, count, where = { {inv, slot, count}, ... } }
+local slotsUsed, slotsTotal = 0, 0
+local search, scroll, sel = "", 0, nil
+local rows, btns, searchBox = {}, {}, nil
+local scanning = false
+
+local SKIP = { rsBridge = true, rs_bridge = true, meBridge = true, me_bridge = true, colonyIntegrator = true }
+
+local function pretty(id)
+  local n = (id:match(":(.+)$") or id):gsub("_", " ")
+  return (n:gsub("(%a)([%w']*)", function(a, b) return a:upper() .. b end))
+end
+
+local function short(name)
+  return name:match(":(.+)$") or name
+end
+
+local function scan()
+  scanning = true
+  local byName = {}
+  items, invs = {}, {}
+  slotsUsed, slotsTotal = 0, 0
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.hasType(n, "inventory") and not SKIP[peripheral.getType(n)] then
+      local okL, list = pcall(peripheral.call, n, "list")
+      local okS, size = pcall(peripheral.call, n, "size")
+      if okL and type(list) == "table" then
+        invs[#invs + 1] = n
+        if n ~= cc.output then
+          slotsTotal = slotsTotal + (okS and size or 0)
+          for slot, it in pairs(list) do
+            slotsUsed = slotsUsed + 1
+            local e = byName[it.name]
+            if not e then
+              e = { name = it.name, label = pretty(it.name), count = 0, where = {} }
+              byName[it.name] = e
+              items[#items + 1] = e
+            end
+            e.count = e.count + it.count
+            e.where[#e.where + 1] = { inv = n, slot = slot, count = it.count }
+          end
+        end
+      end
+    end
+  end
+  table.sort(items, function(a, b) return a.count > b.count end)
+  scanning = false
+end
+
+local function filtered()
+  if search == "" then return items end
+  local q, out = search:lower(), {}
+  for _, it in ipairs(items) do
+    if it.label:lower():find(q, 1, true) or it.name:find(q, 1, true) then out[#out + 1] = it end
+  end
+  return out
+end
+
+local function fmt(n)
+  if n >= 1e6 then return string.format("%.1fM", n / 1e6) end
+  if n >= 1e4 then return string.format("%.1fk", n / 1e3) end
+  return tostring(n)
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  local info = #invs .. " inventor" .. (#invs == 1 and "y" or "ies")
+  if slotsTotal > 0 then info = info .. ", " .. math.floor(slotsUsed / slotsTotal * 100) .. "% full" end
+  ui.header("Chests", info)
+  -- search
+  ui.fill(2, 3, w - 2, 1, theme.panel)
+  ui.text(3, 3, search ~= "" and search or "Type to search...", search ~= "" and theme.text or theme.dim, theme.panel)
+  searchBox = { x = 2, y = 3, w = w - 2, h = 1 }
+  rows = {}
+  local list = filtered()
+  local top, bottom = 5, h - 1
+  local per = bottom - top + 1
+  scroll = math.max(0, math.min(scroll, math.max(0, #list - per)))
+  if scanning then ui.text(3, top, "Scanning...", theme.dim, theme.bg)
+  elseif #invs == 0 then
+    for i, l in ipairs(ui.wrap("No chests found. Put a wired modem on each chest or barrel, cable them to this computer and right-click each modem so it turns red.", w - 3)) do
+      ui.text(2, top + i - 1, l, theme.dim, theme.bg)
+    end
+  elseif #list == 0 then ui.text(3, top, search ~= "" and "Nothing matches." or "The chests are empty.", theme.dim, theme.bg) end
+  for i = 1, per do
+    local it = list[i + scroll]
+    if not it or scanning then break end
+    local y = top + i - 1
+    local on = sel == it.name
+    local bg = on and theme.accent or theme.bg
+    ui.fill(1, y, w, 1, bg)
+    local c = fmt(it.count)
+    ui.text(2, y, ui.trunc(it.label, w - #c - 4), on and theme.onAccent or theme.text, bg)
+    ui.text(w - #c, y, c, on and theme.onAccent or theme.moon, bg)
+    rows[#rows + 1] = { name = it.name, x = 1, y = y, w = w, h = 1 }
+  end
+  ui.fill(1, h, w, 1, theme.panel)
+  local bItems = { { id = "rescan", label = "Rescan" } }
+  bItems[#bItems + 1] = { id = "output", label = "Output: " .. (cc.output and short(cc.output) or "set"), bg = theme.bar, fg = theme.text }
+  if sel then bItems[#bItems + 1] = { id = "get", label = "Get", bg = theme.ok, fg = colors.black } end
+  btns = ui.buttonRow(2, h, bItems, w)
+end
+
+local function getItem()
+  local it
+  for _, x in ipairs(items) do if x.name == sel then it = x end end
+  if not it then return end
+  if not cc.output or not peripheral.isPresent(cc.output) then
+    ui.alert("Get", "Pick an output chest first (Output: set). That's where items you take go.")
+    return
+  end
+  local want = tonumber(ui.prompt("Get " .. it.label, "How many? (you have " .. it.count .. ")", tostring(math.min(64, it.count))))
+  if not want or want < 1 then return end
+  local moved = 0
+  for _, wh in ipairs(it.where) do
+    if moved >= want then break end
+    local ok, n = pcall(peripheral.call, wh.inv, "pushItems", cc.output, wh.slot, want - moved)
+    if ok and n then moved = moved + n end
+  end
+  if moved == 0 then hollow.notify("Couldn't move any: is the output chest full, or on another network?", 5)
+  else hollow.notify("Moved " .. moved .. " " .. it.label .. " to " .. short(cc.output)) end
+  scan()
+end
+
+local function pickOutput()
+  if #invs == 0 then return end
+  local opts, vals = { "None" }, { false }
+  for _, n in ipairs(invs) do opts[#opts + 1] = n; vals[#vals + 1] = n end
+  local i = ui.choose("Output chest (items you take go here)", opts)
+  if not i then return end
+  cc.output = vals[i] or nil
+  hollow.saveConfig()
+  scan()
+end
+
+draw()
+scan()
+draw()
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "char" then search = search .. a; scroll = 0; draw()
+  elseif e == "key" then
+    if a == keys.backspace then search = search:sub(1, -2); scroll = 0; draw()
+    elseif a == keys.delete then search = ""; draw()
+    elseif a == keys.enter and sel then getItem(); draw() end
+  elseif e == "paste" then search = search .. a; draw()
+  elseif e == "mouse_click" then
+    local id = ui.hitAny(btns, x, y)
+    if id == "rescan" then scanning = true; draw(); scan()
+    elseif id == "output" then pickOutput()
+    elseif id == "get" then getItem()
+    elseif ui.hit(searchBox, x, y) then search = ""
+    else
+      for _, r in ipairs(rows) do if ui.hit(r, x, y) then sel = (sel == r.name) and nil or r.name end end
+    end
+    draw()
+  elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw()
+  elseif e == "peripheral" or e == "peripheral_detach" then scan(); draw()
   elseif e == "term_resize" then draw()
   end
 end
@@ -3108,7 +3281,7 @@ local function draw()
   rows = {}
   local y = 3
   -- one blank line between rows when they fit, none when they don't
-  local gap = (h >= 3 + 9 * 2 + 3) and 2 or 1
+  local gap = (h >= 3 + 11 * 2 + 3) and 2 or 1
   local function item(id, label, value, valueCol)
     ui.fill(1, y, w, 1, theme.panel)
     local v = ui.trunc(value, math.max(4, math.floor(w / 3)))
@@ -3125,6 +3298,8 @@ local function draw()
   item("password", "Password", hollow.hasPassword() and "Change" or "Not set")
   item("login", "Ask for password at boot", (cfg.requireLogin and hollow.hasPassword()) and "On" or "Off")
   item("splash", "Boot splash", cfg.splash and "On" or "Off")
+  item("autolock", "Auto-lock when idle", (cfg.autoLock and hollow.hasPassword()) and (cfg.autoLock .. " min") or "Off")
+  item("sounds", "Alert sounds (speaker)", cfg.sounds == false and "Off" or "On")
   item("backup", "Backup to disk", "Back up / Restore")
   local up = hollow.updater
   if up then
@@ -3276,6 +3451,16 @@ local function act(id)
     elseif up.state ~= "checking" and up.state ~= "downloading" and up.state ~= "installing" then
       os.queueEvent("hollow_update_check", "install")
     end
+  elseif id == "autolock" then
+    if not hollow.hasPassword() then ui.alert("Auto-lock", "Set a password first, so the lock screen keeps people out."); return end
+    local opts = { "Off", "2 minutes", "5 minutes", "10 minutes", "30 minutes" }
+    local vals = { nil, 2, 5, 10, 30 }
+    local i = ui.choose("Lock after nobody uses it for...", opts)
+    if i then cfg.autoLock = vals[i]; hollow.saveConfig() end
+  elseif id == "sounds" then
+    cfg.sounds = cfg.sounds == false
+    hollow.saveConfig()
+    if cfg.sounds ~= false and hollow.sounds then hollow.sounds.test() end
   elseif id == "backup" then
     backupMenu()
   elseif id == "splash" then
@@ -3931,6 +4116,17 @@ end
 -- HollowOS changelog, newest first. Shown in the What's New app, and once after each update.
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
+  {
+    version = "1.15.0",
+    summary = "Storage for bases without Refined Storage, alert sounds through a speaker, and locking by itself when nobody's using the computer.",
+    added = {
+      { "Chests", "Every chest and barrel on the computer's wired network, searched together, with totals and how full they are. Pick an output chest, then select an item and press Get to pull it there." },
+      { "Alert sounds", "With a speaker next to the computer (or on its network), red alerts play an alarm and other alerts a chime. Turn it off in Settings." },
+      { "Auto-lock", "Settings > Auto-lock when idle locks the screen after 2 to 30 minutes with nobody using it. Needs a password." },
+    },
+    changed = {},
+    removed = {},
+  },
   {
     version = "1.14.0",
     summary = "A What's New app so everyone can see what each update brings, plus Timers and a Calculator. The TARDIS app is gone.",
@@ -5462,10 +5658,20 @@ return function(env)
     clockTimer = os.startTimer(1)
     for _, s in ipairs(opts.services or {}) do wm.service(s.title, s.path) end
     if opts.lockFn then wm.lock(opts.lockFn) else wm.redraw() end
+    local lastInput = os.clock()
 
     while running do
       local ev = table.pack(os.pullEventRaw())
       local e = ev[1]
+      if INPUT[e] then lastInput = os.clock() end
+      -- lock by itself after a while with nobody using it (Settings > Auto-lock)
+      if e == "timer" and ev[2] == clockTimer and not locker and opts.autoLock then
+        local mins = opts.autoLock()
+        if mins and mins > 0 and os.clock() - lastInput >= mins * 60 then
+          lastInput = os.clock()
+          hollow.lockScreen()
+        end
+      end
 
       if locker then
         if INPUT[e] then
@@ -8195,6 +8401,71 @@ while true do
     end
   elseif e == "peripheral" then
     openModems()
+  end
+end
+]] },
+  { path = "hollow/services/sounds.lua", data = [[
+-- HollowOS service: plays alerts through any speaker connected to the computer.
+-- Red alerts (lockdowns, intruders, raids, incoming wormholes, low power...) get an alarm;
+-- other important pop-ups (timers, landings, updates) get a chime. Settings > Alert sounds.
+
+local cfg = hollow.config
+local snd = {}
+hollow.sounds = snd
+
+local function speakers()
+  local list = {}
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "speaker" then list[#list + 1] = peripheral.wrap(n) end
+  end
+  return list
+end
+
+-- a tune is { {instrument, pitch, pause}, ... }; pitches are 0-24 note-block steps
+local ALARM = { { "bit", 18, 0.15 }, { "bit", 12, 0.15 }, { "bit", 18, 0.15 }, { "bit", 12, 0.15 }, { "bit", 18, 0.15 }, { "bit", 12, 0 } }
+local CHIME = { { "chime", 12, 0.2 }, { "chime", 19, 0 } }
+
+local queue = {}
+local function play(tune)
+  if cfg.sounds == false then return end
+  if #speakers() == 0 then return end
+  for _, n in ipairs(tune) do queue[#queue + 1] = n end
+  os.queueEvent("hollow_sound")
+end
+
+function snd.test() play(CHIME) end
+function snd.alarm() play(ALARM) end
+function snd.chime() play(CHIME) end
+
+local lastAlarm = -10
+local timer = nil
+local function step()
+  if timer or #queue == 0 then return end
+  local n = table.remove(queue, 1)
+  for _, sp in ipairs(speakers()) do pcall(sp.playNote, n[1], 2, n[2]) end
+  if n[3] > 0 then timer = os.startTimer(n[3]) else step() end
+end
+
+while true do
+  local e, a, b = os.pullEvent()
+  if e == "hollow_log" and b == "alert" then
+    lastAlarm = os.clock()
+    -- a lockdown already sounds the Security siren
+    local siren = hollow.security and hollow.security.locked and not (cfg.security and cfg.security.siren == false)
+    if not siren and os.clock() - (snd.lastAlarmPlayed or -10) > 2 then
+      snd.lastAlarmPlayed = os.clock()
+      queue = {} -- an alarm beats a chime that's still playing
+      play(ALARM)
+    end
+  elseif e == "hollow_notices" then
+    -- the pop-up for the same alert arrives alongside the log entry: don't chime over the alarm
+    local n = hollow.notices and hollow.notices.list[1]
+    if n and n.important and os.clock() - lastAlarm > 1 and #queue == 0 then play(CHIME) end
+  elseif e == "hollow_sound" then
+    step()
+  elseif e == "timer" and a == timer then
+    timer = nil
+    step()
   end
 end
 ]] },

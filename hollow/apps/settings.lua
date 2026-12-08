@@ -10,7 +10,7 @@ local function draw()
   rows = {}
   local y = 3
   -- one blank line between rows when they fit, none when they don't
-  local gap = (h >= 3 + 9 * 2 + 3) and 2 or 1
+  local gap = (h >= 3 + 11 * 2 + 3) and 2 or 1
   local function item(id, label, value, valueCol)
     ui.fill(1, y, w, 1, theme.panel)
     local v = ui.trunc(value, math.max(4, math.floor(w / 3)))
@@ -27,6 +27,8 @@ local function draw()
   item("password", "Password", hollow.hasPassword() and "Change" or "Not set")
   item("login", "Ask for password at boot", (cfg.requireLogin and hollow.hasPassword()) and "On" or "Off")
   item("splash", "Boot splash", cfg.splash and "On" or "Off")
+  item("autolock", "Auto-lock when idle", (cfg.autoLock and hollow.hasPassword()) and (cfg.autoLock .. " min") or "Off")
+  item("sounds", "Alert sounds (speaker)", cfg.sounds == false and "Off" or "On")
   item("backup", "Backup to disk", "Back up / Restore")
   local up = hollow.updater
   if up then
@@ -178,6 +180,16 @@ local function act(id)
     elseif up.state ~= "checking" and up.state ~= "downloading" and up.state ~= "installing" then
       os.queueEvent("hollow_update_check", "install")
     end
+  elseif id == "autolock" then
+    if not hollow.hasPassword() then ui.alert("Auto-lock", "Set a password first, so the lock screen keeps people out."); return end
+    local opts = { "Off", "2 minutes", "5 minutes", "10 minutes", "30 minutes" }
+    local vals = { nil, 2, 5, 10, 30 }
+    local i = ui.choose("Lock after nobody uses it for...", opts)
+    if i then cfg.autoLock = vals[i]; hollow.saveConfig() end
+  elseif id == "sounds" then
+    cfg.sounds = cfg.sounds == false
+    hollow.saveConfig()
+    if cfg.sounds ~= false and hollow.sounds then hollow.sounds.test() end
   elseif id == "backup" then
     backupMenu()
   elseif id == "splash" then

@@ -1,4 +1,4 @@
-# HollowOS 1.14.0
+# HollowOS 1.15.0
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
@@ -69,13 +69,14 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Fusion | Your Mekanism Fusion Reactor: status, output, plasma and casing temperature, fuel and coolant, injection rate, SCRAM, and auto-SCRAM safety. |
 | Power | Every battery, energy cell and Mekanism induction matrix the computer can see: totals, charge or drain in FE/t, and time until full or empty. |
 | Automate | "When this, do that" rules for redstone, lockdowns and alerts, and intruder alerts from a Player Detector. |
+| Chests | Storage without Refined Storage: every chest and barrel on the wired network, searched together; **Get** pulls items into your output chest. |
 | Timers | Countdown timers (real time) and daily alarms (in-game time) that pop up an alert, even while the app is closed. |
 | Calc | A calculator: buttons or the keyboard, brackets, powers (^) and percentages. |
 | Changes | What's New: the changelog for every version. Opens by itself after an update. |
 | Notes | Quick notes: gate addresses, coordinates, things to build. Kept in backups. |
 | Alerts | Every pop-up HollowOS has shown, newest first, and Discord alerts. |
 | Monitors | Pick what each monitor shows: Stargate, security, storage, fusion, power, map, colony or clock boards, or the whole HollowOS desktop. |
-| Settings | Accent colour (Moonfire, Magenta, Moonlight), computer name, username, password, login at boot, splash, backups and updates. |
+| Settings | Accent colour (Moonfire, Magenta, Moonlight), computer name, username, password, login at boot, splash, **auto-lock when idle**, **alert sounds**, backups and updates. |
 
 ## Stargate
 

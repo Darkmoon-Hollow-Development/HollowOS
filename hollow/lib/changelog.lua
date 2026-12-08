@@ -2,6 +2,17 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.15.0",
+    summary = "Storage for bases without Refined Storage, alert sounds through a speaker, and locking by itself when nobody's using the computer.",
+    added = {
+      { "Chests", "Every chest and barrel on the computer's wired network, searched together, with totals and how full they are. Pick an output chest, then select an item and press Get to pull it there." },
+      { "Alert sounds", "With a speaker next to the computer (or on its network), red alerts play an alarm and other alerts a chime. Turn it off in Settings." },
+      { "Auto-lock", "Settings > Auto-lock when idle locks the screen after 2 to 30 minutes with nobody using it. Needs a password." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
     version = "1.14.0",
     summary = "A What's New app so everyone can see what each update brings, plus Timers and a Calculator. The TARDIS app is gone.",
     added = {

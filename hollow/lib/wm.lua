@@ -488,10 +488,20 @@ return function(env)
     clockTimer = os.startTimer(1)
     for _, s in ipairs(opts.services or {}) do wm.service(s.title, s.path) end
     if opts.lockFn then wm.lock(opts.lockFn) else wm.redraw() end
+    local lastInput = os.clock()
 
     while running do
       local ev = table.pack(os.pullEventRaw())
       local e = ev[1]
+      if INPUT[e] then lastInput = os.clock() end
+      -- lock by itself after a while with nobody using it (Settings > Auto-lock)
+      if e == "timer" and ev[2] == clockTimer and not locker and opts.autoLock then
+        local mins = opts.autoLock()
+        if mins and mins > 0 and os.clock() - lastInput >= mins * 60 then
+          lastInput = os.clock()
+          hollow.lockScreen()
+        end
+      end
 
       if locker then
         if INPUT[e] then

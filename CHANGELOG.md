@@ -6,6 +6,29 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.15.0
+
+### Summary
+
+Storage for bases without Refined Storage, alert sounds through a speaker, and locking by itself when nobody's using the computer.
+
+### Added
+
+- **Chests**
+  - Every chest and barrel on the computer's wired network, searched together, with totals and how full they are. Pick an output chest, then select an item and press Get to pull it there.
+- **Alert sounds**
+  - With a speaker next to the computer (or on its network), red alerts play an alarm and other alerts a chime. Turn it off in Settings.
+- **Auto-lock**
+  - Settings > Auto-lock when idle locks the screen after 2 to 30 minutes with nobody using it. Needs a password.
+
+### Changed
+
+- Nothing.
+
+### Removed
+
+- Nothing.
+
 ## 1.14.0
 
 ### Summary
