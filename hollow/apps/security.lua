@@ -60,6 +60,7 @@ local function pickPlace()
   return source, sides[i]
 end
 
+local pinRow = nil
 local function askPassword()
   if not hollow.hasPassword() then return true end
   local pw = ui.prompt("Lift lockdown", "Your HollowOS password:", "", "\7")
@@ -184,7 +185,14 @@ local function drawOptions(w, h)
     ui.text(w - #v - 1, y, v, on and theme.ok or theme.dim, theme.panel)
     rows[i] = { x = 1, y = y, w = w, h = 1 }
   end
-  local y = 4 + #OPTIONS * 2
+  -- the PIN for lifting a lockdown on a monitor
+  local py = 2 + (#OPTIONS + 1) * 2
+  ui.fill(1, py, w, 1, theme.panel)
+  local pv = sec.hasPin() and "Set" or "Not set"
+  ui.text(2, py, ui.trunc("Monitor PIN (lift lockdown)", w - 10), theme.text, theme.panel)
+  ui.text(w - #pv - 1, py, pv, sec.hasPin() and theme.ok or theme.dim, theme.panel)
+  pinRow = { x = 1, y = py, w = w, h = 1 }
+  local y = py + 2
   local link = hollow.sgc
   local txt = (link and link.connected()) and "Stargate: linked" or "Stargate: not linked (set it up in the Stargate app)"
   for i, l in ipairs(ui.wrap(txt, w - 2)) do ui.text(2, y + i - 1, l, theme.dim, theme.bg) end
@@ -285,6 +293,14 @@ while true do
     else
       local id = ui.hitAny(btns, x, y)
       if id then act(id)
+      elseif page == "options" and pinRow and ui.hit(pinRow, x, y) then
+        if askPassword() then
+          local pin = ui.prompt("Monitor PIN",
+            "Numbers only, 4 to 8 digits. It lifts a lockdown from the keypad on a Security monitor board. Leave empty to turn it off.", "", "*")
+          if pin == "" then sec.setPin(nil); hollow.notify("Monitor PIN removed")
+          elseif pin and pin:match("^%d%d%d%d%d?%d?%d?%d?$") then sec.setPin(pin); hollow.notify("Monitor PIN set")
+          elseif pin then ui.alert("Monitor PIN", "Use 4 to 8 numbers.") end
+        end
       elseif page == "options" then
         for i, r in ipairs(rows) do
           if ui.hit(r, x, y) then

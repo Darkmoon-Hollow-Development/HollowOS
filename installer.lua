@@ -1,16 +1,16 @@
--- HollowOS 1.19.1 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.20.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.19.1"
+local VERSION = "1.20.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.19.1"
+local VERSION = "1.20.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -3365,6 +3365,7 @@ local function pickPlace()
   return source, sides[i]
 end
 
+local pinRow = nil
 local function askPassword()
   if not hollow.hasPassword() then return true end
   local pw = ui.prompt("Lift lockdown", "Your HollowOS password:", "", "\7")
@@ -3489,7 +3490,14 @@ local function drawOptions(w, h)
     ui.text(w - #v - 1, y, v, on and theme.ok or theme.dim, theme.panel)
     rows[i] = { x = 1, y = y, w = w, h = 1 }
   end
-  local y = 4 + #OPTIONS * 2
+  -- the PIN for lifting a lockdown on a monitor
+  local py = 2 + (#OPTIONS + 1) * 2
+  ui.fill(1, py, w, 1, theme.panel)
+  local pv = sec.hasPin() and "Set" or "Not set"
+  ui.text(2, py, ui.trunc("Monitor PIN (lift lockdown)", w - 10), theme.text, theme.panel)
+  ui.text(w - #pv - 1, py, pv, sec.hasPin() and theme.ok or theme.dim, theme.panel)
+  pinRow = { x = 1, y = py, w = w, h = 1 }
+  local y = py + 2
   local link = hollow.sgc
   local txt = (link and link.connected()) and "Stargate: linked" or "Stargate: not linked (set it up in the Stargate app)"
   for i, l in ipairs(ui.wrap(txt, w - 2)) do ui.text(2, y + i - 1, l, theme.dim, theme.bg) end
@@ -3590,6 +3598,14 @@ while true do
     else
       local id = ui.hitAny(btns, x, y)
       if id then act(id)
+      elseif page == "options" and pinRow and ui.hit(pinRow, x, y) then
+        if askPassword() then
+          local pin = ui.prompt("Monitor PIN",
+            "Numbers only, 4 to 8 digits. It lifts a lockdown from the keypad on a Security monitor board. Leave empty to turn it off.", "", "*")
+          if pin == "" then sec.setPin(nil); hollow.notify("Monitor PIN removed")
+          elseif pin and pin:match("^%d%d%d%d%d?%d?%d?%d?$") then sec.setPin(pin); hollow.notify("Monitor PIN set")
+          elseif pin then ui.alert("Monitor PIN", "Use 4 to 8 numbers.") end
+        end
       elseif page == "options" then
         for i, r in ipairs(rows) do
           if ui.hit(r, x, y) then
@@ -4874,6 +4890,18 @@ end
 -- HollowOS changelog, newest first. Shown in the What's New app, and once after each update.
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
+  {
+    version = "1.20.0",
+    summary = "Lock down and lift a lockdown right from the Security monitor board, with a PIN keypad.",
+    added = {
+      { "Lift lockdown on a monitor", "During a lockdown the Security board shows LIFT LOCKDOWN. Tap it for a keypad and enter the monitor PIN. Three wrong tries lock the keypad for 30 seconds and log an alert." },
+      { "Monitor PIN", "Security > Options > Monitor PIN (lift lockdown): 4 to 8 numbers, set after your password. Leave it empty to turn it off." },
+    },
+    changed = {
+      { "Lock down button", "Still on the board when the base is secure (tap twice), so the board can both set and lift a lockdown." },
+    },
+    removed = {},
+  },
   {
     version = "1.19.1",
     summary = "HollowOS Pocket now has its own repo, built from HollowOS.",
@@ -7842,11 +7870,49 @@ end
 
 local LOG_COL = { alert = theme.err, ok = theme.ok, info = theme.dim }
 
+-- The keypad for lifting a lockdown with the monitor PIN.
+local function drawPinPad(w, h, scr)
+  local pad = scr.pinPad
+  ui.fill(1, 2, w, h - 1, theme.bg)
+  local now = os.clock()
+  local locked = pad.blockedUntil and now < pad.blockedUntil
+  local msg = locked and ("Too many tries: wait " .. math.ceil(pad.blockedUntil - now) .. "s")
+    or (pad.msg and now < (pad.msgUntil or 0) and pad.msg) or "ENTER PIN TO LIFT LOCKDOWN"
+  ui.center(3, ui.trunc(msg, w - 2), (locked or pad.msg) and theme.err or theme.text, theme.bg)
+  local shown = string.rep("\7 ", #pad.entry)
+  ui.fill(math.max(1, math.floor(w / 2) - 8), 5, 17, 1, theme.panel)
+  ui.center(5, shown ~= "" and shown or "_", theme.moon, theme.panel)
+  local keys_ = { { "1", "2", "3" }, { "4", "5", "6" }, { "7", "8", "9" }, { "<", "0", "OK" } }
+  local kw = math.max(3, math.min(7, math.floor((w - 4) / 3)))
+  local kh = (h - 9) >= 12 and 2 or 1
+  local x0 = math.floor((w - (kw * 3 + 2)) / 2) + 1
+  for r_, row in ipairs(keys_) do
+    local y = 7 + (r_ - 1) * (kh + 1)
+    if y + kh - 1 > h - 1 then break end
+    for c, k in ipairs(row) do
+      local x = x0 + (c - 1) * (kw + 1)
+      local bg = k == "OK" and theme.ok or (k == "<" and colors.orange or theme.panel)
+      ui.fill(x, y, kw, kh, bg)
+      local label = k == "<" and "\27" or k
+      ui.text(x + math.floor((kw - #label) / 2), y + math.floor((kh - 1) / 2), label, k == "OK" and colors.black or theme.text, bg)
+      for yy = y, y + kh - 1 do scr.hits[#scr.hits + 1] = { x1 = x, x2 = x + kw - 1, y = yy, action = "pin_key", value = k } end
+    end
+  end
+  ui.fill(1, h, w, 1, theme.panel)
+  ui.text(2, h, " CANCEL ", colors.white, theme.err)
+  scr.hits[#scr.hits + 1] = { x1 = 2, x2 = 9, y = h, action = "pin_cancel" }
+end
+
 local function drawSecurity(w, h, scr)
   title(w, "BASE SECURITY", clock())
   local sec = hollow.security
   scr.hits = {}
   if not sec then bigRow(3, w, "STARTING", theme.text, theme.panel); return end
+  -- the keypad, while someone is typing a PIN (it closes itself after 30 seconds untouched)
+  if scr.pinPad then
+    if not sec.locked or os.clock() - scr.pinPad.touched > 30 then scr.pinPad = nil
+    else drawPinPad(w, h, scr); return end
+  end
   local big = h >= 14
   local y
   if sec.locked then
@@ -7899,8 +7965,16 @@ local function drawSecurity(w, h, scr)
     local t = armed and " TAP AGAIN TO LOCK DOWN " or " LOCK DOWN "
     ui.text(2, h, t, colors.white, armed and (tick and theme.err or colors.orange) or theme.err)
     scr.hits[#scr.hits + 1] = { x1 = 2, x2 = 1 + #t, y = h, action = "sec_lock" }
+  elseif sec.hasPin and sec.hasPin() then
+    local t = " LIFT LOCKDOWN "
+    ui.text(2, h, t, colors.black, theme.ok)
+    scr.hits[#scr.hits + 1] = { x1 = 2, x2 = 1 + #t, y = h, action = "pin_open" }
   else
-    ui.text(2, h, ui.trunc("Lift the lockdown on the computer", w - 2), theme.dim, theme.panel)
+    ui.text(2, h, ui.trunc("Set a monitor PIN in Security > Options to lift it here", w - 2), theme.dim, theme.panel)
+  end
+  if scr.flash and os.clock() < scr.flash.untilT then
+    local t = " " .. ui.trunc(scr.flash.text, w - 4) .. " "
+    ui.text(math.floor((w - #t) / 2) + 1, h - 1, t, colors.black, scr.flash.ok and theme.ok or colors.yellow)
   end
 end
 
@@ -8774,6 +8848,31 @@ local function touch(scr, x, y)
       elseif hit.action == "view" then scr.view, scr.page = hit.value, 1
       elseif hit.action == "open" then scr.override, scr.page, scr.view = { board = hit.value, untilT = os.clock() + 60 }, 1, nil
       elseif hit.action == "back" then scr.override, scr.page = nil, 1
+      elseif hit.action == "pin_open" and hollow.security and hollow.security.locked then
+        scr.pinPad = { entry = "", touched = os.clock(), tries = 0 }
+      elseif hit.action == "pin_cancel" then
+        scr.pinPad = nil
+      elseif hit.action == "pin_key" and scr.pinPad then
+        local pad, sec = scr.pinPad, hollow.security
+        pad.touched = os.clock()
+        if pad.blockedUntil and os.clock() < pad.blockedUntil then
+          -- wait it out
+        elseif hit.value == "<" then pad.entry = pad.entry:sub(1, -2)
+        elseif hit.value == "OK" then
+          if sec.checkPin(pad.entry) then
+            sec.unlock("monitor PIN")
+            scr.pinPad = nil
+            scr.flash = { text = "Lockdown lifted", ok = true, untilT = os.clock() + 4 }
+          else
+            pad.tries = pad.tries + 1
+            pad.entry = ""
+            pad.msg, pad.msgUntil = "WRONG PIN", os.clock() + 2
+            if pad.tries >= 3 then
+              pad.blockedUntil, pad.tries = os.clock() + 30, 0
+              sec.addLog("Wrong lockdown PIN 3 times on a monitor", "alert")
+            end
+          end
+        elseif #pad.entry < 8 then pad.entry = pad.entry .. hit.value end
       elseif hit.action == "sec_lock" and hollow.security and not hollow.security.locked then
         if scr.armed and scr.armed.name == "lock" and os.clock() < scr.armed.untilT then
           scr.armed = nil
@@ -9106,6 +9205,21 @@ function sec.lock(reason)
   hollow.notify("LOCKDOWN: " .. sec.reason, 5)
   siren(6)
   os.queueEvent("hollow_redraw")
+end
+
+-- A number PIN for lifting a lockdown from a monitor's keypad (monitors have no keyboard).
+function sec.hasPin() return sc.pinHash ~= nil end
+function sec.setPin(pin)
+  if pin and pin ~= "" then
+    sc.pinSalt = tostring(math.random(100000, 999999)) .. tostring(os.epoch("utc"))
+    sc.pinHash = hollow.sha256(sc.pinSalt .. pin)
+  else
+    sc.pinSalt, sc.pinHash = nil, nil
+  end
+  hollow.saveConfig()
+end
+function sec.checkPin(pin)
+  return sc.pinHash ~= nil and hollow.sha256(sc.pinSalt .. tostring(pin)) == sc.pinHash
 end
 
 function sec.unlock(by)

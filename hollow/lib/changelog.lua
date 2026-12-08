@@ -2,6 +2,18 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.20.0",
+    summary = "Lock down and lift a lockdown right from the Security monitor board, with a PIN keypad.",
+    added = {
+      { "Lift lockdown on a monitor", "During a lockdown the Security board shows LIFT LOCKDOWN. Tap it for a keypad and enter the monitor PIN. Three wrong tries lock the keypad for 30 seconds and log an alert." },
+      { "Monitor PIN", "Security > Options > Monitor PIN (lift lockdown): 4 to 8 numbers, set after your password. Leave it empty to turn it off." },
+    },
+    changed = {
+      { "Lock down button", "Still on the board when the base is secure (tap twice), so the board can both set and lift a lockdown." },
+    },
+    removed = {},
+  },
+  {
     version = "1.19.1",
     summary = "HollowOS Pocket now has its own repo, built from HollowOS.",
     added = {

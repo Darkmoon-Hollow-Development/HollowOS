@@ -6,6 +6,28 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.20.0
+
+### Summary
+
+Lock down and lift a lockdown right from the Security monitor board, with a PIN keypad.
+
+### Added
+
+- **Lift lockdown on a monitor**
+  - During a lockdown the Security board shows LIFT LOCKDOWN. Tap it for a keypad and enter the monitor PIN. Three wrong tries lock the keypad for 30 seconds and log an alert.
+- **Monitor PIN**
+  - Security > Options > Monitor PIN (lift lockdown): 4 to 8 numbers, set after your password. Leave it empty to turn it off.
+
+### Changed
+
+- **Lock down button**
+  - Still on the board when the base is secure (tap twice), so the board can both set and lift a lockdown.
+
+### Removed
+
+- Nothing.
+
 ## 1.19.1
 
 ### Summary

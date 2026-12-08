@@ -283,11 +283,49 @@ end
 
 local LOG_COL = { alert = theme.err, ok = theme.ok, info = theme.dim }
 
+-- The keypad for lifting a lockdown with the monitor PIN.
+local function drawPinPad(w, h, scr)
+  local pad = scr.pinPad
+  ui.fill(1, 2, w, h - 1, theme.bg)
+  local now = os.clock()
+  local locked = pad.blockedUntil and now < pad.blockedUntil
+  local msg = locked and ("Too many tries: wait " .. math.ceil(pad.blockedUntil - now) .. "s")
+    or (pad.msg and now < (pad.msgUntil or 0) and pad.msg) or "ENTER PIN TO LIFT LOCKDOWN"
+  ui.center(3, ui.trunc(msg, w - 2), (locked or pad.msg) and theme.err or theme.text, theme.bg)
+  local shown = string.rep("\7 ", #pad.entry)
+  ui.fill(math.max(1, math.floor(w / 2) - 8), 5, 17, 1, theme.panel)
+  ui.center(5, shown ~= "" and shown or "_", theme.moon, theme.panel)
+  local keys_ = { { "1", "2", "3" }, { "4", "5", "6" }, { "7", "8", "9" }, { "<", "0", "OK" } }
+  local kw = math.max(3, math.min(7, math.floor((w - 4) / 3)))
+  local kh = (h - 9) >= 12 and 2 or 1
+  local x0 = math.floor((w - (kw * 3 + 2)) / 2) + 1
+  for r_, row in ipairs(keys_) do
+    local y = 7 + (r_ - 1) * (kh + 1)
+    if y + kh - 1 > h - 1 then break end
+    for c, k in ipairs(row) do
+      local x = x0 + (c - 1) * (kw + 1)
+      local bg = k == "OK" and theme.ok or (k == "<" and colors.orange or theme.panel)
+      ui.fill(x, y, kw, kh, bg)
+      local label = k == "<" and "\27" or k
+      ui.text(x + math.floor((kw - #label) / 2), y + math.floor((kh - 1) / 2), label, k == "OK" and colors.black or theme.text, bg)
+      for yy = y, y + kh - 1 do scr.hits[#scr.hits + 1] = { x1 = x, x2 = x + kw - 1, y = yy, action = "pin_key", value = k } end
+    end
+  end
+  ui.fill(1, h, w, 1, theme.panel)
+  ui.text(2, h, " CANCEL ", colors.white, theme.err)
+  scr.hits[#scr.hits + 1] = { x1 = 2, x2 = 9, y = h, action = "pin_cancel" }
+end
+
 local function drawSecurity(w, h, scr)
   title(w, "BASE SECURITY", clock())
   local sec = hollow.security
   scr.hits = {}
   if not sec then bigRow(3, w, "STARTING", theme.text, theme.panel); return end
+  -- the keypad, while someone is typing a PIN (it closes itself after 30 seconds untouched)
+  if scr.pinPad then
+    if not sec.locked or os.clock() - scr.pinPad.touched > 30 then scr.pinPad = nil
+    else drawPinPad(w, h, scr); return end
+  end
   local big = h >= 14
   local y
   if sec.locked then
@@ -340,8 +378,16 @@ local function drawSecurity(w, h, scr)
     local t = armed and " TAP AGAIN TO LOCK DOWN " or " LOCK DOWN "
     ui.text(2, h, t, colors.white, armed and (tick and theme.err or colors.orange) or theme.err)
     scr.hits[#scr.hits + 1] = { x1 = 2, x2 = 1 + #t, y = h, action = "sec_lock" }
+  elseif sec.hasPin and sec.hasPin() then
+    local t = " LIFT LOCKDOWN "
+    ui.text(2, h, t, colors.black, theme.ok)
+    scr.hits[#scr.hits + 1] = { x1 = 2, x2 = 1 + #t, y = h, action = "pin_open" }
   else
-    ui.text(2, h, ui.trunc("Lift the lockdown on the computer", w - 2), theme.dim, theme.panel)
+    ui.text(2, h, ui.trunc("Set a monitor PIN in Security > Options to lift it here", w - 2), theme.dim, theme.panel)
+  end
+  if scr.flash and os.clock() < scr.flash.untilT then
+    local t = " " .. ui.trunc(scr.flash.text, w - 4) .. " "
+    ui.text(math.floor((w - #t) / 2) + 1, h - 1, t, colors.black, scr.flash.ok and theme.ok or colors.yellow)
   end
 end
 
@@ -1215,6 +1261,31 @@ local function touch(scr, x, y)
       elseif hit.action == "view" then scr.view, scr.page = hit.value, 1
       elseif hit.action == "open" then scr.override, scr.page, scr.view = { board = hit.value, untilT = os.clock() + 60 }, 1, nil
       elseif hit.action == "back" then scr.override, scr.page = nil, 1
+      elseif hit.action == "pin_open" and hollow.security and hollow.security.locked then
+        scr.pinPad = { entry = "", touched = os.clock(), tries = 0 }
+      elseif hit.action == "pin_cancel" then
+        scr.pinPad = nil
+      elseif hit.action == "pin_key" and scr.pinPad then
+        local pad, sec = scr.pinPad, hollow.security
+        pad.touched = os.clock()
+        if pad.blockedUntil and os.clock() < pad.blockedUntil then
+          -- wait it out
+        elseif hit.value == "<" then pad.entry = pad.entry:sub(1, -2)
+        elseif hit.value == "OK" then
+          if sec.checkPin(pad.entry) then
+            sec.unlock("monitor PIN")
+            scr.pinPad = nil
+            scr.flash = { text = "Lockdown lifted", ok = true, untilT = os.clock() + 4 }
+          else
+            pad.tries = pad.tries + 1
+            pad.entry = ""
+            pad.msg, pad.msgUntil = "WRONG PIN", os.clock() + 2
+            if pad.tries >= 3 then
+              pad.blockedUntil, pad.tries = os.clock() + 30, 0
+              sec.addLog("Wrong lockdown PIN 3 times on a monitor", "alert")
+            end
+          end
+        elseif #pad.entry < 8 then pad.entry = pad.entry .. hit.value end
       elseif hit.action == "sec_lock" and hollow.security and not hollow.security.locked then
         if scr.armed and scr.armed.name == "lock" and os.clock() < scr.armed.untilT then
           scr.armed = nil

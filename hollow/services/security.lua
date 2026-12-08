@@ -126,6 +126,21 @@ function sec.lock(reason)
   os.queueEvent("hollow_redraw")
 end
 
+-- A number PIN for lifting a lockdown from a monitor's keypad (monitors have no keyboard).
+function sec.hasPin() return sc.pinHash ~= nil end
+function sec.setPin(pin)
+  if pin and pin ~= "" then
+    sc.pinSalt = tostring(math.random(100000, 999999)) .. tostring(os.epoch("utc"))
+    sc.pinHash = hollow.sha256(sc.pinSalt .. pin)
+  else
+    sc.pinSalt, sc.pinHash = nil, nil
+  end
+  hollow.saveConfig()
+end
+function sec.checkPin(pin)
+  return sc.pinHash ~= nil and hollow.sha256(sc.pinSalt .. tostring(pin)) == sc.pinHash
+end
+
 function sec.unlock(by)
   if not sec.locked then return end
   sec.locked = false
