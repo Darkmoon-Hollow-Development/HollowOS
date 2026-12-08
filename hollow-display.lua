@@ -63,20 +63,27 @@ end
 
 -- monitors
 local mons = {}
+local known = {} -- name -> "scale w h" we last left it at, to ignore our own monitor_resize events
 local palette = nil
+local function remember(n, m)
+  local w, h = m.getSize()
+  known[n] = m.getTextScale() .. " " .. w .. " " .. h
+end
 local function scanMonitors()
   mons = {}
   local list = {}
   for _, n in ipairs(peripheral.getNames()) do
     if peripheral.getType(n) == "monitor" then
       local m = peripheral.wrap(n)
+      local cur = m.getTextScale()
       local sizes = {}
       for sc = 0.5, 5, 0.5 do
         m.setTextScale(sc)
         local w, h = m.getSize()
         sizes[tostring(sc)] = { w, h }
       end
-      m.setTextScale(1)
+      m.setTextScale(cur)
+      remember(n, m)
       if palette then for col, hex in pairs(palette) do m.setPaletteColour(tonumber(col) or col, hex) end end
       mons[n] = m
       list[#list + 1] = { name = n, colour = m.isColour(), sizes = sizes }
@@ -160,7 +167,7 @@ while true do
     elseif b.type == "frame" and a == server then
       local m = mons[b.mon]
       if m then
-        if m.getTextScale() ~= b.scale then m.setTextScale(b.scale) end
+        if m.getTextScale() ~= b.scale then m.setTextScale(b.scale); remember(b.mon, m) end
         local w, h = m.getSize()
         if b.w ~= w or b.h ~= h then
           -- the monitor changed size: tell HollowOS again
@@ -184,6 +191,15 @@ while true do
   elseif e == "monitor_touch" and server and mons[a] then
     -- taps go back to HollowOS (for the storage board's page arrows)
     rednet.send(server, { type = "touch", code = code, mon = a, x = b, y = c }, PROTOCOL)
+  elseif e == "monitor_resize" and mons[a] and known[a] then
+    -- setting the text scale fires this too: only look again if the size really changed
+    local m = mons[a]
+    local w, h = m.getSize()
+    if known[a] ~= m.getTextScale() .. " " .. w .. " " .. h then
+      screens = scanMonitors()
+      hello()
+      show()
+    end
   elseif e == "peripheral" or e == "peripheral_detach" or e == "monitor_resize" then
     openModems()
     screens = scanMonitors()

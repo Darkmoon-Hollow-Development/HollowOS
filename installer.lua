@@ -1,16 +1,16 @@
--- HollowOS 1.23.2 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.23.3 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.23.2"
+local VERSION = "1.23.3"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.23.2"
+local VERSION = "1.23.3"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -4104,6 +4104,7 @@ local function draw()
 end
 
 local CATS = { "PLAYER", "HOSTILE", "MOB", "ANIMAL", "VS2", "PROJECTILE", "CONTRAPTION", "ITEM", "MISC" }
+local ALERTABLE = { "PLAYER", "VS2", "PROJECTILE", "CONTRAPTION", "ITEM", "MISC" } -- mobs are only shown, never alerted
 
 local function act(id)
   if id == "fire" then
@@ -4115,16 +4116,17 @@ local function act(id)
     hollow.saveConfig()
   elseif id == "filter" or id == "alerts" then
     local tbl = id == "filter" and rc.filter or rc.alerts
+    local cats = id == "filter" and CATS or ALERTABLE
     while true do
       local opts = {}
-      for i, c in ipairs(CATS) do
+      for i, c in ipairs(cats) do
         local on
         if id == "filter" then on = tbl[c] ~= false else on = tbl[c] == true end
         opts[i] = rd.CATEGORY_NAMES[c] .. ": " .. (on and "on" or "off")
       end
       local i = ui.choose(id == "filter" and "Show on the scope" or "Alert when one appears", opts)
       if not i then break end
-      local c = CATS[i]
+      local c = cats[i]
       if id == "filter" then tbl[c] = (tbl[c] == false) and nil or false
       else tbl[c] = not tbl[c] end
       hollow.saveConfig()
@@ -5787,6 +5789,18 @@ end
 -- HollowOS changelog, newest first. Shown in the What's New app, and once after each update.
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
+  {
+    version = "1.23.3",
+    summary = "Fixes monitors flickering in and out, and the Radar no longer alerts for mobs.",
+    added = {},
+    changed = {
+      { "Monitor flicker", "Monitors stopped flickering in and out. Setting a monitor's text size counts as resizing it in CC, and HollowOS took that as a reason to start the monitor over, which set the text size again, round and round. Apps on monitors (like Hollywood) kept restarting and boards kept redrawing. Now a monitor only starts over when it really changes size." },
+      { "Remote displays", "The display program had the same loop and is fixed too. Run the installer on display computers to update it." },
+      { "Radar alerts", "Mobs (hostile, other and animals) are only shown on the scope now and never send an alert. Players, projectiles and ships still do, and Alerts only lists those." },
+      { "Radar boards", "The Radar board and the overview tile no longer flash red for hostile mobs; they show the count instead." },
+    },
+    removed = {},
+  },
   {
     version = "1.23.2",
     summary = "Hollywood stops flashing on monitors.",
@@ -10115,7 +10129,7 @@ local function drawRadar(w, h)
   local x = 2
   local hostile = (rd.counts.HOSTILE or 0) + (rd.counts.PROJECTILE or 0)
   local head = n .. " CONTACT" .. (n == 1 and "" or "S")
-  ui.text(x, h, head, hostile > 0 and (tick and theme.err or colors.orange) or theme.ok, theme.panel)
+  ui.text(x, h, head, hostile > 0 and colors.orange or theme.ok, theme.panel)
   x = x + #head + 2
   for _, c in ipairs({ "PLAYER", "HOSTILE", "VS2", "PROJECTILE", "MOB", "ANIMAL" }) do
     local k = rd.counts[c]
@@ -10255,8 +10269,7 @@ local function overviewTiles()
   if rdr and #rdr.radars > 0 then
     local n = #rdr.list
     local bad = (rdr.counts.HOSTILE or 0) + (rdr.counts.PROJECTILE or 0)
-    if bad > 0 then add("radar", "RADAR", bad .. " HOSTILE", n .. " contacts", tick and theme.err or colors.orange, colors.white)
-    else add("radar", "RADAR", tostring(n), "contact" .. (n == 1 and "" or "s"), theme.panel, theme.text) end
+    add("radar", "RADAR", tostring(n), bad > 0 and (bad .. " hostile") or ("contact" .. (n == 1 and "" or "s")), theme.panel, theme.text)
   end
   local wd = worldData()
   if wd then
@@ -10702,8 +10715,15 @@ while true do
   elseif e == "peripheral" or e == "peripheral_detach" or e == "monitor_resize" or e == "hollow_monitors" then
     openModems()
     -- start the boards again (new size, new board); a running app keeps going unless its monitor changed size
+    -- Setting a monitor's text scale fires monitor_resize too, so only start again if the
+    -- size really changed. (Otherwise boards and apps restarted over and over: the flicker.)
     for k, scr in pairs(screens) do
-      if not scr.app or e == "monitor_resize" then screens[k] = nil end
+      local resized = false
+      if e == "monitor_resize" and k == a then
+        local ok, w, h = pcall(peripheral.call, k, "getSize")
+        resized = not ok or w ~= scr.w or h ~= scr.h
+      end
+      if resized or (e ~= "monitor_resize" and not scr.app) then screens[k] = nil end
     end
     for _, r in pairs(remotes) do if not r.app then r.board = nil end end
     syncLocal()
@@ -10842,7 +10862,13 @@ local FORGET = 4      -- seconds before a track that stopped showing up is dropp
 local cfg = hollow.config
 cfg.radar = cfg.radar or {}
 local rc = cfg.radar
-if rc.alerts == nil then rc.alerts = { HOSTILE = true, PLAYER = true, PROJECTILE = true, VS2 = true, CONTRAPTION = false } end
+if rc.alerts == nil then rc.alerts = { PLAYER = true, PROJECTILE = true, VS2 = true } end
+-- 1.23.3: mobs are only shown on the scope, never alerted
+if not rc.mobsQuiet then
+  rc.alerts.HOSTILE, rc.alerts.MOB, rc.alerts.ANIMAL = nil, nil, nil
+  rc.mobsQuiet = true
+  hollow.saveConfig()
+end
 
 local rd = { radars = {}, tracks = {}, list = {}, counts = {}, updated = nil, origin = nil }
 hollow.radar = rd
@@ -12292,20 +12318,27 @@ end
 
 -- monitors
 local mons = {}
+local known = {} -- name -> "scale w h" we last left it at, to ignore our own monitor_resize events
 local palette = nil
+local function remember(n, m)
+  local w, h = m.getSize()
+  known[n] = m.getTextScale() .. " " .. w .. " " .. h
+end
 local function scanMonitors()
   mons = {}
   local list = {}
   for _, n in ipairs(peripheral.getNames()) do
     if peripheral.getType(n) == "monitor" then
       local m = peripheral.wrap(n)
+      local cur = m.getTextScale()
       local sizes = {}
       for sc = 0.5, 5, 0.5 do
         m.setTextScale(sc)
         local w, h = m.getSize()
         sizes[tostring(sc)] = { w, h }
       end
-      m.setTextScale(1)
+      m.setTextScale(cur)
+      remember(n, m)
       if palette then for col, hex in pairs(palette) do m.setPaletteColour(tonumber(col) or col, hex) end end
       mons[n] = m
       list[#list + 1] = { name = n, colour = m.isColour(), sizes = sizes }
@@ -12389,7 +12422,7 @@ while true do
     elseif b.type == "frame" and a == server then
       local m = mons[b.mon]
       if m then
-        if m.getTextScale() ~= b.scale then m.setTextScale(b.scale) end
+        if m.getTextScale() ~= b.scale then m.setTextScale(b.scale); remember(b.mon, m) end
         local w, h = m.getSize()
         if b.w ~= w or b.h ~= h then
           -- the monitor changed size: tell HollowOS again
@@ -12413,6 +12446,15 @@ while true do
   elseif e == "monitor_touch" and server and mons[a] then
     -- taps go back to HollowOS (for the storage board's page arrows)
     rednet.send(server, { type = "touch", code = code, mon = a, x = b, y = c }, PROTOCOL)
+  elseif e == "monitor_resize" and mons[a] and known[a] then
+    -- setting the text scale fires this too: only look again if the size really changed
+    local m = mons[a]
+    local w, h = m.getSize()
+    if known[a] ~= m.getTextScale() .. " " .. w .. " " .. h then
+      screens = scanMonitors()
+      hello()
+      show()
+    end
   elseif e == "peripheral" or e == "peripheral_detach" or e == "monitor_resize" then
     openModems()
     screens = scanMonitors()

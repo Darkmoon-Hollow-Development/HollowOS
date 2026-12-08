@@ -12,7 +12,13 @@ local FORGET = 4      -- seconds before a track that stopped showing up is dropp
 local cfg = hollow.config
 cfg.radar = cfg.radar or {}
 local rc = cfg.radar
-if rc.alerts == nil then rc.alerts = { HOSTILE = true, PLAYER = true, PROJECTILE = true, VS2 = true, CONTRAPTION = false } end
+if rc.alerts == nil then rc.alerts = { PLAYER = true, PROJECTILE = true, VS2 = true } end
+-- 1.23.3: mobs are only shown on the scope, never alerted
+if not rc.mobsQuiet then
+  rc.alerts.HOSTILE, rc.alerts.MOB, rc.alerts.ANIMAL = nil, nil, nil
+  rc.mobsQuiet = true
+  hollow.saveConfig()
+end
 
 local rd = { radars = {}, tracks = {}, list = {}, counts = {}, updated = nil, origin = nil }
 hollow.radar = rd

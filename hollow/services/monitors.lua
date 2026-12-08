@@ -839,7 +839,7 @@ local function drawRadar(w, h)
   local x = 2
   local hostile = (rd.counts.HOSTILE or 0) + (rd.counts.PROJECTILE or 0)
   local head = n .. " CONTACT" .. (n == 1 and "" or "S")
-  ui.text(x, h, head, hostile > 0 and (tick and theme.err or colors.orange) or theme.ok, theme.panel)
+  ui.text(x, h, head, hostile > 0 and colors.orange or theme.ok, theme.panel)
   x = x + #head + 2
   for _, c in ipairs({ "PLAYER", "HOSTILE", "VS2", "PROJECTILE", "MOB", "ANIMAL" }) do
     local k = rd.counts[c]
@@ -979,8 +979,7 @@ local function overviewTiles()
   if rdr and #rdr.radars > 0 then
     local n = #rdr.list
     local bad = (rdr.counts.HOSTILE or 0) + (rdr.counts.PROJECTILE or 0)
-    if bad > 0 then add("radar", "RADAR", bad .. " HOSTILE", n .. " contacts", tick and theme.err or colors.orange, colors.white)
-    else add("radar", "RADAR", tostring(n), "contact" .. (n == 1 and "" or "s"), theme.panel, theme.text) end
+    add("radar", "RADAR", tostring(n), bad > 0 and (bad .. " hostile") or ("contact" .. (n == 1 and "" or "s")), theme.panel, theme.text)
   end
   local wd = worldData()
   if wd then
@@ -1426,8 +1425,15 @@ while true do
   elseif e == "peripheral" or e == "peripheral_detach" or e == "monitor_resize" or e == "hollow_monitors" then
     openModems()
     -- start the boards again (new size, new board); a running app keeps going unless its monitor changed size
+    -- Setting a monitor's text scale fires monitor_resize too, so only start again if the
+    -- size really changed. (Otherwise boards and apps restarted over and over: the flicker.)
     for k, scr in pairs(screens) do
-      if not scr.app or e == "monitor_resize" then screens[k] = nil end
+      local resized = false
+      if e == "monitor_resize" and k == a then
+        local ok, w, h = pcall(peripheral.call, k, "getSize")
+        resized = not ok or w ~= scr.w or h ~= scr.h
+      end
+      if resized or (e ~= "monitor_resize" and not scr.app) then screens[k] = nil end
     end
     for _, r in pairs(remotes) do if not r.app then r.board = nil end end
     syncLocal()

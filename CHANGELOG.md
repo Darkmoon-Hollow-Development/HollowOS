@@ -6,6 +6,31 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.23.3
+
+### Summary
+
+Fixes monitors flickering in and out, and the Radar no longer alerts for mobs.
+
+### Added
+
+- Nothing.
+
+### Changed
+
+- **Monitor flicker**
+  - Monitors stopped flickering in and out. Setting a monitor's text size counts as resizing it in CC, and HollowOS took that as a reason to start the monitor over, which set the text size again, round and round. Apps on monitors (like Hollywood) kept restarting and boards kept redrawing. Now a monitor only starts over when it really changes size.
+- **Remote displays**
+  - The display program had the same loop and is fixed too. Run the installer on display computers to update it.
+- **Radar alerts**
+  - Mobs (hostile, other and animals) are only shown on the scope now and never send an alert. Players, projectiles and ships still do, and Alerts only lists those.
+- **Radar boards**
+  - The Radar board and the overview tile no longer flash red for hostile mobs; they show the count instead.
+
+### Removed
+
+- Nothing.
+
 ## 1.23.2
 
 ### Summary

@@ -2,7 +2,7 @@
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.23.2"
+local VERSION = "1.23.3"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 

@@ -116,6 +116,7 @@ local function draw()
 end
 
 local CATS = { "PLAYER", "HOSTILE", "MOB", "ANIMAL", "VS2", "PROJECTILE", "CONTRAPTION", "ITEM", "MISC" }
+local ALERTABLE = { "PLAYER", "VS2", "PROJECTILE", "CONTRAPTION", "ITEM", "MISC" } -- mobs are only shown, never alerted
 
 local function act(id)
   if id == "fire" then
@@ -127,16 +128,17 @@ local function act(id)
     hollow.saveConfig()
   elseif id == "filter" or id == "alerts" then
     local tbl = id == "filter" and rc.filter or rc.alerts
+    local cats = id == "filter" and CATS or ALERTABLE
     while true do
       local opts = {}
-      for i, c in ipairs(CATS) do
+      for i, c in ipairs(cats) do
         local on
         if id == "filter" then on = tbl[c] ~= false else on = tbl[c] == true end
         opts[i] = rd.CATEGORY_NAMES[c] .. ": " .. (on and "on" or "off")
       end
       local i = ui.choose(id == "filter" and "Show on the scope" or "Alert when one appears", opts)
       if not i then break end
-      local c = CATS[i]
+      local c = cats[i]
       if id == "filter" then tbl[c] = (tbl[c] == false) and nil or false
       else tbl[c] = not tbl[c] end
       hollow.saveConfig()
