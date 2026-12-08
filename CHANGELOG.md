@@ -6,6 +6,34 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.21.0
+
+### Summary
+
+An Images app: import pictures and look at them, in colour, on the computer or a monitor.
+
+### Added
+
+- **Images**
+  - Shows pictures using CC's drawing characters (2 x 3 pixels per character) and the 16 colours that suit each picture best. Tap a picture twice (or select it and press View) to look at it; click or press any key to go back.
+- **Import by dragging**
+  - Drag a PNG file onto the computer's screen and it's saved in /images.
+- **Import from the web**
+  - Press URL and paste a picture's address. Any kind works (PNG, JPG, GIF, WebP): it's converted to a PNG of the right size on the way.
+- **Other formats**
+  - Also opens .bimg (sanjuuni) and .nfp (Paint) files, and pictures the Browser saved to /downloads.
+- **On monitors**
+  - Pick Images for a monitor in Monitors > An app..., then tap a picture: big screens show far more detail.
+
+### Changed
+
+- **Desktop colours**
+  - The desktop puts the HollowOS colours back after an app changes them.
+
+### Removed
+
+- Nothing.
+
 ## 1.20.2
 
 ### Summary

@@ -1016,7 +1016,7 @@ end
 -- Apps on monitors ---------------------------------------------------------------------
 
 local function appEnv()
-  return setmetatable({ shell = shell, hollow = hollow }, { __index = _G })
+  return setmetatable({ shell = shell, hollow = hollow, onMonitor = true }, { __index = _G })
 end
 
 -- Runs one step of a screen's app with an event, drawing into its window.
