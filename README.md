@@ -1,4 +1,4 @@
-# HollowOS 1.12.0
+# HollowOS 1.13.0
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
@@ -65,6 +65,7 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Security | Base lockdown over redstone: sensors, lockdown outputs, auto-lock on incoming wormholes, siren, and a log. |
 | Storage | Your Refined Storage network through an RS Bridge: search, export, craft, and a watch list with low-stock alerts. |
 | Fusion | Your Mekanism Fusion Reactor: status, output, plasma and casing temperature, fuel and coolant, injection rate, SCRAM, and auto-SCRAM safety. |
+| TARDIS | TARDIS Refined: landed or in flight, journey progress, fuel, location, dimension, shell and a flight log. |
 | Power | Every battery, energy cell and Mekanism induction matrix the computer can see: totals, charge or drain in FE/t, and time until full or empty. |
 | Automate | "When this, do that" rules for redstone, lockdowns and alerts, and intruder alerts from a Player Detector. |
 | Notes | Quick notes: gate addresses, coordinates, things to build. Kept in backups. |
@@ -217,6 +218,27 @@ Power finds every energy storage attached to the computer, next to it or through
 The top shows the total stored, the net rate in FE/t and how long until it's full or empty; below
 that is each storage with its own bar and rate. When everything drops below 10% and is still
 draining, HollowOS raises an alert. There's a **Power** monitor board too.
+
+## TARDIS (TARDIS Refined)
+
+![TARDIS board](docs/preview-tardis.png)
+
+TARDIS Refined has no ComputerCraft peripheral on 1.20.1, so HollowOS reads the two things it does
+offer:
+
+1. **Flight Detector** (needed): place one inside the TARDIS and run its redstone to a side of a
+   computer inside the TARDIS (or a Redstone Relay). In the **TARDIS** app press **Detector** and
+   pick that side. HollowOS then knows when the TARDIS takes off and lands, and how far along the
+   journey is (the signal gets stronger as it goes).
+2. **Fuel, position, dimension and shell** (optional, needs Create and Advanced Peripherals):
+   put a **Create Display Link** on the Flight Detector and link it to a **sign**, then put an
+   Advanced Peripherals **Block Reader** against the sign, connected to the computer (touching it,
+   or by wired modem). HollowOS finds the Block Reader by itself and reads the sign.
+
+You get alerts when it lands (with where, if the sign is set up) and when fuel drops below the
+**Low fuel** level (15% unless you change it), a **TARDIS** monitor board, a tile on the Base
+overview, and three Automate triggers: *the TARDIS is in flight*, *the TARDIS has landed* and
+*TARDIS fuel is below a %*. The computer has to be inside the TARDIS with the Flight Detector.
 
 ## Automation
 

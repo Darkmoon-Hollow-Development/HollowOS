@@ -17,6 +17,7 @@ local BOARDS = {
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "power",    label = "Power",            minW = 24, minH = 10 },
+  { id = "tardis",   label = "TARDIS",           minW = 24, minH = 10 },
   { id = "overview", label = "Base overview",    minW = 44, minH = 15 },
   { id = "base",     label = "Clock and name",   minW = 16, minH = 5 },
 }
@@ -756,6 +757,66 @@ local function drawBase(w, h)
   if h >= 7 then ui.center(h, "Darkmoon Hollow", theme.accent, theme.bg) end
 end
 
+local function drawTardis(w, h)
+  local td = hollow.tardis
+  title(w, "TARDIS", clock())
+  if not td or (not td.configured and not td.readerOk) then
+    bigRow(3, w, "NOT SET UP", theme.text, theme.panel)
+    for i, l in ipairs(ui.wrap("Open the TARDIS app on the computer to set up the Flight Detector.", w - 2)) do
+      if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end
+    end
+    return
+  end
+  local big = h >= 14
+  if td.inFlight then
+    if big then bigRow(3, w, "IN FLIGHT", colors.white, colors.blue) else ui.fill(1, 2, w, 1, colors.blue); ui.center(2, "IN FLIGHT", colors.white, colors.blue) end
+  else
+    if big then bigRow(3, w, "LANDED", colors.black, theme.ok) else ui.fill(1, 2, w, 1, theme.ok); ui.center(2, "LANDED", colors.black, theme.ok) end
+  end
+  local y = big and 7 or 4
+  if td.inFlight then
+    ui.text(2, y, "JOURNEY", theme.dim, theme.bg)
+    local p = pct(td.progress)
+    ui.text(w - #p, y, p, theme.text, theme.bg)
+    -- the TARDIS travelling along the bar
+    bar(2, y + 1, w - 2, td.progress, colors.lightBlue)
+    local tx = 2 + math.floor((w - 3) * td.progress)
+    ui.text(tx, y + 1, "\127", tick and colors.white or colors.blue, theme.bg)
+    y = y + 3
+  end
+  if td.fuel and y + 1 <= h then
+    local low = (cfg.tardis and cfg.tardis.lowFuel) or 15
+    local col = td.fuel < low and theme.err or (td.fuel < 40 and colors.yellow or theme.ok)
+    ui.text(2, y, "FUEL", theme.dim, theme.bg)
+    local p = td.fuel .. "%"
+    ui.text(w - #p, y, p, col, theme.bg)
+    bar(2, y + 1, w - 2, td.fuel / 100, col)
+    y = y + 3
+  end
+  local function row(label, v)
+    if not v or y > h then return end
+    ui.text(2, y, label, theme.dim, theme.bg)
+    ui.text(w - math.min(#v, w - #label - 3), y, ui.trunc(v, w - #label - 3), theme.text, theme.bg)
+    y = y + 1
+  end
+  row(td.inFlight and "FROM" or "AT", td.position)
+  row("DIMENSION", td.dimension and td.dimension:upper())
+  row("SHELL", td.shell and td.shell:upper())
+  y = y + 1
+  if y < h and #td.history > 0 then
+    ui.text(2, y, "FLIGHT LOG", theme.dim, theme.bg)
+    y = y + 1
+    local COL = { ok = theme.ok, dial = colors.lightBlue, alert = theme.err, info = theme.text }
+    for _, e in ipairs(td.history) do
+      if y > h then break end
+      local t = e.time .. " "
+      ui.text(2, y, t, theme.dim, theme.bg)
+      ui.text(2 + #t, y, ui.trunc(e.text, w - 2 - #t), COL[e.kind] or theme.text, theme.bg)
+      y = y + 1
+    end
+  end
+end
+
 -- Base overview: a tile per system HollowOS can see. Tap a tile to show that board for a while.
 local function overviewTiles()
   local t = {}
@@ -810,6 +871,12 @@ local function overviewTiles()
     if #a.intruders > 0 then add("security", "INTRUDERS", tostring(#a.intruders), a.intruders[1], tick and theme.err or theme.bg, colors.white)
     else add("security", "INTRUDERS", "NONE", "radius " .. cfg.intruders.radius, theme.panel, theme.text) end
   end
+  local td = hollow.tardis
+  if td and (td.configured or td.readerOk) then
+    local sub = td.fuel and ("fuel " .. td.fuel .. "%") or nil
+    if td.inFlight then add("tardis", "TARDIS", "IN FLIGHT", pct(td.progress) .. " there", colors.blue, colors.white)
+    else add("tardis", "TARDIS", "LANDED", sub, (td.fuel and td.fuel < ((cfg.tardis and cfg.tardis.lowFuel) or 15)) and colors.orange or theme.ok) end
+  end
   local n = hollow.notices
   if n then
     local last = n.list[1]
@@ -854,7 +921,7 @@ local function drawOverview(w, h, scr)
   end
 end
 
-local DRAW = { overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+local DRAW = { tardis = drawTardis, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 

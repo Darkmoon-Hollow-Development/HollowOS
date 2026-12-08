@@ -55,6 +55,8 @@ local WHEN = {
   day = "it's day",
   raid = "the colony is raided",
   intruder = "an intruder is near",
+  tardis_flight = "the TARDIS is in flight",
+  tardis_landed = "the TARDIS has landed",
 }
 local function clockText(h)
   local hh, mm = math.floor(h), math.floor((h % 1) * 60 + 0.5)
@@ -67,6 +69,7 @@ auto.clockText = clockText
 
 function auto.describeWhen(w)
   if w.kind == "time" then return "it's " .. clockText(w.value) end
+  if w.kind == "tardis_fuel" then return "TARDIS fuel is below " .. w.value .. "%" end
   if w.kind == "item_below" then return tostring(w.label or w.item) .. " is below " .. w.value end
   if w.kind == "power_below" then return "power is below " .. w.value .. "%" end
   if w.kind == "power_above" then return "power is above " .. w.value .. "%" end
@@ -119,6 +122,12 @@ local function check(w)
     return c ~= nil and (c.underRaid or c.underAttack) == true
   elseif k == "intruder" then
     return #auto.intruders > 0
+  elseif k == "tardis_flight" or k == "tardis_landed" or k == "tardis_fuel" then
+    local td = hollow.tardis
+    if not td or not (td.configured or td.readerOk) then return false end
+    if k == "tardis_flight" then return td.inFlight == true end
+    if k == "tardis_landed" then return not td.inFlight end
+    return td.fuel ~= nil and td.fuel < w.value
   elseif k == "time" then
     return (os.time() - w.value) % 24 < 0.25 -- a quarter of an in-game hour (about 12 seconds)
   elseif k == "item_below" then
@@ -289,7 +298,7 @@ while true do
     setOut(pulses[a], false)
     pulses[a] = nil
   elseif e == "hollow_sgc_incoming" or e == "hollow_sgc_closed" or e == "hollow_security"
-      or e == "redstone" or e == "hollow_colony_raid" then
+      or e == "redstone" or e == "hollow_colony_raid" or e == "hollow_tardis" then
     evaluate(false)
   end
 end
