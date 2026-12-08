@@ -48,7 +48,12 @@ Running the installer again updates HollowOS and keeps your settings and passwor
     storage, colony, radar contacts, running timers). Click one to open its app.
   - **Arrange it:** right-click a tile to move it left, right or to the front, or hide it. Hidden
     apps stay in the Hollow menu, which gets an **Unhide** entry.
-- **Top bar:** the Hollow menu, a tab for each open app (click × to close) and the in-game clock.
+- **Windows-style layout** (the default): a taskbar along the bottom with the **Start** button,
+  a button for each open app (click × to close) and the clock; the Start menu opens upwards and
+  you can type to search it; desktop icons run down the left in columns; pop-ups appear as a
+  box in the bottom-right corner (click it for Alerts, or × to close). Prefer the old look?
+  Settings > **Layout** > Classic.
+- **Classic layout top bar:** the Hollow menu, a tab for each open app (click × to close) and the in-game clock.
   A yellow badge (♦ and a number) counts alerts you haven't seen; click it to open Alerts.
 - **Quick panel:** click the clock for sounds on/off, Quiet mode (alerts are still listed but don't
   pop up or chime), the accent colour, Alerts, Settings, Lock, Restart and Shut down.
