@@ -7,7 +7,8 @@ local rc = cfg.radar
 rc.filter = rc.filter or {}
 rc.zoom = rc.zoom or 1
 
-local view = "scope"      -- "scope" or "list"
+local view = "scope"      -- "scope", "list" or "log"
+local NEXT_VIEW = { scope = "list", list = "log", log = "scope" }
 local sel = nil           -- selected track id
 local scroll = 0
 local spots, rows, btns = {}, {}, {}
@@ -76,6 +77,23 @@ local function draw()
       local t = sel and rd.tracks[sel]
       if t then detail(t, x, h - 7, side - 2) end
     end
+  elseif view == "log" then
+    -- everything that came into range, newest first
+    local per = h - 3
+    local log = rd.log or {}
+    scroll = math.max(0, math.min(scroll, math.max(0, #log - per)))
+    if #log == 0 then ui.text(2, 3, "Nothing has come into range yet.", theme.dim, theme.bg) end
+    for i = 1, per do
+      local l = log[i + scroll]
+      if not l then break end
+      local y = 2 + i
+      ui.text(2, y, l.time, theme.dim, theme.bg)
+      local tx = 2 + #l.time + 1
+      ui.text(tx, y, scope.LETTERS[l.category] or "?", scope.COLOURS[l.category] or theme.text, theme.bg)
+      local right = l.dist .. "m " .. l.dir
+      ui.text(tx + 2, y, ui.trunc(l.label, w - tx - #right - 3), theme.text, theme.bg)
+      ui.text(w - #right, y, right, theme.dim, theme.bg)
+    end
   else
     -- list, nearest first
     local list = visible()
@@ -98,7 +116,7 @@ local function draw()
   end
   ui.fill(1, h, w, 1, theme.panel)
   local items = {
-    { id = "view", label = view == "scope" and "List" or "Scope" },
+    { id = "view", label = NEXT_VIEW[view]:sub(1, 1):upper() .. NEXT_VIEW[view]:sub(2) },
     { id = "zoom", label = "Zoom x" .. rc.zoom, bg = theme.bar, fg = theme.text },
     { id = "filter", label = "Show", bg = theme.bar, fg = theme.text },
     { id = "alerts", label = "Alerts", bg = theme.bar, fg = theme.text },
@@ -122,7 +140,7 @@ local function act(id)
   if id == "fire" then
     if not firing and not ui.confirm("Open fire?", "Every cannon on a fire controller starts firing.", "Fire", true) then return end
     for _, n in ipairs(fireNames) do pcall(peripheral.call, n, firing and "fireOff" or "fireOn") end
-  elseif id == "view" then view = view == "scope" and "list" or "scope"; scroll = 0
+  elseif id == "view" then view = NEXT_VIEW[view]; scroll = 0
   elseif id == "zoom" then
     rc.zoom = ({ [1] = 2, [2] = 4, [4] = 1 })[rc.zoom] or 1
     hollow.saveConfig()

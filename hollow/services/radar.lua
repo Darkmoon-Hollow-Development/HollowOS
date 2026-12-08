@@ -20,7 +20,8 @@ if not rc.mobsQuiet then
   hollow.saveConfig()
 end
 
-local rd = { radars = {}, tracks = {}, list = {}, counts = {}, updated = nil, origin = nil }
+local rd = { radars = {}, tracks = {}, list = {}, counts = {}, updated = nil, origin = nil, log = {} }
+local logged = {} -- id -> true while it's in range, so each visit is logged once
 hollow.radar = rd
 
 local function has(methods, m) for _, x in ipairs(methods) do if x == m then return true end end end
@@ -129,6 +130,14 @@ local function poll()
       e.speed = math.sqrt((e.vel.x or 0) ^ 2 + (e.vel.y or 0) ^ 2 + (e.vel.z or 0) ^ 2) * 20 -- blocks per second
       list[#list + 1] = e
       counts[e.category] = (counts[e.category] or 0) + 1
+      -- the contact log: everything that came into range, newest first
+      if not logged[id] and e.category ~= "ITEM" then
+        logged[id] = true
+        local dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
+        table.insert(rd.log, 1, { time = textutils.formatTime(os.time(), false), day = os.day(), label = e.label,
+          category = e.category, dist = math.floor(e.dist), dir = dirs[math.floor((e.bearing + 22.5) / 45) % 8 + 1] })
+        while #rd.log > 60 do table.remove(rd.log) end
+      end
       -- alert once per contact
       if rc.alerts[e.category] and not seenBefore[id] and not (e.category == "PLAYER" and trusted(e.player)) then
         seenBefore[id] = true
@@ -150,6 +159,7 @@ local function poll()
     if hollow.security then pcall(hollow.security.addLog, text, bad and "alert" or "info") end
   end
   for id in pairs(seenBefore) do if not rd.tracks[id] then seenBefore[id] = nil end end
+  for id in pairs(logged) do if not rd.tracks[id] then logged[id] = nil end end
   table.sort(list, function(a, b) return a.dist < b.dist end)
   rd.list, rd.counts = list, counts
   rd.updated = now

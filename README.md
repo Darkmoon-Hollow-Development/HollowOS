@@ -44,8 +44,14 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 - **First-run setup:** computer name, username and an optional password.
 - **Login and lock screen.** Passwords are stored as salted SHA-256 hashes, never in plain text.
 - **Desktop** with app tiles, a starfield and the moon.
+  - **Status chips** along the bottom show what's connected at a glance (lockdown, Stargate, power,
+    storage, colony, radar contacts, running timers). Click one to open its app.
+  - **Arrange it:** right-click a tile to move it left, right or to the front, or hide it. Hidden
+    apps stay in the Hollow menu, which gets an **Unhide** entry.
 - **Top bar:** the Hollow menu, a tab for each open app (click × to close) and the in-game clock.
   A yellow badge (♦ and a number) counts alerts you haven't seen; click it to open Alerts.
+- **Quick panel:** click the clock for sounds on/off, Quiet mode (alerts are still listed but don't
+  pop up or chime), the accent colour, Alerts, Settings, Lock, Restart and Shut down.
 - **Multitasking.** Every app runs at the same time in its own tab; Ctrl+T closes only the app in front.
 
 ### Apps

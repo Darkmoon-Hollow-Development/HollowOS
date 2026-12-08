@@ -6,6 +6,37 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.24.0
+
+### Summary
+
+A new desktop layout: live status chips along the bottom, a quick panel on the clock, and a desktop you can arrange yourself. Radar also gets a contact log.
+
+### Added
+
+- **Status chips**
+  - The bottom of the desktop shows what's connected at a glance: LOCKDOWN, the Stargate (idle, dialing, open, incoming), power %, storage (OK or how many items are low), the colony (or RAID), radar contacts and running timers. They update every second; click one to open its app.
+- **Quick panel**
+  - Click the clock: sounds on or off, Quiet mode, the accent colour, Alerts, Settings, Lock, Restart and Shut down, all in one place.
+- **Quiet mode**
+  - Alerts still go in the list (and the badge still counts them), but they don't pop up over the bar or chime.
+- **Arrange the desktop**
+  - Right-click an app's tile to open it, move it left or right, move it to the front, or hide it. Hidden apps stay in the Hollow menu, and the menu gets an Unhide entry to bring them back.
+- **Radar contact log**
+  - Radar's third view, Log, lists everything that came into range with the time, type, distance and direction (newest first, the last 60).
+
+### Changed
+
+- **Desktop bottom row**
+  - The page arrows and your name moved to the right, to make room for the status chips.
+- **Clock**
+  - Clicking the clock while a pop-up is showing closes the pop-up and opens the quick panel.
+
+### Removed
+
+- **Signed in as**
+  - The bottom row shows just your name now.
+
 ## 1.23.3
 
 ### Summary
