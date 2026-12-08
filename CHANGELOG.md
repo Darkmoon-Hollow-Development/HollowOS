@@ -6,6 +6,25 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.20.1
+
+### Summary
+
+The LIFT LOCKDOWN button always shows on the Security board during a lockdown.
+
+### Added
+
+- Nothing.
+
+### Changed
+
+- **LIFT LOCKDOWN**
+  - Shows even before a monitor PIN is set. Without a PIN, tapping it says where to set one (Security > Options > Monitor PIN on the computer).
+
+### Removed
+
+- Nothing.
+
 ## 1.20.0
 
 ### Summary

@@ -1,16 +1,16 @@
--- HollowOS 1.20.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.20.1 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.20.0"
+local VERSION = "1.20.1"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.20.0"
+local VERSION = "1.20.1"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -4891,6 +4891,15 @@ end
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.20.1",
+    summary = "The LIFT LOCKDOWN button always shows on the Security board during a lockdown.",
+    added = {},
+    changed = {
+      { "LIFT LOCKDOWN", "Shows even before a monitor PIN is set. Without a PIN, tapping it says where to set one (Security > Options > Monitor PIN on the computer)." },
+    },
+    removed = {},
+  },
+  {
     version = "1.20.0",
     summary = "Lock down and lift a lockdown right from the Security monitor board, with a PIN keypad.",
     added = {
@@ -7965,12 +7974,11 @@ local function drawSecurity(w, h, scr)
     local t = armed and " TAP AGAIN TO LOCK DOWN " or " LOCK DOWN "
     ui.text(2, h, t, colors.white, armed and (tick and theme.err or colors.orange) or theme.err)
     scr.hits[#scr.hits + 1] = { x1 = 2, x2 = 1 + #t, y = h, action = "sec_lock" }
-  elseif sec.hasPin and sec.hasPin() then
+  else
+    -- always there during a lockdown; without a PIN it says how to set one
     local t = " LIFT LOCKDOWN "
     ui.text(2, h, t, colors.black, theme.ok)
     scr.hits[#scr.hits + 1] = { x1 = 2, x2 = 1 + #t, y = h, action = "pin_open" }
-  else
-    ui.text(2, h, ui.trunc("Set a monitor PIN in Security > Options to lift it here", w - 2), theme.dim, theme.panel)
   end
   if scr.flash and os.clock() < scr.flash.untilT then
     local t = " " .. ui.trunc(scr.flash.text, w - 4) .. " "
@@ -8849,7 +8857,13 @@ local function touch(scr, x, y)
       elseif hit.action == "open" then scr.override, scr.page, scr.view = { board = hit.value, untilT = os.clock() + 60 }, 1, nil
       elseif hit.action == "back" then scr.override, scr.page = nil, 1
       elseif hit.action == "pin_open" and hollow.security and hollow.security.locked then
-        scr.pinPad = { entry = "", touched = os.clock(), tries = 0 }
+        if hollow.security.hasPin and hollow.security.hasPin() then
+          scr.pinPad = { entry = "", touched = os.clock(), tries = 0 }
+        else
+          local mw = scr.w or 30
+          scr.flash = { text = mw >= 50 and "No PIN yet: on the computer, Security > Options > Monitor PIN"
+            or (mw >= 34 and "Set a PIN: Security > Options" or "PIN: Security > Options"), ok = false, untilT = os.clock() + 6 }
+        end
       elseif hit.action == "pin_cancel" then
         scr.pinPad = nil
       elseif hit.action == "pin_key" and scr.pinPad then

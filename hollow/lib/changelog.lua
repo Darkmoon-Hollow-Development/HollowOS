@@ -2,6 +2,15 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.20.1",
+    summary = "The LIFT LOCKDOWN button always shows on the Security board during a lockdown.",
+    added = {},
+    changed = {
+      { "LIFT LOCKDOWN", "Shows even before a monitor PIN is set. Without a PIN, tapping it says where to set one (Security > Options > Monitor PIN on the computer)." },
+    },
+    removed = {},
+  },
+  {
     version = "1.20.0",
     summary = "Lock down and lift a lockdown right from the Security monitor board, with a PIN keypad.",
     added = {
