@@ -3,6 +3,7 @@ local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
 local link = hollow.sgc
 
 local sel, scroll = 1, 0
+local showLog = false
 local btns, listY, listH = {}, 0, 0
 local setupBtn
 
@@ -83,9 +84,23 @@ local function draw()
   else line4 = tostring(s.detail or s.message or "") end
   ui.text(2, 4, ui.trunc(line4, w - 2), s.dialing and colors.yellow or theme.moon, theme.bg)
 
-  -- address book
+  -- address book, or recent activity
   ui.fill(1, 5, w, 1, theme.panel)
-  ui.text(2, 5, "Address book", theme.dim, theme.panel)
+  ui.text(2, 5, showLog and "Recent activity" or "Address book", theme.dim, theme.panel)
+  if showLog then
+    local hist = link.history or {}
+    local cnt = #hist .. (#hist == 1 and " event" or " events")
+    ui.text(w - #cnt, 5, cnt, theme.dim, theme.panel)
+    listY, listH = 6, h - 6
+    local COL = { alert = theme.err, ok = theme.ok, dial = colors.yellow, warn = colors.orange, info = theme.text }
+    for i = 1, listH do
+      local e = hist[i]
+      if not e then break end
+      ui.text(2, listY + i - 1, e.time, theme.dim, theme.bg)
+      ui.text(3 + #e.time, listY + i - 1, ui.trunc(e.text, w - 3 - #e.time), COL[e.kind] or theme.text, theme.bg)
+    end
+    if #hist == 0 then ui.text(3, listY, "Nothing yet since HollowOS started.", theme.dim, theme.bg) end
+  else
   local names = s.names or {}
   local cnt = #names .. " gates"
   ui.text(w - #cnt, 5, cnt, theme.dim, theme.panel)
@@ -102,6 +117,7 @@ local function draw()
     end
   end
   if #names == 0 then ui.text(3, listY, "No addresses on the dialing computer.", theme.dim, theme.bg) end
+  end
 
   ui.fill(1, h, w, 1, theme.panel)
   local busy = s.dialing or s.open or s.incoming
@@ -110,6 +126,7 @@ local function draw()
     { id = "iris", label = "Iris", bg = colors.orange, fg = colors.black },
     { id = "close", label = "Close", bg = theme.err, fg = colors.white },
     { id = "abort", label = "Stop", bg = colors.yellow, fg = colors.black },
+    { id = "log", label = showLog and "Addresses" or "Log", bg = theme.bg, fg = theme.text },
     { id = "code", label = "Code", bg = theme.bg, fg = theme.text },
   }, w)
 end
@@ -126,6 +143,7 @@ local function act(id)
   elseif id == "close" then
     if ui.confirm("Close gate", "Shut down the wormhole?", "Close", true) then link.send("close") end
   elseif id == "abort" then link.send("abort")
+  elseif id == "log" then showLog = not showLog
   elseif id == "code" then setCode()
   end
 end
@@ -142,7 +160,7 @@ while true do
     else
       local id = ui.hitAny(btns, x, y)
       if id then act(id)
-      elseif y >= listY and y < listY + listH then sel = y - listY + 1 + scroll end
+      elseif not showLog and y >= listY and y < listY + listH then sel = y - listY + 1 + scroll end
     end
     draw()
   elseif e == "mouse_scroll" then

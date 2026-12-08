@@ -17,6 +17,7 @@ local BOARDS = {
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "power",    label = "Power",            minW = 24, minH = 10 },
+  { id = "overview", label = "Base overview",    minW = 44, minH = 15 },
   { id = "base",     label = "Clock and name",   minW = 16, minH = 5 },
 }
 local byId = {}
@@ -279,31 +280,67 @@ local function drawGate(w, h, scr)
   end
 end
 
-local function drawSecurity(w, h)
+local LOG_COL = { alert = theme.err, ok = theme.ok, info = theme.dim }
+
+local function drawSecurity(w, h, scr)
   title(w, "BASE SECURITY", clock())
   local sec = hollow.security
+  scr.hits = {}
   if not sec then bigRow(3, w, "STARTING", theme.text, theme.panel); return end
+  local big = h >= 14
+  local y
   if sec.locked then
-    bigRow(3, w, "LOCKDOWN", colors.white, tick and theme.err or theme.bg)
-    ui.center(6, ui.trunc(sec.reason or "", w - 2), theme.err, theme.bg)
+    if big then bigRow(3, w, "LOCKDOWN", colors.white, tick and theme.err or theme.bg)
+    else ui.fill(1, 2, w, 1, tick and theme.err or theme.bg); ui.center(2, "LOCKDOWN", colors.white, tick and theme.err or theme.bg) end
+    y = big and 6 or 3
+    ui.center(y, ui.trunc(sec.reason or "", w - 2), theme.err, theme.bg)
+    y = y + 2
   else
-    bigRow(3, w, "SECURE", colors.black, theme.ok)
+    if big then bigRow(3, w, "SECURE", colors.black, theme.ok) else ui.fill(1, 2, w, 1, theme.ok); ui.center(2, "SECURE", colors.black, theme.ok) end
+    y = big and 7 or 4
   end
-  local y = 8
+  -- sensors
   local sensors = cfg.security and cfg.security.sensors or {}
-  for i, s in ipairs(sensors) do
-    if y > h - 1 then break end
+  local bottom = h - 2
+  for i, sn in ipairs(sensors) do
+    if y > bottom then break end
     local on = sec.active[i]
     ui.text(2, y, "\7", on and theme.err or theme.ok, theme.bg)
-    ui.text(4, y, ui.trunc(s.name, w - 12), theme.text, theme.bg)
+    ui.text(4, y, ui.trunc(sn.name, w - 12), theme.text, theme.bg)
     local t = on and "TRIPPED" or "clear"
     ui.text(w - #t, y, t, on and theme.err or theme.dim, theme.bg)
     y = y + 1
   end
-  if #sensors == 0 then ui.text(2, y, "No sensors set up", theme.dim, theme.bg) end
-  local last = sec.log[#sec.log]
-  if last then
-    ui.text(2, h, ui.trunc(last.time .. "  " .. last.text, w - 2), theme.dim, theme.bg)
+  if #sensors == 0 then ui.text(2, y, "No sensors set up", theme.dim, theme.bg); y = y + 1 end
+  -- intruders
+  local a = hollow.automation
+  if a and #a.intruders > 0 and y <= bottom then
+    ui.text(2, y, ui.trunc("INTRUDER: " .. table.concat(a.intruders, ", "), w - 2), tick and theme.err or colors.white, theme.bg)
+    y = y + 1
+  end
+  -- recent events, newest first
+  y = y + 1
+  if y < bottom then
+    ui.text(2, y, "RECENT EVENTS", theme.dim, theme.bg)
+    y = y + 1
+    for i = #sec.log, 1, -1 do
+      if y > bottom then break end
+      local e = sec.log[i]
+      local t = e.time .. " "
+      ui.text(2, y, t, theme.dim, theme.bg)
+      ui.text(2 + #t, y, ui.trunc(e.text, w - 2 - #t), LOG_COL[e.kind] or theme.text, theme.bg)
+      y = y + 1
+    end
+  end
+  -- a lockdown button (lifting it still needs the password, on the computer)
+  ui.fill(1, h, w, 1, theme.panel)
+  if not sec.locked then
+    local armed = scr.armed and scr.armed.name == "lock" and os.clock() < scr.armed.untilT
+    local t = armed and " TAP AGAIN TO LOCK DOWN " or " LOCK DOWN "
+    ui.text(2, h, t, colors.white, armed and (tick and theme.err or colors.orange) or theme.err)
+    scr.hits[#scr.hits + 1] = { x1 = 2, x2 = 1 + #t, y = h, action = "sec_lock" }
+  else
+    ui.text(2, h, ui.trunc("Lift the lockdown on the computer", w - 2), theme.dim, theme.panel)
   end
 end
 
@@ -719,7 +756,105 @@ local function drawBase(w, h)
   if h >= 7 then ui.center(h, "Darkmoon Hollow", theme.accent, theme.bg) end
 end
 
-local DRAW = { gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+-- Base overview: a tile per system HollowOS can see. Tap a tile to show that board for a while.
+local function overviewTiles()
+  local t = {}
+  local function add(board, name, value, sub, bg, fg) t[#t + 1] = { board = board, name = name, value = value, sub = sub, bg = bg, fg = fg or colors.black } end
+  local g = hollow.sgc
+  if g and (g.state or g.err) then
+    local s = g.state
+    if not s then add("gate", "STARGATE", "NO LINK", nil, theme.panel, theme.text)
+    elseif s.destruct then add("gate", "STARGATE", "DESTRUCT", "T-" .. s.destruct, tick and theme.err or colors.orange, colors.white)
+    elseif s.incoming then add("gate", "STARGATE", "INCOMING", "iris " .. tostring(s.iris):lower(), tick and theme.err or theme.bg, colors.white)
+    elseif s.dialing then add("gate", "STARGATE", "DIALING", (s.locked or 0) .. "/" .. (s.total or "?") .. " chevrons", colors.yellow)
+    elseif s.open then add("gate", "STARGATE", "OPEN", "iris " .. tostring(s.iris):lower(), colors.lightBlue)
+    else add("gate", "STARGATE", "IDLE", "iris " .. tostring(s.iris):lower(), theme.panel, theme.text) end
+  end
+  local sec = hollow.security
+  if sec then
+    local n = cfg.security and cfg.security.sensors and #cfg.security.sensors or 0
+    if sec.locked then add("security", "SECURITY", "LOCKDOWN", nil, tick and theme.err or theme.bg, colors.white)
+    else add("security", "SECURITY", "SECURE", n .. " sensor" .. (n == 1 and "" or "s"), theme.ok) end
+  end
+  local pw = hollow.power
+  if pw and pw.capacity > 0 then
+    local f = pw.stored / pw.capacity
+    local rate = (pw.rate >= 0 and "+" or "-") .. fe(math.abs(pw.rate)) .. " FE/t"
+    add("power", "POWER", pct(f), rate, f < 0.15 and theme.err or (f < 0.4 and colors.yellow or theme.ok), f < 0.15 and colors.white or colors.black)
+  end
+  local rs = hollow.storage
+  if rs and not rs.err and rs.updated then
+    local low = 0
+    for _ in pairs(rs.low or {}) do low = low + 1 end
+    local used = (rs.total and rs.total > 0) and pct(rs.used / rs.total) .. " full" or (#rs.items .. " kinds")
+    if low > 0 then add("storage", "STORAGE", low .. " LOW", used, colors.orange)
+    else add("storage", "STORAGE", "OK", used, theme.panel, theme.text) end
+  end
+  local fr = hollow.fusion
+  if fr and fr.name and not fr.err then
+    if fr.scrammed then add("fusion", "FUSION", "SCRAM", nil, theme.err, colors.white)
+    elseif fr.ignited then add("fusion", "FUSION", "BURNING", fe(fr.production) .. " FE/t", theme.ok)
+    elseif fr.formed then add("fusion", "FUSION", "COLD", nil, theme.panel, theme.text) end
+  end
+  local col = hollow.colony
+  if col and col.name and not col.err then
+    if col.underRaid or col.underAttack then add("colony", "COLONY", "RAID!", nil, tick and theme.err or theme.bg, colors.white)
+    else
+      local hap = tonumber(col.happiness) or 0
+      add("colony", "COLONY", col.amount .. "/" .. col.max, #col.requests .. " request" .. (#col.requests == 1 and "" or "s"),
+        hap >= 7 and theme.ok or (hap >= 4 and colors.yellow or theme.err))
+    end
+  end
+  local a = hollow.automation
+  if a and cfg.intruders and cfg.intruders.enabled then
+    if #a.intruders > 0 then add("security", "INTRUDERS", tostring(#a.intruders), a.intruders[1], tick and theme.err or theme.bg, colors.white)
+    else add("security", "INTRUDERS", "NONE", "radius " .. cfg.intruders.radius, theme.panel, theme.text) end
+  end
+  local n = hollow.notices
+  if n then
+    local last = n.list[1]
+    add(nil, "ALERTS", n.unread > 0 and (n.unread .. " NEW") or "NONE", last and last.text or nil,
+      n.unread > 0 and colors.yellow or theme.panel, n.unread > 0 and colors.black or theme.text)
+  end
+  return t
+end
+
+local function drawOverview(w, h, scr)
+  local name = os.getComputerLabel() or "DARKMOON HOLLOW"
+  title(w, ui.trunc(name:upper(), w - 12), clock())
+  scr.hits = {}
+  local tiles = overviewTiles()
+  local gap = 1
+  local cols = math.max(1, math.min(#tiles, math.floor((w - 1) / 15)))
+  local tw = math.floor((w - 1 - gap * (cols - 1)) / cols)
+  local rowsN = math.ceil(#tiles / cols)
+  local th = math.max(3, math.min(5, math.floor((h - 2) / math.max(1, rowsN)) - 1))
+  for i, t in ipairs(tiles) do
+    local c = (i - 1) % cols
+    local rr = math.floor((i - 1) / cols)
+    local x = 2 + c * (tw + gap)
+    local y = 3 + rr * (th + 1)
+    if y + th - 1 > h then break end
+    ui.fill(x, y, tw, th, t.bg)
+    ui.text(x + 1, y, ui.trunc(t.name, tw - 2), t.fg == colors.white and colors.white or (t.bg == theme.panel and theme.dim or colors.black), t.bg)
+    local vy = y + math.floor((th - 1) / 2) + (th >= 4 and 0 or 0)
+    if th == 3 then vy = y + 1 end
+    ui.text(x + math.max(1, math.floor((tw - #t.value) / 2)), vy, ui.trunc(t.value, tw - 2), t.fg, t.bg)
+    if t.sub and th >= 3 and y + th - 1 > vy then
+      ui.text(x + 1, y + th - 1, ui.trunc(t.sub, tw - 2), t.bg == theme.panel and theme.dim or t.fg, t.bg)
+    end
+    if t.board then
+      for yy = y, y + th - 1 do scr.hits[#scr.hits + 1] = { x1 = x, x2 = x + tw - 1, y = yy, action = "open", value = t.board } end
+    end
+  end
+  if #tiles == 0 then
+    for i, l in ipairs(ui.wrap("Nothing to show yet: connect a Stargate link, sensors, batteries, an RS Bridge, a fusion reactor or a colony.", w - 2)) do
+      if 3 + i <= h then ui.text(2, 3 + i, l, theme.dim, theme.bg) end
+    end
+  end
+end
+
+local DRAW = { overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 
@@ -741,8 +876,17 @@ local function render(board, name, w, h, scr)
     ui.center(mid + 1, "(" .. w .. "x" .. h .. ")", theme.dim, theme.bg)
   else
     scr.hits = nil
-    local ok, err = pcall(DRAW[board], w, h, scr)
+    -- the overview's tiles open a system's board for a minute (or until BACK)
+    local sub = board == "overview" and scr.override and os.clock() < scr.override.untilT and scr.override.board
+    if not sub then scr.override = nil end
+    local ok, err = pcall(DRAW[sub or board], w, h, scr)
     if not ok then ui.text(1, 1, ui.trunc(tostring(err), w), theme.err, theme.bg) end
+    if sub then
+      scr.hits = scr.hits or {}
+      local b = " \17 BACK "
+      ui.text(w - #b + 1, 1, b, theme.onAccent, theme.accent)
+      scr.hits[#scr.hits + 1] = { x1 = w - #b + 1, x2 = w, y = 1, action = "back" }
+    end
   end
 end
 
@@ -898,11 +1042,21 @@ end
 -- A tap on a board: returns true if it hit something.
 local function touch(scr, x, y)
   scr.lastTouch = os.clock()
+  if scr.override then scr.override.untilT = os.clock() + 60 end
   for _, hit in ipairs(scr.hits or {}) do
     if y == hit.y and x >= hit.x1 and x <= hit.x2 then
       if hit.action == "prev" then scr.page = (scr.page or 1) - 1
       elseif hit.action == "next" then scr.page = (scr.page or 1) + 1
       elseif hit.action == "view" then scr.view, scr.page = hit.value, 1
+      elseif hit.action == "open" then scr.override, scr.page, scr.view = { board = hit.value, untilT = os.clock() + 60 }, 1, nil
+      elseif hit.action == "back" then scr.override, scr.page = nil, 1
+      elseif hit.action == "sec_lock" and hollow.security and not hollow.security.locked then
+        if scr.armed and scr.armed.name == "lock" and os.clock() < scr.armed.untilT then
+          scr.armed = nil
+          hollow.security.lock("Lock down button on a monitor")
+        else
+          scr.armed = { name = "lock", untilT = os.clock() + 5 }
+        end
       elseif hit.action:sub(1, 5) == "gate_" and hollow.sgc then
         local link = hollow.sgc
         if hit.action == "gate_pick" then

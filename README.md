@@ -1,4 +1,4 @@
-# HollowOS 1.11.0
+# HollowOS 1.12.0
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
@@ -61,7 +61,7 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Browser | A text web browser: address bar and search, clickable links, back, bookmarks, and saving pages or programs to /downloads. |
 | Colony | Your MineColonies colony: happiness, citizens, huts, work orders and requests, with requests filled from Refined Storage. |
 | Map | A live top-down map: players (with a Player Detector), waypoints and other HollowOS computers, with distances and directions. |
-| Stargate | Remote control for your Stargate Command dialing computer (`sgc.lua`): gate status, iris, power, address book, Dial, Iris, Close, Stop. |
+| Stargate | Remote control for your Stargate Command dialing computer (`sgc.lua`): gate status, iris, power, address book, Dial, Iris, Close, Stop, and a **Log** of recent gate activity. |
 | Security | Base lockdown over redstone: sensors, lockdown outputs, auto-lock on incoming wormholes, siren, and a log. |
 | Storage | Your Refined Storage network through an RS Bridge: search, export, craft, and a watch list with low-stock alerts. |
 | Fusion | Your Mekanism Fusion Reactor: status, output, plasma and casing temperature, fuel and coolant, injection rate, SCRAM, and auto-SCRAM safety. |
@@ -319,7 +319,15 @@ Use advanced monitors. Open **Monitors** and tap a monitor to choose what it sho
   the iris). Wide monitors show the address book and recent activity side by side.
 
   ![Stargate board](docs/preview-gate-board.png)
-- **Security status:** SECURE or a flashing LOCKDOWN, every sensor, and the latest event.
+- **Base overview:** a tile for each system this computer can see (Stargate, security,
+  intruders, power, storage, fusion, colony, alerts) with its state and colour at a glance. Tap a
+  tile to show that system's full board; it comes back to the overview after a minute untouched,
+  or tap **◄ BACK**.
+
+  ![Base overview](docs/preview-overview.png)
+- **Security status:** SECURE or a flashing LOCKDOWN, every sensor, any intruder, and the recent
+  events. **LOCK DOWN** on the bottom row (tap twice) locks the base from the monitor; lifting a
+  lockdown still needs the password on the computer.
 - **Storage:** RS energy and space used, then your watched items (♦, red when low) followed by
   everything else by amount. Tap the **◄ / ►** arrows on the bottom row to page through it;
   this works on wired and remote (HollowOS Display) monitors too.
