@@ -1,4 +1,4 @@
-# HollowOS 1.18.0
+# HollowOS 1.19.0
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
@@ -226,6 +226,25 @@ Power finds every energy storage attached to the computer, next to it or through
 The top shows the total stored, the net rate in FE/t and how long until it's full or empty; below
 that is each storage with its own bar and rate. When everything drops below 10% and is still
 draining, HollowOS raises an alert. There's a **Power** monitor board too.
+
+## Pocket computer (Advanced Ender Pocket Computer)
+
+![Base app on a pocket computer](docs/preview-pocket.png)
+
+Install HollowOS on a pocket computer with an **ender modem** (craft a pocket computer with an
+ender modem: the Advanced Ender Pocket Computer). Then open **Base**:
+
+1. On your base computer, open **Monitors > Set display code** and give it a wireless or ender
+   modem.
+2. On the pocket, enter the same code. It finds your base computer (and asks which one if
+   there are several).
+3. Tap the top-right of the pocket screen to pick what to show: any board (Base overview,
+   Stargate, Security, Power, Colony, World...) or **any app** on the base computer. Tap the
+   picture to use it.
+
+Ender modems reach any distance and other dimensions, as long as the base's chunk is loaded.
+The pocket also works with Shared alerts (Alerts > Share), Turtles and Chat like any HollowOS
+computer.
 
 ## Automation
 

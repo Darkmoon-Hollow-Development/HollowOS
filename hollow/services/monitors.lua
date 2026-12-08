@@ -1130,11 +1130,24 @@ local function onHello(id, msg)
     if not r then r = { id = id, mon = m.name }; remotes[key] = r; first = true end
     r.label = msg.label
     r.colour = m.colour
-    r.sizes = m.sizes or {}
+    local sizes = m.sizes or {}
+    if textutils.serialize(sizes) ~= textutils.serialize(r.sizes or {}) then
+      r.board = nil -- a new size: lay it out again
+    end
+    r.sizes = sizes
     r.seen = os.clock()
-    r.board = nil -- redraw everything
+    r.full = true -- send whole screens again
+    -- a pocket computer picks its own board (the Base app)
+    if type(m.want) == "string" and (byId[m.want] or appOf(m.want)) and m.want ~= "desktop" and m.want ~= "identify" then
+      if cfg.monitors[key] ~= m.want then cfg.monitors[key] = m.want; hollow.saveConfig(); r.board = nil end
+    end
   end
-  send(id, { type = "welcome", palette = theme.palette })
+  -- what a pocket can pick from
+  local boards, apps = {}, {}
+  for _, b in ipairs(BOARDS) do if b.id ~= "none" then boards[#boards + 1] = { id = b.id, label = b.label } end end
+  for _, a in ipairs(hollow.apps or {}) do if a.id ~= "monitors" then apps[#apps + 1] = { id = a.id, name = a.name } end end
+  send(id, { type = "welcome", palette = theme.palette, label = os.getComputerLabel() or ("Computer #" .. os.getComputerID()),
+    boards = boards, apps = apps })
   if first then os.queueEvent("hollow_monitors") end
 end
 
@@ -1155,7 +1168,9 @@ local function drawRemote()
             if z then return z[1], z[2] end
           end)
         end
-        local z = r.sizes[tostring(sc)] or { 20, 8 }
+        local z = r.sizes[tostring(sc)]
+        if not z then for _, any in pairs(r.sizes) do z = any; break end end
+        z = z or { 20, 8 }
         r.scale, r.w, r.h = sc, z[1], z[2]
         r.buf = offscreen(r.w, r.h)
         r.sent = {}
@@ -1263,6 +1278,11 @@ while true do
     fullTimer = os.startTimer(10)
   elseif e == "rednet_message" and c == PROTOCOL and type(b) == "table" then
     if b.type == "hello" then onHello(a, b)
+    elseif b.type == "find" then
+      -- a pocket looking for bases: answer if it has the right code
+      if cfg.displayCode and b.code == cfg.displayCode then
+        send(a, { type = "here", label = os.getComputerLabel() or ("Computer #" .. os.getComputerID()) })
+      end
     elseif b.type == "touch" and cfg.displayCode and b.code == cfg.displayCode then
       local r = remotes[remoteKey(a, tostring(b.mon))]
       if r and r.app then tapApp(r, tonumber(b.x) or 0, tonumber(b.y) or 0); drawRemote()

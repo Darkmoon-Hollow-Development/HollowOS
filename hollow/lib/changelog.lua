@@ -2,6 +2,19 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.19.0",
+    summary = "Advanced Ender Pocket Computer support: carry your base in your pocket.",
+    added = {
+      { "Base app", "On a pocket computer with an ender modem, Base connects to your base computer and shows any of its boards (overview, Stargate, security, power, colony...) or any of its apps, live. Tap to use them, from anywhere, even another dimension." },
+      { "Pick from the pocket", "Tap the top bar to switch what's shown, or to switch to another base computer if you have more than one." },
+      { "Display code", "Uses the base computer's display code (Monitors > Set display code), so only you can connect." },
+    },
+    changed = {
+      { "Remote displays", "Apps running on remote displays keep going between check-ins instead of restarting." },
+    },
+    removed = {},
+  },
+  {
     version = "1.18.0",
     summary = "Every app can run on a monitor, including apps added in later updates.",
     added = {

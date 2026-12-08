@@ -1,16 +1,16 @@
--- HollowOS 1.18.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.19.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.18.0"
+local VERSION = "1.19.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.18.0"
+local VERSION = "1.19.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -407,6 +407,7 @@ local apps = {
   { id = "redstone",  name = "Redstone",  icon = "Rd", bg = colors.red,       fg = colors.white },
   { id = "chat",      name = "Chat",      icon = "@",  bg = colors.lime,     fg = colors.black },
   { id = "chests",    name = "Chests",    icon = "[=", bg = colors.brown,     fg = colors.yellow },
+  { id = "base",      name = "Base",      icon = "<>", bg = colors.purple,    fg = colors.white },
   { id = "turtles",   name = "Turtles",   icon = "T>", bg = colors.green,     fg = colors.black },
   { id = "todo",      name = "To-do",     icon = "[x", bg = colors.lime,      fg = colors.black },
   { id = "world",     name = "World",     icon = "~*", bg = colors.lightBlue, fg = colors.black },
@@ -998,6 +999,197 @@ while true do
   end
 end
 ]] },
+  { path = "hollow/apps/base.lua", data = [=[
+-- HollowOS Base: your base's boards and apps on this computer, over an ender (or wireless) modem.
+-- Made for the Advanced Ender Pocket Computer: pick a board (overview, gate, security...) or any
+-- app on a base computer and use it here by tapping, wherever you are.
+-- The base computer needs a display code (its Monitors app > Set display code).
+local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
+cfg.remote = cfg.remote or {}
+local rc = cfg.remote
+local PROTOCOL = "hollow_display"
+local SCREEN = "pocket"
+local HELLO_EVERY = 8
+
+local W, H = term.getSize()
+local server, serverLabel = rc.base, nil
+local boards, apps = {}, {}
+local lastFrame = nil
+local status = "Looking for your base..."
+local found = {} -- id -> label (answers to "find")
+local view = window.create(term.current(), 1, 2, W, H - 1, true)
+
+local function openModems()
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "modem" and not rednet.isOpen(n) then pcall(rednet.open, n) end
+  end
+  return rednet.isOpen()
+end
+
+local function boardName(id)
+  if not id then return "Overview" end
+  local app = id:match("^app:(.+)$")
+  if app then for _, a in ipairs(apps) do if a.id == app then return a.name end end return app end
+  for _, b in ipairs(boards) do if b.id == id then return b.label end end
+  return id
+end
+
+local function bar()
+  ui.fill(1, 1, W, 1, theme.bar)
+  local left = server and (serverLabel or ("#" .. server)) or "Base"
+  ui.text(2, 1, ui.trunc(left, math.floor(W / 2) - 2), theme.moon, theme.bar)
+  local right = " " .. ui.trunc(boardName(rc.board), math.floor(W / 2)) .. " \31 "
+  ui.text(W - #right + 1, 1, right, theme.onAccent, theme.accent)
+  return { x = W - #right + 1, y = 1, w = #right, h = 1 }, { x = 1, y = 1, w = W - #right, h = 1 }
+end
+
+local pickBtn, baseBtn = nil, nil
+local function drawStatus(lines)
+  view.setBackgroundColor(theme.bg)
+  view.clear()
+  local prev = term.redirect(view)
+  local y = 2
+  for _, l in ipairs(lines) do
+    for _, w in ipairs(ui.wrap(l, W - 2)) do
+      if y <= H - 2 then ui.text(2, y, w, theme.dim, theme.bg) end
+      y = y + 1
+    end
+    y = y + 1
+  end
+  term.redirect(prev)
+end
+
+local function hello()
+  if not server then return end
+  rednet.send(server, { type = "hello", code = rc.code, label = os.getComputerLabel(),
+    screens = { { name = SCREEN, colour = term.isColour(), want = rc.board or "overview",
+      sizes = { ["1"] = { W, H - 1 }, ["0.5"] = { W, H - 1 } } } } }, PROTOCOL)
+end
+
+local function find()
+  found = {}
+  rednet.broadcast({ type = "find", code = rc.code }, PROTOCOL)
+end
+
+local function askCode()
+  local c = ui.prompt("Display code", "The display code set on your base computer (Monitors > Set display code):", rc.code or "", "*")
+  if c and c ~= "" then rc.code = c; hollow.saveConfig() end
+end
+
+local function pickBase()
+  local ids, opts = {}, {}
+  for id, label in pairs(found) do ids[#ids + 1] = id end
+  table.sort(ids)
+  for i, id in ipairs(ids) do opts[i] = found[id] .. "  (#" .. id .. ")" end
+  if #ids == 0 then return end
+  local i = #ids == 1 and 1 or ui.choose("Which base computer?", opts)
+  if i then
+    server, serverLabel = ids[i], found[ids[i]]
+    rc.base = server; hollow.saveConfig()
+    lastFrame = nil
+    hello()
+  end
+end
+
+local function pickBoard()
+  if #boards == 0 then return end
+  local opts, vals = {}, {}
+  for _, b in ipairs(boards) do opts[#opts + 1] = b.label; vals[#vals + 1] = b.id end
+  for _, a in ipairs(apps) do opts[#opts + 1] = "App: " .. a.name; vals[#vals + 1] = "app:" .. a.id end
+  opts[#opts + 1] = "Another base computer..."; vals[#vals + 1] = false
+  local i = ui.choose("Show on this pocket", opts)
+  if not i then return end
+  if vals[i] == false then
+    server = nil; rc.base = nil; hollow.saveConfig(); find(); return
+  end
+  rc.board = vals[i]; hollow.saveConfig()
+  hello()
+end
+
+-- start
+if not openModems() then
+  ui.clear(theme.bg); ui.header("Base")
+  for i, l in ipairs(ui.wrap("This needs a modem: an Advanced Ender Pocket Computer (a pocket computer crafted with an ender modem), or a wireless one for short range.", W - 3)) do
+    ui.text(2, 2 + i, l, theme.dim, theme.bg)
+  end
+  os.pullEvent("key")
+  return
+end
+if not rc.code then askCode() end
+if not rc.code then return end
+pickBtn, baseBtn = bar()
+drawStatus({ status })
+if server then hello() else find() end
+local helloTimer = os.startTimer(HELLO_EVERY)
+local findTimer = not server and os.startTimer(2) or nil
+
+while true do
+  local e, a, b, c, d = os.pullEvent()
+  if e == "rednet_message" and c == PROTOCOL and type(b) == "table" then
+    local from, msg = a, b
+    if msg.type == "here" then
+      found[from] = msg.label or ("#" .. from)
+    elseif msg.type == "denied" then
+      drawStatus({ "Your base said no: " .. tostring(msg.reason) .. ".", "Tap the top bar to enter the display code again." })
+      server = nil
+    elseif msg.type == "welcome" and from == server then
+      serverLabel = msg.label or serverLabel
+      boards, apps = msg.boards or boards, msg.apps or apps
+      if msg.palette then for col, hex in pairs(msg.palette) do pcall(term.setPaletteColour, tonumber(col) or col, hex) end end
+      pickBtn, baseBtn = bar()
+      if not lastFrame then drawStatus({ "Connected to " .. tostring(serverLabel) .. ".", "Waiting for the first picture..." }) end
+    elseif msg.type == "frame" and from == server and msg.mon == SCREEN then
+      lastFrame = os.clock()
+      if msg.clear then view.setBackgroundColor(theme.bg); view.clear() end
+      for y, row in pairs(msg.rows or {}) do
+        y = tonumber(y)
+        if y and y <= H - 1 and type(row) == "table" and row[1] then
+          view.setCursorPos(1, y)
+          pcall(view.blit, row[1], row[2], row[3])
+        end
+      end
+    end
+  elseif e == "timer" and a == findTimer then
+    findTimer = nil
+    if not server then
+      if next(found) then pickBase(); pickBtn, baseBtn = bar()
+      else
+        drawStatus({ "No base answered.", "On your base computer: Monitors > Set display code, and give it a wireless or ender modem. Then use the same code here (tap the top bar).", "Looking again..." })
+        find(); findTimer = os.startTimer(4)
+      end
+    end
+  elseif e == "timer" and a == helloTimer then
+    openModems()
+    if server then
+      hello()
+      if lastFrame and os.clock() - lastFrame > HELLO_EVERY * 3 then
+        drawStatus({ "Lost the base. Out of range, or its chunk isn't loaded?", "Still trying..." })
+        lastFrame = nil
+      end
+    end
+    helloTimer = os.startTimer(HELLO_EVERY)
+  elseif e == "mouse_click" then
+    if c == 1 then
+      if ui.hit(pickBtn, b, c) and server then pickBoard()
+      else
+        local i = ui.choose("Base", { "Change the display code", "Pick another base computer" })
+        if i == 1 then askCode(); server = nil; find(); findTimer = os.startTimer(2)
+        elseif i == 2 then server = nil; rc.base = nil; hollow.saveConfig(); find(); findTimer = os.startTimer(2) end
+      end
+      pickBtn, baseBtn = bar()
+      if server then lastFrame = nil; hello() end
+    elseif server then
+      -- a tap on the picture goes to the base
+      rednet.send(server, { type = "touch", code = rc.code, mon = SCREEN, x = b, y = c - 1 }, PROTOCOL)
+    end
+  elseif e == "term_resize" then
+    W, H = term.getSize()
+    view.reposition(1, 2, W, H - 1)
+    pickBtn, baseBtn = bar()
+    hello()
+  end
+end
+]=] },
   { path = "hollow/apps/browser.lua", data = [[
 -- HollowOS Browser: a text-mode web browser.
 -- Pages come in through ComputerCraft's http API, so what it can reach depends on the
@@ -4647,6 +4839,19 @@ end
 -- HollowOS changelog, newest first. Shown in the What's New app, and once after each update.
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
+  {
+    version = "1.19.0",
+    summary = "Advanced Ender Pocket Computer support: carry your base in your pocket.",
+    added = {
+      { "Base app", "On a pocket computer with an ender modem, Base connects to your base computer and shows any of its boards (overview, Stargate, security, power, colony...) or any of its apps, live. Tap to use them, from anywhere, even another dimension." },
+      { "Pick from the pocket", "Tap the top bar to switch what's shown, or to switch to another base computer if you have more than one." },
+      { "Display code", "Uses the base computer's display code (Monitors > Set display code), so only you can connect." },
+    },
+    changed = {
+      { "Remote displays", "Apps running on remote displays keep going between check-ins instead of restarting." },
+    },
+    removed = {},
+  },
   {
     version = "1.18.0",
     summary = "Every app can run on a monitor, including apps added in later updates.",
@@ -8437,11 +8642,24 @@ local function onHello(id, msg)
     if not r then r = { id = id, mon = m.name }; remotes[key] = r; first = true end
     r.label = msg.label
     r.colour = m.colour
-    r.sizes = m.sizes or {}
+    local sizes = m.sizes or {}
+    if textutils.serialize(sizes) ~= textutils.serialize(r.sizes or {}) then
+      r.board = nil -- a new size: lay it out again
+    end
+    r.sizes = sizes
     r.seen = os.clock()
-    r.board = nil -- redraw everything
+    r.full = true -- send whole screens again
+    -- a pocket computer picks its own board (the Base app)
+    if type(m.want) == "string" and (byId[m.want] or appOf(m.want)) and m.want ~= "desktop" and m.want ~= "identify" then
+      if cfg.monitors[key] ~= m.want then cfg.monitors[key] = m.want; hollow.saveConfig(); r.board = nil end
+    end
   end
-  send(id, { type = "welcome", palette = theme.palette })
+  -- what a pocket can pick from
+  local boards, apps = {}, {}
+  for _, b in ipairs(BOARDS) do if b.id ~= "none" then boards[#boards + 1] = { id = b.id, label = b.label } end end
+  for _, a in ipairs(hollow.apps or {}) do if a.id ~= "monitors" then apps[#apps + 1] = { id = a.id, name = a.name } end end
+  send(id, { type = "welcome", palette = theme.palette, label = os.getComputerLabel() or ("Computer #" .. os.getComputerID()),
+    boards = boards, apps = apps })
   if first then os.queueEvent("hollow_monitors") end
 end
 
@@ -8462,7 +8680,9 @@ local function drawRemote()
             if z then return z[1], z[2] end
           end)
         end
-        local z = r.sizes[tostring(sc)] or { 20, 8 }
+        local z = r.sizes[tostring(sc)]
+        if not z then for _, any in pairs(r.sizes) do z = any; break end end
+        z = z or { 20, 8 }
         r.scale, r.w, r.h = sc, z[1], z[2]
         r.buf = offscreen(r.w, r.h)
         r.sent = {}
@@ -8570,6 +8790,11 @@ while true do
     fullTimer = os.startTimer(10)
   elseif e == "rednet_message" and c == PROTOCOL and type(b) == "table" then
     if b.type == "hello" then onHello(a, b)
+    elseif b.type == "find" then
+      -- a pocket looking for bases: answer if it has the right code
+      if cfg.displayCode and b.code == cfg.displayCode then
+        send(a, { type = "here", label = os.getComputerLabel() or ("Computer #" .. os.getComputerID()) })
+      end
     elseif b.type == "touch" and cfg.displayCode and b.code == cfg.displayCode then
       local r = remotes[remoteKey(a, tostring(b.mon))]
       if r and r.app then tapApp(r, tonumber(b.x) or 0, tonumber(b.y) or 0); drawRemote()
