@@ -2,6 +2,15 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.23.2",
+    summary = "Hollywood stops flashing on monitors.",
+    added = {},
+    changed = {
+      { "Hollywood flashing", "Hollywood no longer flashes. When it rearranged its panes or a pane switched to something new, the pane sat blank for a moment before filling in. New panes now appear already full." },
+    },
+    removed = {},
+  },
+  {
     version = "1.23.1",
     summary = "No more flickering screens.",
     added = {},
