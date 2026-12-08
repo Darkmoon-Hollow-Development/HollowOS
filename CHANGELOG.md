@@ -6,6 +6,40 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.23.0
+
+### Summary
+
+A Radar app for Create: Radars: see every contact your radar picks up on a live scope, on the computer or a monitor, with alerts when something hostile shows up.
+
+### Added
+
+- **Radar**
+  - A round scope with north at the top, range rings and the sweep following your Radar Bearing's real angle. Contacts are lettered and coloured by type: P players, H hostiles, M mobs, a animals, S ships (Valkyrien Skies), * projectiles, C contraptions. Tap one to see its distance, direction, height, speed and coordinates.
+- **Contact list**
+  - List shows everything nearest first, with distance, direction and speed.
+- **Zoom and Show**
+  - Zoom x1, x2 or x4 into the middle of the scope; Show hides the types you don't care about (like items and animals).
+- **Radar alerts**
+  - A notice (and a Security log line) when a new hostile, player, projectile or ship comes into range. Players you've trusted in Security are left out, and Alerts picks which types count.
+- **Fire button**
+  - If a Create: Radars fire controller is connected, Fire starts every cannon (after you confirm) and CEASE FIRE stops them.
+- **Radar monitor board**
+  - Monitors > Radar puts the scope on a monitor, with a count of each type along the bottom.
+- **Overview tile**
+  - The Base overview board shows how many contacts there are, and flashes red when any are hostile.
+- **Automate triggers**
+  - Radar sees a hostile or projectile, Radar sees a player, and Radar sees a ship or contraption.
+
+### Changed
+
+- **Monitor picker**
+  - "An app (touch to use it)..." is now second in the list, so it's on the first page.
+
+### Removed
+
+- Nothing.
+
 ## 1.22.0
 
 ### Summary

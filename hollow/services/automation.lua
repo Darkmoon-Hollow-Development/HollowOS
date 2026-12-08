@@ -55,6 +55,9 @@ local WHEN = {
   day = "it's day",
   raid = "the colony is raided",
   intruder = "an intruder is near",
+  radar_hostile = "radar sees a hostile",
+  radar_player = "radar sees a player",
+  radar_ship = "radar sees a ship or contraption",
   raining = "it's raining",
   thunder = "there's a thunderstorm",
   clear = "the weather is clear",
@@ -122,6 +125,13 @@ local function check(w)
     return c ~= nil and (c.underRaid or c.underAttack) == true
   elseif k == "intruder" then
     return #auto.intruders > 0
+  elseif k == "radar_hostile" or k == "radar_player" or k == "radar_ship" then
+    local rd = hollow.radar
+    if not rd then return false end
+    local c = rd.counts or {}
+    if k == "radar_hostile" then return (c.HOSTILE or 0) + (c.PROJECTILE or 0) > 0 end
+    if k == "radar_player" then return (c.PLAYER or 0) > 0 end
+    return (c.VS2 or 0) + (c.CONTRAPTION or 0) > 0
   elseif k == "raining" or k == "thunder" or k == "clear" then
     local d
     for _, n in ipairs(peripheral.getNames()) do

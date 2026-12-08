@@ -70,6 +70,7 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Power | Every battery, energy cell and Mekanism induction matrix the computer can see: totals, charge or drain in FE/t, and time until full or empty. |
 | Automate | "When this, do that" rules for redstone, lockdowns and alerts, and intruder alerts from a Player Detector. |
 | Hollywood | Movie-style hacker screens: split panes of scrolling code, hex dumps, htop, the Matrix, logs, graphs and a radar. Great on a big monitor. |
+| Radar | Create: Radars on a live scope: players, hostiles, ships and projectiles by distance and direction, alerts, a contact list and a fire button for cannons. Works on monitors too. |
 | Images | Import pictures (drag a PNG onto the screen, or paste any picture's web address) and view them in colour; .bimg and .nfp too. |
 | Chests | Storage without Refined Storage: every chest and barrel on the wired network, searched together; **Get** pulls items into your output chest. |
 | Turtles | Every turtle running HollowOS with your share code: fuel, items, GPS position; drive it (pad or W A S D, Space, Shift), dig, refuel, or run excavate / tunnel / go / turn. |
@@ -321,6 +322,31 @@ private: anyone with it can post to that channel.
 password, waypoints, bookmarks, security setup, monitor boards and logs) to a floppy disk in a
 disk drive next to the computer. On another computer, put the disk in and choose **Restore from
 the disk**; it replaces that computer's settings and restarts. Note the password goes with it.
+
+## Radar (Create: Radars)
+
+The Radar app reads any Create: Radars radar connected to the computer and shows what it sees.
+
+1. Build a radar: a Radar Bearing with dishes on top (powered by Create rotation), or a stationary radar.
+2. Put the computer right next to the radar, or connect them with a wired modem (right-click the modem on the radar so it turns red).
+3. Open Radar. You need a Create: Radars version with ComputerCraft support.
+
+| Letter | Type |
+|---|---|
+| P | Player (named, if a Player Detector is connected too) |
+| H | Hostile mob |
+| M | Other mob |
+| a | Animal |
+| S | Ship (Valkyrien Skies) |
+| * | Projectile |
+| C | Create contraption |
+
+- Tap a contact to see its distance, direction, height, speed and coordinates.
+- **List** shows contacts nearest first. **Zoom** goes in x2 and x4. **Show** hides types.
+- **Alerts** picks which new contacts send a notice. Hostiles, players, projectiles and ships are on by default; players trusted in Security never alert.
+- If a fire controller is connected, **Fire** starts every cannon after you confirm, and **CEASE FIRE** stops them.
+- On a monitor: Monitors > pick the monitor > **Radar**.
+- Automate has three radar triggers (hostile, player, ship) you can use to lock down, sound an alarm or turn on redstone.
 
 ## Fusion reactor (Mekanism)
 

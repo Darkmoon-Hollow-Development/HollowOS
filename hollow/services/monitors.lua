@@ -17,6 +17,7 @@ local BOARDS = {
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "power",    label = "Power",            minW = 24, minH = 10 },
+  { id = "radar",    label = "Radar",            minW = 30, minH = 14 },
   { id = "world",    label = "World",            minW = 24, minH = 10 },
   { id = "overview", label = "Base overview",    minW = 44, minH = 15 },
   { id = "base",     label = "Clock and name",   minW = 16, minH = 5 },
@@ -814,6 +815,42 @@ local function drawBase(w, h)
   if h >= 7 then ui.center(h, "Darkmoon Hollow", theme.accent, theme.bg) end
 end
 
+-- Radar: the Create: Radars scope, with counts along the bottom.
+local radarScope = nil
+local function drawRadar(w, h)
+  local rd = hollow.radar
+  local n = rd and #rd.list or 0
+  title(w, "RADAR", clock())
+  if not rd or #rd.radars == 0 then
+    bigRow(3, w, "NO RADAR", theme.text, theme.panel)
+    for i, l in ipairs(ui.wrap("Connect a Create: Radars radar to this computer.", w - 2)) do
+      if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end
+    end
+    return
+  end
+  radarScope = radarScope or dofile("/hollow/lib/radarscope.lua")
+  local rc = cfg.radar or {}
+  local r1 = rd.radars[1]
+  radarScope.draw(1, 2, w, h - 2, { tracks = rd.list, range = (rd.range or 64) / (rc.zoom or 1),
+    sweep = r1 and r1.rotation, filter = rc.filter, theme = theme, ui = ui })
+  -- the counts
+  ui.fill(1, h, w, 1, theme.panel)
+  local x = 2
+  local hostile = (rd.counts.HOSTILE or 0) + (rd.counts.PROJECTILE or 0)
+  local head = n .. " CONTACT" .. (n == 1 and "" or "S")
+  ui.text(x, h, head, hostile > 0 and (tick and theme.err or colors.orange) or theme.ok, theme.panel)
+  x = x + #head + 2
+  for _, c in ipairs({ "PLAYER", "HOSTILE", "VS2", "PROJECTILE", "MOB", "ANIMAL" }) do
+    local k = rd.counts[c]
+    if k then
+      local t = radarScope.LETTERS[c] .. k
+      if x + #t > w then break end
+      ui.text(x, h, t, radarScope.COLOURS[c], theme.panel)
+      x = x + #t + 1
+    end
+  end
+end
+
 -- World: from an Environment Detector. Read every few seconds, not every frame (each read waits a tick).
 local worldCache = { at = -100 }
 local function worldData()
@@ -937,6 +974,13 @@ local function overviewTiles()
     if #a.intruders > 0 then add("security", "INTRUDERS", tostring(#a.intruders), a.intruders[1], tick and theme.err or theme.bg, colors.white)
     else add("security", "INTRUDERS", "NONE", "radius " .. cfg.intruders.radius, theme.panel, theme.text) end
   end
+  local rdr = hollow.radar
+  if rdr and #rdr.radars > 0 then
+    local n = #rdr.list
+    local bad = (rdr.counts.HOSTILE or 0) + (rdr.counts.PROJECTILE or 0)
+    if bad > 0 then add("radar", "RADAR", bad .. " HOSTILE", n .. " contacts", tick and theme.err or colors.orange, colors.white)
+    else add("radar", "RADAR", tostring(n), "contact" .. (n == 1 and "" or "s"), theme.panel, theme.text) end
+  end
   local wd = worldData()
   if wd then
     local t = os.time()
@@ -989,7 +1033,7 @@ local function drawOverview(w, h, scr)
   end
 end
 
-local DRAW = { world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+local DRAW = { radar = drawRadar, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 

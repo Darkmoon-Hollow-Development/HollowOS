@@ -1,16 +1,16 @@
--- HollowOS 1.22.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.23.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.22.0"
+local VERSION = "1.23.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.22.0"
+local VERSION = "1.23.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -423,6 +423,7 @@ local apps = {
   { id = "base",      name = "Base",      icon = "<>", bg = colors.purple,    fg = colors.white },
   { id = "turtles",   name = "Turtles",   icon = "T>", bg = colors.green,     fg = colors.black },
   { id = "todo",      name = "To-do",     icon = "[x", bg = colors.lime,      fg = colors.black },
+  { id = "radar",     name = "Radar",     icon = "(@", bg = colors.green,     fg = colors.black },
   { id = "world",     name = "World",     icon = "~*", bg = colors.lightBlue, fg = colors.black },
   { id = "timers",    name = "Timers",    icon = "(:", bg = colors.cyan,      fg = colors.black },
   { id = "calculator", name = "Calc",     icon = "+=", bg = colors.gray,      fg = colors.white },
@@ -571,6 +572,7 @@ local function main()
       { title = "Share", path = svc .. "share.lua" },
       { title = "Timers", path = svc .. "timers.lua" },
       { title = "Sounds", path = svc .. "sounds.lua" },
+      { title = "Radar", path = svc .. "radar.lua" },
       { title = "Turtle", path = svc .. "turtleagent.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
    }),
@@ -769,6 +771,9 @@ local WHENS = {
   { kind = "raid", label = "The colony is raided" },
   { kind = "power_below", label = "Power is below a %" },
   { kind = "power_above", label = "Power is above a %" },
+  { kind = "radar_hostile", label = "Radar sees a hostile or projectile" },
+  { kind = "radar_player", label = "Radar sees a player" },
+  { kind = "radar_ship", label = "Radar sees a ship or contraption" },
   { kind = "raining", label = "It's raining (Environment Detector)" },
   { kind = "thunder", label = "A thunderstorm (Environment Detector)" },
   { kind = "clear", label = "Clear weather (Environment Detector)" },
@@ -3630,6 +3635,7 @@ local rows, btns = {}, {}
 
 local CHOICES = {
   { id = "none", label = "Nothing" },
+  { id = "app", label = "An app (touch to use it)..." },
   { id = "gate", label = "Stargate status" },
   { id = "security", label = "Security status" },
   { id = "storage", label = "Storage (RS)" },
@@ -3639,8 +3645,8 @@ local CHOICES = {
   { id = "power", label = "Power" },
   { id = "overview", label = "Base overview" },
   { id = "world", label = "World" },
+  { id = "radar", label = "Radar" },
   { id = "base", label = "Clock and name" },
-  { id = "app", label = "An app (touch to use it)..." },
   { id = "desktop", label = "HollowOS desktop (touch)" },
 }
 local LABEL = {}
@@ -3964,6 +3970,171 @@ while true do
   local e, a = os.pullEvent()
   if e == "hollow_power" or e == "term_resize" then draw()
   elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw() end
+end
+]] },
+  { path = "hollow/apps/radar.lua", data = [[
+-- HollowOS Radar: Create: Radars on a scope. Contacts by type and distance, filters, alerts.
+local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
+local scope = dofile("/hollow/lib/radarscope.lua")
+local rd = hollow.radar
+cfg.radar = cfg.radar or {}
+local rc = cfg.radar
+rc.filter = rc.filter or {}
+rc.zoom = rc.zoom or 1
+
+local view = "scope"      -- "scope" or "list"
+local sel = nil           -- selected track id
+local scroll = 0
+local spots, rows, btns = {}, {}, {}
+local firing, fireNames = false, {}
+
+if not rd then
+  ui.clear(theme.bg); ui.header("Radar")
+  ui.text(2, 3, "The radar service isn't running.", theme.err, theme.bg)
+  os.pullEvent("key")
+  return
+end
+
+local DIRS = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
+local function dir(b) return DIRS[math.floor(((b or 0) + 22.5) / 45) % 8 + 1] end
+
+local function visible()
+  local out = {}
+  for _, t in ipairs(rd.list) do
+    if rc.filter[t.category] ~= false then out[#out + 1] = t end
+  end
+  return out
+end
+
+local function detail(t, x, y, w)
+  if not t then return end
+  ui.text(x, y, ui.trunc(t.label, w), scope.COLOURS[t.category] or theme.text, theme.bg)
+  ui.text(x, y + 1, ui.trunc(rd.CATEGORY_NAMES[t.category] or t.category, w), theme.dim, theme.bg)
+  ui.text(x, y + 2, ui.trunc(math.floor(t.dist) .. " m " .. dir(t.bearing), w), theme.text, theme.bg)
+  ui.text(x, y + 3, ui.trunc((t.height >= 0 and "+" or "") .. math.floor(t.height) .. " m high", w), theme.text, theme.bg)
+  ui.text(x, y + 4, ui.trunc(string.format("%.1f m/s", t.speed or 0), w), theme.text, theme.bg)
+  ui.text(x, y + 5, ui.trunc(math.floor(t.pos.x) .. " " .. math.floor(t.pos.y) .. " " .. math.floor(t.pos.z), w), theme.dim, theme.bg)
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  local n = #rd.list
+  ui.header("Radar", #rd.radars == 0 and "no radar" or (n .. " contact" .. (n == 1 and "" or "s")))
+  rows, spots = {}, {}
+  if #rd.radars == 0 then
+    local lines = ui.wrap("No Create: Radars radar is connected. Put the computer next to a Radar Bearing (with dishes) or a stationary radar, or connect it with a wired modem (right-click the modem so it turns red). This needs a Create: Radars version with ComputerCraft support.", w - 3)
+    for i, l in ipairs(lines) do ui.text(2, 2 + i, l, theme.dim, theme.bg) end
+  elseif view == "scope" then
+    local side = w >= 44 and 18 or 0
+    local r1 = rd.radars[1]
+    local range = (rd.range or 64) / rc.zoom
+    spots = scope.draw(1, 2, w - side, h - 2, { tracks = visible(), range = range, sweep = r1 and r1.rotation,
+      selected = sel, filter = rc.filter, theme = theme, ui = ui })
+    if side > 0 then
+      local x = w - side + 2
+      local y = 3
+      -- radar info
+      ui.text(x, y, ui.trunc(#rd.radars .. " radar" .. (#rd.radars == 1 and "" or "s"), side - 2), theme.moon, theme.bg)
+      if r1 and r1.dishes then ui.text(x, y + 1, ui.trunc(r1.dishes .. " dishes", side - 2), theme.dim, theme.bg) end
+      ui.text(x, y + 2, ui.trunc("range " .. math.floor(rd.range or 0) .. " m", side - 2), theme.dim, theme.bg)
+      y = y + 4
+      -- what's out there
+      for _, c in ipairs({ "PLAYER", "HOSTILE", "MOB", "ANIMAL", "VS2", "PROJECTILE", "CONTRAPTION", "ITEM", "MISC" }) do
+        local k = rd.counts[c]
+        if k and y < h - 8 then
+          ui.text(x, y, scope.LETTERS[c], scope.COLOURS[c], theme.bg)
+          ui.text(x + 2, y, ui.trunc(rd.CATEGORY_NAMES[c] .. " " .. k, side - 4), rc.filter[c] == false and theme.dim or theme.text, theme.bg)
+          y = y + 1
+        end
+      end
+      local t = sel and rd.tracks[sel]
+      if t then detail(t, x, h - 7, side - 2) end
+    end
+  else
+    -- list, nearest first
+    local list = visible()
+    local per = h - 3
+    scroll = math.max(0, math.min(scroll, math.max(0, #list - per)))
+    if #list == 0 then ui.text(2, 3, "Nothing in range.", theme.dim, theme.bg) end
+    for i = 1, per do
+      local t = list[i + scroll]
+      if not t then break end
+      local y = 2 + i
+      local on = sel == t.id
+      local bg = on and theme.accent or theme.bg
+      ui.fill(1, y, w, 1, bg)
+      ui.text(2, y, scope.LETTERS[t.category] or "?", scope.COLOURS[t.category] or theme.text, bg)
+      local right = math.floor(t.dist) .. "m " .. dir(t.bearing) .. "  " .. string.format("%.0f", t.speed) .. "m/s"
+      ui.text(4, y, ui.trunc(t.label, w - #right - 6), on and theme.onAccent or theme.text, bg)
+      ui.text(w - #right, y, right, on and theme.onAccent or theme.dim, bg)
+      rows[#rows + 1] = { id = t.id, x = 1, y = y, w = w, h = 1 }
+    end
+  end
+  ui.fill(1, h, w, 1, theme.panel)
+  local items = {
+    { id = "view", label = view == "scope" and "List" or "Scope" },
+    { id = "zoom", label = "Zoom x" .. rc.zoom, bg = theme.bar, fg = theme.text },
+    { id = "filter", label = "Show", bg = theme.bar, fg = theme.text },
+    { id = "alerts", label = "Alerts", bg = theme.bar, fg = theme.text },
+  }
+  -- Create: Radars fire controllers (cannons): one button to start and stop them all
+  local fire = {}
+  for _, wpn in ipairs(rd.weapons()) do if wpn.kind == "fire" then fire[#fire + 1] = wpn.name end end
+  if #fire > 0 then
+    local ok, on = pcall(peripheral.call, fire[1], "isPowered")
+    firing = ok and on or false
+    items[#items + 1] = { id = "fire", label = firing and "CEASE FIRE" or "Fire", bg = firing and theme.err or theme.bar, fg = colors.white }
+  end
+  fireNames = fire
+  btns = ui.buttonRow(2, h, items, w)
+end
+
+local CATS = { "PLAYER", "HOSTILE", "MOB", "ANIMAL", "VS2", "PROJECTILE", "CONTRAPTION", "ITEM", "MISC" }
+
+local function act(id)
+  if id == "fire" then
+    if not firing and not ui.confirm("Open fire?", "Every cannon on a fire controller starts firing.", "Fire", true) then return end
+    for _, n in ipairs(fireNames) do pcall(peripheral.call, n, firing and "fireOff" or "fireOn") end
+  elseif id == "view" then view = view == "scope" and "list" or "scope"; scroll = 0
+  elseif id == "zoom" then
+    rc.zoom = ({ [1] = 2, [2] = 4, [4] = 1 })[rc.zoom] or 1
+    hollow.saveConfig()
+  elseif id == "filter" or id == "alerts" then
+    local tbl = id == "filter" and rc.filter or rc.alerts
+    while true do
+      local opts = {}
+      for i, c in ipairs(CATS) do
+        local on
+        if id == "filter" then on = tbl[c] ~= false else on = tbl[c] == true end
+        opts[i] = rd.CATEGORY_NAMES[c] .. ": " .. (on and "on" or "off")
+      end
+      local i = ui.choose(id == "filter" and "Show on the scope" or "Alert when one appears", opts)
+      if not i then break end
+      local c = CATS[i]
+      if id == "filter" then tbl[c] = (tbl[c] == false) and nil or false
+      else tbl[c] = not tbl[c] end
+      hollow.saveConfig()
+    end
+  end
+end
+
+draw()
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "hollow_radar" or e == "term_resize" then draw()
+  elseif e == "mouse_click" then
+    local id = ui.hitAny(btns, x, y)
+    if id then act(id)
+    else
+      local hit = nil
+      for _, s in ipairs(spots) do if math.abs(s.x - x) <= 1 and s.y == y then hit = s.id end end
+      for _, r in ipairs(rows) do if ui.hit(r, x, y) then hit = r.id end end
+      sel = hit
+    end
+    draw()
+  elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw()
+  end
 end
 ]] },
   { path = "hollow/apps/redstone.lua", data = [[
@@ -5604,6 +5775,24 @@ end
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.23.0",
+    summary = "A Radar app for Create: Radars: see every contact your radar picks up on a live scope, on the computer or a monitor, with alerts when something hostile shows up.",
+    added = {
+      { "Radar", "A round scope with north at the top, range rings and the sweep following your Radar Bearing's real angle. Contacts are lettered and coloured by type: P players, H hostiles, M mobs, a animals, S ships (Valkyrien Skies), * projectiles, C contraptions. Tap one to see its distance, direction, height, speed and coordinates." },
+      { "Contact list", "List shows everything nearest first, with distance, direction and speed." },
+      { "Zoom and Show", "Zoom x1, x2 or x4 into the middle of the scope; Show hides the types you don't care about (like items and animals)." },
+      { "Radar alerts", "A notice (and a Security log line) when a new hostile, player, projectile or ship comes into range. Players you've trusted in Security are left out, and Alerts picks which types count." },
+      { "Fire button", "If a Create: Radars fire controller is connected, Fire starts every cannon (after you confirm) and CEASE FIRE stops them." },
+      { "Radar monitor board", "Monitors > Radar puts the scope on a monitor, with a count of each type along the bottom." },
+      { "Overview tile", "The Base overview board shows how many contacts there are, and flashes red when any are hostile." },
+      { "Automate triggers", "Radar sees a hostile or projectile, Radar sees a player, and Radar sees a ship or contraption." },
+    },
+    changed = {
+      { "Monitor picker", "\"An app (touch to use it)...\" is now second in the list, so it's on the first page." },
+    },
+    removed = {},
+  },
+  {
     version = "1.22.0",
     summary = "Hollywood: movie-style hacker technobabble for your screens, like the hollywood program for Linux terminals.",
     added = {
@@ -6899,6 +7088,86 @@ end
 
 return png
 ]=] },
+  { path = "hollow/lib/radarscope.lua", data = [[
+-- HollowOS radar scope: draws Create: Radars contacts on a round screen, north up.
+-- scope.draw(x, y, w, h, opts) draws on the current terminal and returns the blips' screen spots.
+-- opts: tracks (list), range (blocks), sweep (degrees, or nil to animate), selected (track id),
+--       filter ({ [category] = false } hides it), theme, ui.
+
+local scope = {}
+
+scope.COLOURS = {
+  PLAYER = colors.white, HOSTILE = colors.red, MOB = colors.orange, ANIMAL = colors.lime,
+  VS2 = colors.cyan, PROJECTILE = colors.yellow, CONTRAPTION = colors.magenta, ITEM = colors.lightGray, MISC = colors.gray,
+}
+scope.LETTERS = {
+  PLAYER = "P", HOSTILE = "H", MOB = "M", ANIMAL = "a", VS2 = "S", PROJECTILE = "*", CONTRAPTION = "C", ITEM = ".", MISC = "?",
+}
+
+local animated = 0
+
+function scope.draw(x0, y0, w, h, opts)
+  local theme, ui = opts.theme, opts.ui
+  local bg = colors.black
+  ui.fill(x0, y0, w, h, bg)
+  -- characters are about 2:3, so the circle is wider in characters than it is tall
+  local ry = (h - 1) / 2
+  local rx = math.min((w - 1) / 2, ry * 1.5)
+  ry = rx / 1.5
+  local cx, cy = x0 + (w - 1) / 2, y0 + (h - 1) / 2
+  local range = math.max(1, opts.range or 64)
+  local function put(px, py, ch, fg)
+    px, py = math.floor(px + 0.5), math.floor(py + 0.5)
+    if px >= x0 and px < x0 + w and py >= y0 and py < y0 + h then ui.text(px, py, ch, fg, bg) end
+  end
+  -- rings at a third, two thirds and the full range
+  for _, k in ipairs({ 1 / 3, 2 / 3, 1 }) do
+    local steps = math.max(24, math.floor(rx * k * 8))
+    for s = 0, steps - 1 do
+      local a = s / steps * math.pi * 2
+      put(cx + math.sin(a) * rx * k, cy - math.cos(a) * ry * k, ".", colors.green)
+    end
+  end
+  -- cross hairs
+  for i = -math.floor(rx), math.floor(rx) do if i ~= 0 then put(cx + i, cy, "-", colors.gray) end end
+  for i = -math.floor(ry), math.floor(ry) do if i ~= 0 then put(cx, cy + i, "|", colors.gray) end end
+  put(cx, cy - ry, "N", colors.lime)
+  put(cx + rx, cy, "E", colors.green); put(cx, cy + ry, "S", colors.green); put(cx - rx, cy, "W", colors.green)
+  -- the sweep: the radar's real angle if it has one, or a turning line
+  local sweep = opts.sweep
+  if not sweep then animated = (animated + 9) % 360; sweep = animated end
+  local sa = math.rad(sweep)
+  for s = 1, math.floor(rx) do
+    local f = s / rx
+    put(cx + math.sin(sa) * rx * f, cy - math.cos(sa) * ry * f, s % 2 == 0 and "+" or "\7", colors.lime)
+  end
+  put(cx, cy, "@", colors.white)
+  -- range labels
+  local lbl = math.floor(range) .. "m"
+  if w > #lbl + 2 then ui.text(x0 + w - #lbl, y0 + h - 1, lbl, colors.green, bg) end
+  -- contacts
+  local spots = {}
+  for _, t in ipairs(opts.tracks or {}) do
+    if not (opts.filter and opts.filter[t.category] == false) and t.dist then
+      local f = math.min(1, t.dist / range)
+      local a = math.rad(t.bearing or 0)
+      local px, py = cx + math.sin(a) * rx * f, cy - math.cos(a) * ry * f
+      local sel = opts.selected == t.id
+      local col = scope.COLOURS[t.category] or colors.white
+      local ch = scope.LETTERS[t.category] or "?"
+      px, py = math.floor(px + 0.5), math.floor(py + 0.5)
+      if px >= x0 and px < x0 + w and py >= y0 and py < y0 + h then
+        if sel then ui.text(px, py, ch, colors.black, col)
+        else ui.text(px, py, ch, col, bg) end
+        spots[#spots + 1] = { id = t.id, x = px, y = py }
+      end
+    end
+  end
+  return spots
+end
+
+return scope
+]] },
   { path = "hollow/lib/sha256.lua", data = [[
 -- Pure-Lua SHA-256 (uses CC: Tweaked's bit32). Used to store passwords as salted hashes.
 
@@ -8059,6 +8328,9 @@ local WHEN = {
   day = "it's day",
   raid = "the colony is raided",
   intruder = "an intruder is near",
+  radar_hostile = "radar sees a hostile",
+  radar_player = "radar sees a player",
+  radar_ship = "radar sees a ship or contraption",
   raining = "it's raining",
   thunder = "there's a thunderstorm",
   clear = "the weather is clear",
@@ -8126,6 +8398,13 @@ local function check(w)
     return c ~= nil and (c.underRaid or c.underAttack) == true
   elseif k == "intruder" then
     return #auto.intruders > 0
+  elseif k == "radar_hostile" or k == "radar_player" or k == "radar_ship" then
+    local rd = hollow.radar
+    if not rd then return false end
+    local c = rd.counts or {}
+    if k == "radar_hostile" then return (c.HOSTILE or 0) + (c.PROJECTILE or 0) > 0 end
+    if k == "radar_player" then return (c.PLAYER or 0) > 0 end
+    return (c.VS2 or 0) + (c.CONTRAPTION or 0) > 0
   elseif k == "raining" or k == "thunder" or k == "clear" then
     local d
     for _, n in ipairs(peripheral.getNames()) do
@@ -8935,6 +9214,7 @@ local BOARDS = {
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "power",    label = "Power",            minW = 24, minH = 10 },
+  { id = "radar",    label = "Radar",            minW = 30, minH = 14 },
   { id = "world",    label = "World",            minW = 24, minH = 10 },
   { id = "overview", label = "Base overview",    minW = 44, minH = 15 },
   { id = "base",     label = "Clock and name",   minW = 16, minH = 5 },
@@ -9732,6 +10012,42 @@ local function drawBase(w, h)
   if h >= 7 then ui.center(h, "Darkmoon Hollow", theme.accent, theme.bg) end
 end
 
+-- Radar: the Create: Radars scope, with counts along the bottom.
+local radarScope = nil
+local function drawRadar(w, h)
+  local rd = hollow.radar
+  local n = rd and #rd.list or 0
+  title(w, "RADAR", clock())
+  if not rd or #rd.radars == 0 then
+    bigRow(3, w, "NO RADAR", theme.text, theme.panel)
+    for i, l in ipairs(ui.wrap("Connect a Create: Radars radar to this computer.", w - 2)) do
+      if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end
+    end
+    return
+  end
+  radarScope = radarScope or dofile("/hollow/lib/radarscope.lua")
+  local rc = cfg.radar or {}
+  local r1 = rd.radars[1]
+  radarScope.draw(1, 2, w, h - 2, { tracks = rd.list, range = (rd.range or 64) / (rc.zoom or 1),
+    sweep = r1 and r1.rotation, filter = rc.filter, theme = theme, ui = ui })
+  -- the counts
+  ui.fill(1, h, w, 1, theme.panel)
+  local x = 2
+  local hostile = (rd.counts.HOSTILE or 0) + (rd.counts.PROJECTILE or 0)
+  local head = n .. " CONTACT" .. (n == 1 and "" or "S")
+  ui.text(x, h, head, hostile > 0 and (tick and theme.err or colors.orange) or theme.ok, theme.panel)
+  x = x + #head + 2
+  for _, c in ipairs({ "PLAYER", "HOSTILE", "VS2", "PROJECTILE", "MOB", "ANIMAL" }) do
+    local k = rd.counts[c]
+    if k then
+      local t = radarScope.LETTERS[c] .. k
+      if x + #t > w then break end
+      ui.text(x, h, t, radarScope.COLOURS[c], theme.panel)
+      x = x + #t + 1
+    end
+  end
+end
+
 -- World: from an Environment Detector. Read every few seconds, not every frame (each read waits a tick).
 local worldCache = { at = -100 }
 local function worldData()
@@ -9855,6 +10171,13 @@ local function overviewTiles()
     if #a.intruders > 0 then add("security", "INTRUDERS", tostring(#a.intruders), a.intruders[1], tick and theme.err or theme.bg, colors.white)
     else add("security", "INTRUDERS", "NONE", "radius " .. cfg.intruders.radius, theme.panel, theme.text) end
   end
+  local rdr = hollow.radar
+  if rdr and #rdr.radars > 0 then
+    local n = #rdr.list
+    local bad = (rdr.counts.HOSTILE or 0) + (rdr.counts.PROJECTILE or 0)
+    if bad > 0 then add("radar", "RADAR", bad .. " HOSTILE", n .. " contacts", tick and theme.err or colors.orange, colors.white)
+    else add("radar", "RADAR", tostring(n), "contact" .. (n == 1 and "" or "s"), theme.panel, theme.text) end
+  end
   local wd = worldData()
   if wd then
     local t = os.time()
@@ -9907,7 +10230,7 @@ local function drawOverview(w, h, scr)
   end
 end
 
-local DRAW = { world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+local DRAW = { radar = drawRadar, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 
@@ -10421,6 +10744,183 @@ while true do
     timer = os.startTimer(POLL)
   elseif e == "peripheral" or e == "peripheral_detach" then
     refresh()
+  end
+end
+]] },
+  { path = "hollow/services/radar.lua", data = [[
+-- HollowOS service: Create: Radars.
+-- Reads every radar connected to this computer (Radar Bearing with dishes, stationary or plane
+-- radars: anything with getTracks + getRange) and merges what they see. Alerts when something new
+-- that matters shows up: hostile mobs, other players, projectiles, ships and contraptions.
+--
+-- A track (from the mod): position {x,y,z}, velocity {x,y,z}, category (PLAYER, MOB, HOSTILE,
+-- ANIMAL, VS2, PROJECTILE, CONTRAPTION, ITEM, MISC), id, scannedTime, entityType ("entity.minecraft.zombie").
+
+local POLL = 0.5
+local FORGET = 4      -- seconds before a track that stopped showing up is dropped
+
+local cfg = hollow.config
+cfg.radar = cfg.radar or {}
+local rc = cfg.radar
+if rc.alerts == nil then rc.alerts = { HOSTILE = true, PLAYER = true, PROJECTILE = true, VS2 = true, CONTRAPTION = false } end
+
+local rd = { radars = {}, tracks = {}, list = {}, counts = {}, updated = nil, origin = nil }
+hollow.radar = rd
+
+local function has(methods, m) for _, x in ipairs(methods) do if x == m then return true end end end
+
+local NAMES = {
+  PLAYER = "Player", MOB = "Mob", HOSTILE = "Hostile", ANIMAL = "Animal", VS2 = "Ship",
+  PROJECTILE = "Projectile", CONTRAPTION = "Contraption", ITEM = "Item", MISC = "Other",
+}
+rd.CATEGORY_NAMES = NAMES
+
+-- "entity.minecraft.zombie" -> "Zombie"
+function rd.prettyType(t)
+  t = tostring(t or "")
+  local last = t:match("([%w_]+)$") or t
+  last = last:gsub("_", " ")
+  return (last:gsub("(%a)([%w']*)", function(a, b) return a:upper() .. b end))
+end
+
+local function findRadars()
+  local list = {}
+  for _, n in ipairs(peripheral.getNames()) do
+    local m = peripheral.getMethods(n) or {}
+    if has(m, "getTracks") and has(m, "getRange") then
+      list[#list + 1] = { name = n, bearing = has(m, "getDishCount"), methods = m }
+    end
+  end
+  return list
+end
+
+-- names for player tracks, from a Player Detector if there is one
+local function playerNames()
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "playerDetector" then
+      local ok, online = pcall(peripheral.call, n, "getOnlinePlayers")
+      if ok and type(online) == "table" then
+        local out = {}
+        for _, p in ipairs(online) do
+          local ok2, pos = pcall(peripheral.call, n, "getPlayerPos", p)
+          if ok2 and type(pos) == "table" and pos.x then out[#out + 1] = { name = p, x = pos.x, y = pos.y, z = pos.z } end
+        end
+        return out
+      end
+    end
+  end
+  return {}
+end
+
+local seenBefore = {} -- id -> true once alerted
+
+local function trusted(name)
+  if not name then return false end
+  if cfg.user and cfg.user:lower() == name:lower() then return true end
+  for _, t in ipairs((cfg.intruders and cfg.intruders.trusted) or {}) do if t:lower() == name:lower() then return true end end
+  return false
+end
+
+local function poll()
+  local radars = findRadars()
+  local now = os.clock()
+  local players = nil
+  for _, r in ipairs(radars) do
+    local function call(m, ...) local ok, v = pcall(peripheral.call, r.name, m, ...); if ok then return v end end
+    r.range = tonumber(call("getRange")) or 0
+    r.pos = call("getPosition")
+    if r.bearing then
+      r.rotation = tonumber(call("getRotation"))
+      r.speed = tonumber(call("getRotationSpeed"))
+      r.dishes = tonumber(call("getDishCount"))
+    end
+    local tracks = call("getTracks")
+    r.count = type(tracks) == "table" and #tracks or 0
+    for _, t in ipairs(type(tracks) == "table" and tracks or {}) do
+      if type(t) == "table" and t.id and type(t.position) == "table" then
+        local e = rd.tracks[t.id] or {}
+        e.id, e.category, e.entityType = t.id, tostring(t.category or "MISC"), t.entityType
+        e.pos, e.vel = t.position, t.velocity or { x = 0, y = 0, z = 0 }
+        e.seen, e.radar = now, r.name
+        e.label = rd.prettyType(t.entityType)
+        if e.category == "PLAYER" and not e.player then
+          players = players or playerNames()
+          for _, p in ipairs(players) do
+            local dx, dy, dz = p.x - e.pos.x, p.y - e.pos.y, p.z - e.pos.z
+            if dx * dx + dy * dy + dz * dz < 9 then e.player = p.name end
+          end
+        end
+        if e.player then e.label = e.player end
+        rd.tracks[t.id] = e
+      end
+    end
+  end
+  rd.radars = radars
+  -- the centre of the scope: the first radar (or the one with the longest range)
+  table.sort(radars, function(a, b) return (a.range or 0) > (b.range or 0) end)
+  rd.origin = radars[1] and radars[1].pos or rd.origin
+  rd.range = radars[1] and radars[1].range or 0
+  -- drop old tracks, count, list nearest first
+  local list, counts, fresh = {}, {}, {}
+  local o = rd.origin or { x = 0, y = 0, z = 0 }
+  for id, e in pairs(rd.tracks) do
+    if now - e.seen > FORGET then rd.tracks[id] = nil
+    else
+      local dx, dz = e.pos.x - o.x, e.pos.z - o.z
+      e.dist = math.sqrt(dx * dx + dz * dz)
+      e.bearing = (math.deg((math.atan2 or math.atan)(dx, -dz)) + 360) % 360 -- 0 = north, 90 = east
+      e.height = e.pos.y - (o.y or 0)
+      e.speed = math.sqrt((e.vel.x or 0) ^ 2 + (e.vel.y or 0) ^ 2 + (e.vel.z or 0) ^ 2) * 20 -- blocks per second
+      list[#list + 1] = e
+      counts[e.category] = (counts[e.category] or 0) + 1
+      -- alert once per contact
+      if rc.alerts[e.category] and not seenBefore[id] and not (e.category == "PLAYER" and trusted(e.player)) then
+        seenBefore[id] = true
+        fresh[#fresh + 1] = e
+      end
+    end
+  end
+  -- one alert for everything new this time round
+  if #fresh > 0 then
+    table.sort(fresh, function(a, b) return a.dist < b.dist end)
+    local dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
+    local e = fresh[1]
+    local dir = dirs[math.floor((e.bearing + 22.5) / 45) % 8 + 1]
+    local text = "Radar: " .. (NAMES[e.category] or e.category) .. " " .. e.label .. ", " .. math.floor(e.dist) .. " m " .. dir
+    if #fresh > 1 then text = text .. " (+" .. (#fresh - 1) .. " more)" end
+    local bad = false
+    for _, f in ipairs(fresh) do if f.category == "HOSTILE" or f.category == "PROJECTILE" or f.category == "PLAYER" then bad = true end end
+    hollow.notify(text, 6)
+    if hollow.security then pcall(hollow.security.addLog, text, bad and "alert" or "info") end
+  end
+  for id in pairs(seenBefore) do if not rd.tracks[id] then seenBefore[id] = nil end end
+  table.sort(list, function(a, b) return a.dist < b.dist end)
+  rd.list, rd.counts = list, counts
+  rd.updated = now
+  os.queueEvent("hollow_radar")
+end
+
+-- Weapons: yaw / pitch / fire controllers, if any are connected
+function rd.weapons()
+  local out = {}
+  for _, n in ipairs(peripheral.getNames()) do
+    local m = peripheral.getMethods(n) or {}
+    if has(m, "fireOn") then out[#out + 1] = { name = n, kind = "fire" }
+    elseif has(m, "setAngle") and has(m, "stopAuto") then
+      local kind = (peripheral.hasType(n, "create_radar:pitch_controller") and "pitch")
+        or (peripheral.hasType(n, "create_radar:yaw_controller") and "yaw") or "aim"
+      out[#out + 1] = { name = n, kind = kind }
+    end
+  end
+  return out
+end
+
+local timer = os.startTimer(0.2)
+while true do
+  local e, a = os.pullEvent()
+  if e == "timer" and a == timer then
+    pcall(poll)
+    timer = os.startTimer(POLL)
   end
 end
 ]] },

@@ -6,6 +6,7 @@ local rows, btns = {}, {}
 
 local CHOICES = {
   { id = "none", label = "Nothing" },
+  { id = "app", label = "An app (touch to use it)..." },
   { id = "gate", label = "Stargate status" },
   { id = "security", label = "Security status" },
   { id = "storage", label = "Storage (RS)" },
@@ -15,8 +16,8 @@ local CHOICES = {
   { id = "power", label = "Power" },
   { id = "overview", label = "Base overview" },
   { id = "world", label = "World" },
+  { id = "radar", label = "Radar" },
   { id = "base", label = "Clock and name" },
-  { id = "app", label = "An app (touch to use it)..." },
   { id = "desktop", label = "HollowOS desktop (touch)" },
 }
 local LABEL = {}

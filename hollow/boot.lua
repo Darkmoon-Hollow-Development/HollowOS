@@ -2,7 +2,7 @@
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.22.0"
+local VERSION = "1.23.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -415,6 +415,7 @@ local apps = {
   { id = "base",      name = "Base",      icon = "<>", bg = colors.purple,    fg = colors.white },
   { id = "turtles",   name = "Turtles",   icon = "T>", bg = colors.green,     fg = colors.black },
   { id = "todo",      name = "To-do",     icon = "[x", bg = colors.lime,      fg = colors.black },
+  { id = "radar",     name = "Radar",     icon = "(@", bg = colors.green,     fg = colors.black },
   { id = "world",     name = "World",     icon = "~*", bg = colors.lightBlue, fg = colors.black },
   { id = "timers",    name = "Timers",    icon = "(:", bg = colors.cyan,      fg = colors.black },
   { id = "calculator", name = "Calc",     icon = "+=", bg = colors.gray,      fg = colors.white },
@@ -563,6 +564,7 @@ local function main()
       { title = "Share", path = svc .. "share.lua" },
       { title = "Timers", path = svc .. "timers.lua" },
       { title = "Sounds", path = svc .. "sounds.lua" },
+      { title = "Radar", path = svc .. "radar.lua" },
       { title = "Turtle", path = svc .. "turtleagent.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
    }),
