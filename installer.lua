@@ -1,16 +1,16 @@
--- HollowOS 1.20.1 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.20.2 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.20.1"
+local VERSION = "1.20.2"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.20.1"
+local VERSION = "1.20.2"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -4891,6 +4891,15 @@ end
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.20.2",
+    summary = "Tapping LIFT LOCKDOWN without a monitor PIN now explains itself on the whole screen.",
+    added = {},
+    changed = {
+      { "No PIN set", "Instead of a small line of text, the board shows NO PIN SET and where to set one. Tap OK to go back." },
+    },
+    removed = {},
+  },
+  {
     version = "1.20.1",
     summary = "The LIFT LOCKDOWN button always shows on the Security board during a lockdown.",
     added = {},
@@ -7884,6 +7893,18 @@ local function drawPinPad(w, h, scr)
   local pad = scr.pinPad
   ui.fill(1, 2, w, h - 1, theme.bg)
   local now = os.clock()
+  if pad.noPin then
+    -- no PIN yet: say so plainly, full screen
+    if h >= 14 then bigRow(3, w, "NO PIN SET", colors.black, colors.yellow)
+    else ui.fill(1, 2, w, 1, colors.yellow); ui.center(2, "NO PIN SET", colors.black, colors.yellow) end
+    local y = h >= 14 and 7 or 4
+    local lines = ui.wrap("To lift a lockdown here, first set a monitor PIN on the computer this monitor is connected to: open Security, then Options, then Monitor PIN (lift lockdown). Or lift it in the Security app on that computer.", w - 2)
+    for i, l in ipairs(lines) do if y + i - 1 <= h - 2 then ui.text(2, y + i - 1, l, theme.text, theme.bg) end end
+    ui.fill(1, h, w, 1, theme.panel)
+    ui.text(2, h, " OK ", colors.black, theme.ok)
+    for yy = 2, h do scr.hits[#scr.hits + 1] = { x1 = 1, x2 = w, y = yy, action = "pin_cancel" } end
+    return
+  end
   local locked = pad.blockedUntil and now < pad.blockedUntil
   local msg = locked and ("Too many tries: wait " .. math.ceil(pad.blockedUntil - now) .. "s")
     or (pad.msg and now < (pad.msgUntil or 0) and pad.msg) or "ENTER PIN TO LIFT LOCKDOWN"
@@ -8860,9 +8881,7 @@ local function touch(scr, x, y)
         if hollow.security.hasPin and hollow.security.hasPin() then
           scr.pinPad = { entry = "", touched = os.clock(), tries = 0 }
         else
-          local mw = scr.w or 30
-          scr.flash = { text = mw >= 50 and "No PIN yet: on the computer, Security > Options > Monitor PIN"
-            or (mw >= 34 and "Set a PIN: Security > Options" or "PIN: Security > Options"), ok = false, untilT = os.clock() + 6 }
+          scr.pinPad = { noPin = true, touched = os.clock() }
         end
       elseif hit.action == "pin_cancel" then
         scr.pinPad = nil

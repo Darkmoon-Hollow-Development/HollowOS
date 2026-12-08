@@ -6,6 +6,25 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.20.2
+
+### Summary
+
+Tapping LIFT LOCKDOWN without a monitor PIN now explains itself on the whole screen.
+
+### Added
+
+- Nothing.
+
+### Changed
+
+- **No PIN set**
+  - Instead of a small line of text, the board shows NO PIN SET and where to set one. Tap OK to go back.
+
+### Removed
+
+- Nothing.
+
 ## 1.20.1
 
 ### Summary

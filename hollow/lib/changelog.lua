@@ -2,6 +2,15 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.20.2",
+    summary = "Tapping LIFT LOCKDOWN without a monitor PIN now explains itself on the whole screen.",
+    added = {},
+    changed = {
+      { "No PIN set", "Instead of a small line of text, the board shows NO PIN SET and where to set one. Tap OK to go back." },
+    },
+    removed = {},
+  },
+  {
     version = "1.20.1",
     summary = "The LIFT LOCKDOWN button always shows on the Security board during a lockdown.",
     added = {},
