@@ -2,6 +2,19 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.21.1",
+    summary = "Better-looking pictures in Images: smoother gradients, better colours, and all 16 colours on the computer too.",
+    added = {
+      { "Smooth (dithering)", "Mixes neighbouring colours in tiny patterns so skies, shading and photos look smooth instead of striped. Auto turns it on for photos and off for drawings and pixel art; the Smooth button sets it on or off yourself." },
+      { "Colours button", "Colours: 16 gives the picture every colour (the top bar changes colour while you look); Colours: 12 keeps the top bar's own colours." },
+    },
+    changed = {
+      { "Colour picking", "Each picture's 16 colours are fine-tuned to match it more closely." },
+      { "Default", "Pictures now use all 16 colours on the computer by default." },
+    },
+    removed = {},
+  },
+  {
     version = "1.21.0",
     summary = "An Images app: import pictures and look at them, in colour, on the computer or a monitor.",
     added = {
