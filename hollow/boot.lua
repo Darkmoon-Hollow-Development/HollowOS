@@ -2,7 +2,7 @@
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.16.0"
+local VERSION = "1.17.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -70,7 +70,7 @@ local ROLES = {
   -- users: everything except changing the computer itself
   user = { settings = false, terminal = false, lua = false, automation = false, monitors = false, devices = false, redstone = false },
   -- guests: only harmless apps
-  guest = { map = true, world = true, chat = true, calculator = true, timers = true, whatsnew = true, alerts = true, notes = true, browser = true },
+  guest = { map = true, world = true, todo = true, chat = true, calculator = true, timers = true, whatsnew = true, alerts = true, notes = true, browser = true },
 }
 local current = { name = nil, role = "admin" } -- name nil: the owner (config.user, set during setup)
 
@@ -399,6 +399,8 @@ local apps = {
   { id = "redstone",  name = "Redstone",  icon = "Rd", bg = colors.red,       fg = colors.white },
   { id = "chat",      name = "Chat",      icon = "@",  bg = colors.lime,     fg = colors.black },
   { id = "chests",    name = "Chests",    icon = "[=", bg = colors.brown,     fg = colors.yellow },
+  { id = "turtles",   name = "Turtles",   icon = "T>", bg = colors.green,     fg = colors.black },
+  { id = "todo",      name = "To-do",     icon = "[x", bg = colors.lime,      fg = colors.black },
   { id = "world",     name = "World",     icon = "~*", bg = colors.lightBlue, fg = colors.black },
   { id = "timers",    name = "Timers",    icon = "(:", bg = colors.cyan,      fg = colors.black },
   { id = "calculator", name = "Calc",     icon = "+=", bg = colors.gray,      fg = colors.white },
@@ -527,6 +529,7 @@ local function main()
       { title = "Share", path = svc .. "share.lua" },
       { title = "Timers", path = svc .. "timers.lua" },
       { title = "Sounds", path = svc .. "sounds.lua" },
+      { title = "Turtle", path = svc .. "turtleagent.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
     },
     lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,

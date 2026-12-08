@@ -1,4 +1,4 @@
-# HollowOS 1.16.0
+# HollowOS 1.17.0
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
@@ -70,6 +70,8 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Power | Every battery, energy cell and Mekanism induction matrix the computer can see: totals, charge or drain in FE/t, and time until full or empty. |
 | Automate | "When this, do that" rules for redstone, lockdowns and alerts, and intruder alerts from a Player Detector. |
 | Chests | Storage without Refined Storage: every chest and barrel on the wired network, searched together; **Get** pulls items into your output chest. |
+| Turtles | Every turtle running HollowOS with your share code: fuel, items, GPS position; drive it (pad or W A S D, Space, Shift), dig, refuel, or run excavate / tunnel / go / turn. |
+| To-do | A checklist for the base. |
 | World | With an Advanced Peripherals Environment Detector: weather, time, moon phase, biome, dimension, light, slime chunks. |
 | Timers | Countdown timers (real time) and daily alarms (in-game time) that pop up an alert, even while the app is closed. |
 | Calc | A calculator: buttons or the keyboard, brackets, powers (^) and percentages. |

@@ -6,6 +6,32 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.17.0
+
+### Summary
+
+Drive your turtles from any HollowOS computer, keep a to-do list for the base, and find apps by typing in the menu.
+
+### Added
+
+- **Turtles**
+  - Every turtle running HollowOS with your share code shows up with its fuel, items and GPS position. Drive it with the arrow pad or W A S D, Space and Shift; dig up, ahead or down; refuel from its inventory; or start excavate, tunnel, go, turn or refuel on it.
+- **Turtle agent**
+  - Turtles running HollowOS report themselves and take commands from your other computers, once Alerts > Share has the same share code on both. Each needs a wireless or ender modem.
+- **To-do**
+  - A checklist for the base: add, tick, edit, hide or clear done items. It notes who added each one.
+- **Menu search**
+  - Open the Hollow menu and start typing to find an app; Enter opens the first match.
+
+### Changed
+
+- **Menu**
+  - Uses as many columns as it needs, so every app is listed.
+
+### Removed
+
+- Nothing.
+
 ## 1.16.0
 
 ### Summary

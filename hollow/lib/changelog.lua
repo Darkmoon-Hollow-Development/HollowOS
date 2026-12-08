@@ -2,6 +2,20 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.17.0",
+    summary = "Drive your turtles from any HollowOS computer, keep a to-do list for the base, and find apps by typing in the menu.",
+    added = {
+      { "Turtles", "Every turtle running HollowOS with your share code shows up with its fuel, items and GPS position. Drive it with the arrow pad or W A S D, Space and Shift; dig up, ahead or down; refuel from its inventory; or start excavate, tunnel, go, turn or refuel on it." },
+      { "Turtle agent", "Turtles running HollowOS report themselves and take commands from your other computers, once Alerts > Share has the same share code on both. Each needs a wireless or ender modem." },
+      { "To-do", "A checklist for the base: add, tick, edit, hide or clear done items. It notes who added each one." },
+      { "Menu search", "Open the Hollow menu and start typing to find an app; Enter opens the first match." },
+    },
+    changed = {
+      { "Menu", "Uses as many columns as it needs, so every app is listed." },
+    },
+    removed = {},
+  },
+  {
     version = "1.16.0",
     summary = "More than one account per computer, with admins, users and guests, and a World app for the weather, moon and biome.",
     added = {

@@ -399,47 +399,72 @@ return function(env)
 
   -- Menu ---------------------------------------------------------------------
 
+  local menuFilter = ""
   local function openMenu()
     local appItems, actions = {}, {}
-    for _, a in ipairs(visibleApps()) do appItems[#appItems + 1] = { label = a.name, app = a } end
-    actions[#actions + 1] = { label = "Desktop", action = "desktop" }
-    actions[#actions + 1] = { label = "Lock", action = "lock" }
-    actions[#actions + 1] = { label = "Restart", action = "reboot", color = theme.warn }
-    actions[#actions + 1] = { label = "Shut down", action = "shutdown", color = theme.err }
-    local colW = 14
-    for _, it in ipairs(appItems) do colW = math.max(colW, #it.label + 5) end
-    local maxRows = H - 2
-    local items = {}
-    local function place(list, x, y, w)
-      for i, it in ipairs(list) do
-        it.x, it.y, it.w = x, y + i - 1, w
-        items[#items + 1] = it
+    local q = menuFilter:lower()
+    for _, a in ipairs(visibleApps()) do
+      if q == "" or a.name:lower():find(q, 1, true) or a.id:find(q, 1, true) then
+        appItems[#appItems + 1] = { label = a.name, app = a }
       end
     end
-    local mw, mh
-    if #appItems + #actions + 2 <= maxRows then
-      mw = math.min(colW, W)
-      place(appItems, 1, 2, mw)
-      items[#items + 1] = { sep = true, x = 1, y = 2 + #appItems, w = mw }
-      place(actions, 1, 3 + #appItems, mw)
-      mh = #appItems + #actions + 2
-    else
-      -- two columns: apps on the left, actions on the right
-      local col2 = {}
-      while #appItems > maxRows - 1 do table.insert(col2, 1, table.remove(appItems)) end
-      for _, a in ipairs(actions) do col2[#col2 + 1] = a end
-      while #col2 > maxRows - 1 do table.remove(col2, 1) end
-      mw = math.min(colW * 2, W)
-      place(appItems, 1, 2, math.floor(mw / 2))
-      place(col2, math.floor(mw / 2) + 1, 2, mw - math.floor(mw / 2))
-      mh = math.max(#appItems, #col2) + 1
+    if q == "" then
+      actions[#actions + 1] = { label = "Desktop", action = "desktop" }
+      actions[#actions + 1] = { label = "Lock", action = "lock" }
+      actions[#actions + 1] = { label = "Restart", action = "reboot", color = theme.warn }
+      actions[#actions + 1] = { label = "Shut down", action = "shutdown", color = theme.err }
     end
-    menu = { items = items, x = 1, y = 2, w = mw, h = mh }
+    local colW = 14
+    for _, it in ipairs(appItems) do colW = math.max(colW, #it.label + 5) end
+    local top = 2
+    local items = {}
+    if q ~= "" then
+      -- what's been typed, as the first row
+      items[#items + 1] = { search = true, label = "> " .. menuFilter .. "_", x = 1, y = 2, w = colW, color = theme.moon }
+      top = 3
+      if #appItems == 0 then items[#items + 1] = { label = "No app matches", x = 1, y = 3, w = colW, color = theme.dim, inert = true } end
+    end
+    local per = math.max(1, H - top)
+    local maxCols = math.max(1, math.floor(W / colW))
+    -- too many for the screen (pockets, turtles): list the first ones and say how to find the rest
+    local room = maxCols * per - (#actions > 0 and (#actions + 1) or 0)
+    if #appItems > room then
+      -- Settings stays reachable
+      local settings
+      for i, it in ipairs(appItems) do if it.app.id == "settings" then settings = table.remove(appItems, i); break end end
+      while #appItems > math.max(0, room - (settings and 2 or 1)) do table.remove(appItems) end
+      if settings then appItems[#appItems + 1] = settings end
+      appItems[#appItems + 1] = { label = "Type to find more", inert = true, color = theme.dim }
+    end
+    -- apps fill columns top to bottom; the actions go under a line at the end
+    local cols = { {} }
+    for _, it in ipairs(appItems) do
+      if #cols[#cols] >= per then cols[#cols + 1] = {} end
+      table.insert(cols[#cols], it)
+    end
+    if #actions > 0 then
+      if #cols[#cols] + 1 + #actions > per then cols[#cols + 1] = {} end
+      if #cols[#cols] > 0 then table.insert(cols[#cols], { sep = true }) end
+      for _, it in ipairs(actions) do table.insert(cols[#cols], it) end
+    end
+    local mh = (top - 2)
+    for c, col in ipairs(cols) do
+      for i, it in ipairs(col) do
+        it.x, it.y, it.w = 1 + (c - 1) * colW, top + i - 1, colW
+        items[#items + 1] = it
+      end
+      mh = math.max(mh, (top - 2) + #col)
+    end
+    if #appItems == 0 and q ~= "" then mh = 2 end
+    local mw = math.min(W, colW * #cols)
+    for _, it in ipairs(items) do if it.search then it.w = mw end end
+    menu = { items = items, x = 1, y = 2, w = mw, h = math.max(1, mh) }
     wm.redraw()
   end
 
   local function closeMenu()
     menu = nil
+    menuFilter = ""
     wm.redraw()
   end
 
@@ -459,6 +484,7 @@ return function(env)
   local function menuClick(x, y)
     local m = menu
     menu = nil
+    menuFilter = ""
     wm.redraw()
     for _, it in ipairs(m.items) do
       if not it.sep and y == it.y and x >= it.x and x < it.x + it.w then
@@ -569,7 +595,19 @@ return function(env)
 
       elseif e == "char" or e == "key" or e == "key_up" or e == "paste" or e == "terminate" then
         if menu then
-          if e == "key" then closeMenu() end
+          -- type to search the apps; Enter opens the first match
+          if e == "char" then menuFilter = menuFilter .. ev[2]; openMenu()
+          elseif e == "key" and ev[2] == keys.backspace then
+            if menuFilter == "" then closeMenu() else menuFilter = menuFilter:sub(1, -2); openMenu() end
+          elseif e == "key" and (ev[2] == keys.enter or ev[2] == keys.numPadEnter) then
+            local first
+            for _, it in ipairs(menu.items) do if it.app then first = it.app; break end end
+            closeMenu()
+            if first then wm.openApp(first.id) end
+          elseif e == "key" and (ev[2] == keys.tab or ev[2] == keys.delete or ev[2] == keys.up or ev[2] == keys.down
+              or ev[2] == keys.left or ev[2] == keys.right or ev[2] == keys.home) then
+            closeMenu()
+          end
         elseif focused then
           resume(focused, ev)
         end

@@ -1,16 +1,16 @@
--- HollowOS 1.16.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.17.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.16.0"
+local VERSION = "1.17.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.16.0"
+local VERSION = "1.17.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -78,7 +78,7 @@ local ROLES = {
   -- users: everything except changing the computer itself
   user = { settings = false, terminal = false, lua = false, automation = false, monitors = false, devices = false, redstone = false },
   -- guests: only harmless apps
-  guest = { map = true, world = true, chat = true, calculator = true, timers = true, whatsnew = true, alerts = true, notes = true, browser = true },
+  guest = { map = true, world = true, todo = true, chat = true, calculator = true, timers = true, whatsnew = true, alerts = true, notes = true, browser = true },
 }
 local current = { name = nil, role = "admin" } -- name nil: the owner (config.user, set during setup)
 
@@ -407,6 +407,8 @@ local apps = {
   { id = "redstone",  name = "Redstone",  icon = "Rd", bg = colors.red,       fg = colors.white },
   { id = "chat",      name = "Chat",      icon = "@",  bg = colors.lime,     fg = colors.black },
   { id = "chests",    name = "Chests",    icon = "[=", bg = colors.brown,     fg = colors.yellow },
+  { id = "turtles",   name = "Turtles",   icon = "T>", bg = colors.green,     fg = colors.black },
+  { id = "todo",      name = "To-do",     icon = "[x", bg = colors.lime,      fg = colors.black },
   { id = "world",     name = "World",     icon = "~*", bg = colors.lightBlue, fg = colors.black },
   { id = "timers",    name = "Timers",    icon = "(:", bg = colors.cyan,      fg = colors.black },
   { id = "calculator", name = "Calc",     icon = "+=", bg = colors.gray,      fg = colors.white },
@@ -535,6 +537,7 @@ local function main()
       { title = "Share", path = svc .. "share.lua" },
       { title = "Timers", path = svc .. "timers.lua" },
       { title = "Sounds", path = svc .. "sounds.lua" },
+      { title = "Turtle", path = svc .. "turtleagent.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
     },
     lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,
@@ -4169,6 +4172,304 @@ while true do
   end
 end
 ]] },
+  { path = "hollow/apps/todo.lua", data = [[
+-- HollowOS To-do: a checklist for the base (things to build, find or fix). Kept in backups.
+local ui, theme = hollow.ui, hollow.theme
+local FILE = "/hollow/data/todo"
+local list = {}   -- { text, done, by }
+local scroll, rows, btns = 0, {}, {}
+local hideDone = false
+
+local function load()
+  if fs.exists(FILE) then
+    local f = fs.open(FILE, "r"); list = textutils.unserialize(f.readAll()) or {}; f.close()
+  end
+end
+local function save()
+  local f = fs.open(FILE, "w"); f.write(textutils.serialize(list)); f.close()
+end
+
+local function shown()
+  local out = {}
+  for i, t in ipairs(list) do if not (hideDone and t.done) then out[#out + 1] = i end end
+  return out
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  local left = 0
+  for _, t in ipairs(list) do if not t.done then left = left + 1 end end
+  ui.header("To-do", left .. " to do, " .. (#list - left) .. " done")
+  rows = {}
+  local idx = shown()
+  local top, per = 3, h - 4
+  scroll = math.max(0, math.min(scroll, math.max(0, #idx - per)))
+  if #list == 0 then
+    ui.text(2, top, "Nothing to do. Press Add (or just start typing).", theme.dim, theme.bg)
+  end
+  for r = 1, per do
+    local i = idx[r + scroll]
+    if not i then break end
+    local t = list[i]
+    local y = top + r - 1
+    ui.text(2, y, t.done and "[x]" or "[ ]", t.done and theme.ok or theme.moon, theme.bg)
+    local by = t.by and ("  " .. t.by) or ""
+    ui.text(6, y, ui.trunc(t.text, w - 7 - #by), t.done and theme.dim or theme.text, theme.bg)
+    if #by > 0 then ui.text(w - #by, y, by, theme.dim, theme.bg) end
+    rows[#rows + 1] = { i = i, box = { x = 1, y = y, w = 5, h = 1 }, line = { x = 6, y = y, w = w - 6, h = 1 } }
+  end
+  ui.text(2, h - 1, "Click [ ] to tick, the text to edit or delete.", theme.dim, theme.bg)
+  ui.fill(1, h, w, 1, theme.panel)
+  btns = ui.buttonRow(2, h, {
+    { id = "add", label = "Add" },
+    { id = "hide", label = hideDone and "Show done" or "Hide done", bg = theme.bar, fg = theme.text },
+    { id = "clear", label = "Clear done", bg = theme.bar, fg = theme.err },
+  }, w)
+end
+
+local function add(start)
+  local t = ui.prompt("To-do", "What needs doing?", start or "")
+  if t and t ~= "" then
+    list[#list + 1] = { text = t, done = false, by = hollow.user and hollow.user() or nil }
+    save()
+  end
+end
+
+load()
+draw()
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "mouse_click" then
+    local id = ui.hitAny(btns, x, y)
+    if id == "add" then add()
+    elseif id == "hide" then hideDone = not hideDone
+    elseif id == "clear" then
+      for i = #list, 1, -1 do if list[i].done then table.remove(list, i) end end
+      save()
+    else
+      for _, r in ipairs(rows) do
+        if ui.hit(r.box, x, y) then list[r.i].done = not list[r.i].done; save()
+        elseif ui.hit(r.line, x, y) then
+          local c = ui.choose(list[r.i].text, { "Edit", "Delete" })
+          if c == 1 then
+            local t = ui.prompt("Edit", nil, list[r.i].text)
+            if t and t ~= "" then list[r.i].text = t; save() end
+          elseif c == 2 then table.remove(list, r.i); save() end
+        end
+      end
+    end
+    draw()
+  elseif e == "char" then add(a); draw()
+  elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw()
+  elseif e == "term_resize" then draw()
+  end
+end
+]] },
+  { path = "hollow/apps/turtles.lua", data = [[
+-- HollowOS Turtles: every turtle running HollowOS with the same share code (Alerts > Share).
+-- See fuel, items and position; drive them; start a mining program.
+local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
+local PROTOCOL = "hollow_turtle"
+local turtles, order = {}, {}      -- id -> status (+ seen = os.clock())
+local sel, seq = nil, 0
+local pending = nil                -- { seq, to, msg, tries, timer }
+local note = nil                   -- { text, ok, untilT }
+local rows, btns, pad = {}, {}, {}
+
+local function code() return cfg.share and cfg.share.code end
+
+local function openModems()
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "modem" and not rednet.isOpen(n) then pcall(rednet.open, n) end
+  end
+  return rednet.isOpen()
+end
+
+local function remember(st)
+  if type(st) ~= "table" or not st.id then return end
+  if not turtles[st.id] then order[#order + 1] = st.id end
+  st.seen = os.clock()
+  turtles[st.id] = st
+end
+
+local function send(id, msg)
+  if pending then return end -- one at a time, so moves happen in order
+  seq = seq + 1
+  msg.kind, msg.code, msg.to, msg.seq = "command", code(), id, seq
+  pending = { seq = seq, to = id, msg = msg, tries = 1, timer = os.startTimer(1.5) }
+  rednet.send(id, msg, PROTOCOL)
+end
+
+local function fuelText(t)
+  if t.fuel == "unlimited" then return "unlimited" end
+  return tostring(t.fuel)
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  local live = 0
+  for _, id in ipairs(order) do if os.clock() - turtles[id].seen < 20 then live = live + 1 end end
+  ui.header("Turtles", live .. " online")
+  rows, pad = {}, {}
+  if not code() then
+    for i, l in ipairs(ui.wrap("Set a share code first: Alerts > Share on this computer, and the same code on each turtle running HollowOS (Alerts > Share there too). Each needs a wireless or ender modem.", w - 3)) do
+      ui.text(2, 2 + i, l, theme.dim, theme.bg)
+    end
+    btns = {}
+    return
+  end
+  if #order == 0 then
+    for i, l in ipairs(ui.wrap("Listening... Turtles running HollowOS with the same share code and a modem show up here within a few seconds.", w - 3)) do
+      ui.text(2, 2 + i, l, theme.dim, theme.bg)
+    end
+  end
+  -- the list (left, or the top on narrow screens)
+  local wide = w >= 44
+  local listW = wide and 22 or w
+  local maxRows = wide and (h - 3) or math.min(#order, 4)
+  for i, id in ipairs(order) do
+    if i > maxRows then break end
+    local t = turtles[id]
+    local y = 2 + i
+    local on = sel == id
+    local stale = os.clock() - t.seen > 20
+    local bg = on and theme.accent or theme.bg
+    ui.fill(1, y, listW, 1, bg)
+    ui.text(2, y, "\7", stale and theme.dim or (t.busy and colors.yellow or theme.ok), bg)
+    ui.text(4, y, ui.trunc(t.label, listW - 4), on and theme.onAccent or (stale and theme.dim or theme.text), bg)
+    rows[#rows + 1] = { id = id, x = 1, y = y, w = listW, h = 1 }
+  end
+  -- details and controls for the selected turtle
+  local t = sel and turtles[sel]
+  btns = {}
+  if not t then return end
+  local x0 = wide and (listW + 2) or 2
+  local y = wide and 3 or (3 + maxRows + 1)
+  local dw = w - x0
+  local function line(label, value, col)
+    if y > h - 1 then return end
+    ui.text(x0, y, label, theme.dim, theme.bg)
+    ui.text(x0 + 9, y, ui.trunc(tostring(value), dw - 9), col or theme.text, theme.bg)
+    y = y + 1
+  end
+  local lowFuel = type(t.fuel) == "number" and t.fuel < 100
+  line("Fuel", fuelText(t), lowFuel and theme.err or theme.ok)
+  line("Items", t.items .. " in " .. t.slots .. "/16 slots")
+  line("Slot", t.selected .. (t.holding and (" " .. (t.holding:match(":(.+)$") or t.holding)) or ""))
+  line("Where", t.pos and (t.pos.x .. ", " .. t.pos.y .. ", " .. t.pos.z) or "no GPS")
+  line("Doing", t.busy or "idle", t.busy and colors.yellow or theme.dim)
+  if os.clock() - t.seen > 20 then line("Seen", math.floor(os.clock() - t.seen) .. "s ago", theme.err) end
+  y = y + 1
+  -- the driving pad
+  --      [Up]  [ ^ ]  [Dn]
+  --      [ < ] [ v ]  [ > ]
+  local keys_ = {
+    { { "up", "Up" }, { "forward", "\24" }, { "down", "Dn" } },
+    { { "left", "\27" }, { "back", "\25" }, { "right", "\26" } },
+    { { "digUp", "Dig\24" }, { "dig", "Dig" }, { "digDown", "Dig\25" } },
+  }
+  for r, row in ipairs(keys_) do
+    if y + r - 1 > h - 1 then break end
+    for c, k in ipairs(row) do
+      local bx = x0 + (c - 1) * 6
+      local isDig = r == 3
+      ui.fill(bx, y + r - 1, 5, 1, isDig and colors.orange or theme.panel)
+      ui.text(bx + math.floor((5 - #k[2]) / 2), y + r - 1, k[2], isDig and colors.black or theme.text, isDig and colors.orange or theme.panel)
+      pad[#pad + 1] = { cmd = k[1], x = bx, y = y + r - 1, w = 5, h = 1 }
+    end
+  end
+  if note and os.clock() < note.untilT and y + 3 <= h - 1 then
+    ui.text(x0, y + 3, ui.trunc(note.text, dw), note.ok and theme.ok or theme.err, theme.bg)
+  end
+  if pending then ui.text(w - 4, 2, "...", colors.yellow, theme.bg) end
+  ui.fill(1, h, w, 1, theme.panel)
+  local items = {
+    { id = "refuel", label = "Refuel" },
+    { id = "run", label = "Run", bg = theme.bar, fg = theme.text },
+  }
+  if t.busy then items[#items + 1] = { id = "stop", label = "Stop", bg = theme.err, fg = colors.white } end
+  items[#items + 1] = { id = "slot", label = "Slot", bg = theme.bar, fg = theme.text }
+  btns = ui.buttonRow(2, h, items, w)
+end
+
+local function act(id)
+  if not sel then return end
+  if id == "refuel" then send(sel, { cmd = "refuel" })
+  elseif id == "stop" then send(sel, { cmd = "stop" })
+  elseif id == "slot" then
+    local s = tonumber(ui.prompt("Select slot", "Slot 1 to 16:", tostring(turtles[sel].selected or 1)))
+    if s then send(sel, { cmd = "select", slot = s }) end
+  elseif id == "run" then
+    local progs = {
+      { "excavate", "Excavate: dig a square hole to bedrock", "Width of the square:", "8" },
+      { "tunnel", "Tunnel: 3x2 tunnel forward", "How long?", "16" },
+      { "refuel", "Refuel from its inventory", nil },
+      { "go", "Go: moves like 'forward 5 up 2'", "Moves (like: forward 5 up 2):", "forward 5" },
+      { "turn", "Turn: 'left' or 'right 2'", "Turns:", "left" },
+      { "dance", "Dance", nil },
+    }
+    local opts = {}
+    for i, p in ipairs(progs) do opts[i] = p[2] end
+    local i = ui.choose("Run on " .. turtles[sel].label, opts)
+    if not i then return end
+    local p = progs[i]
+    local args = {}
+    if p[3] then
+      local a = ui.prompt(p[1], p[3], p[4])
+      if not a or a == "" then return end
+      for word in a:gmatch("%S+") do args[#args + 1] = word end
+    end
+    send(sel, { cmd = "run", program = p[1], args = args })
+  end
+end
+
+local KEYMAP = { [keys.w] = "forward", [keys.s] = "back", [keys.a] = "left", [keys.d] = "right",
+  [keys.space] = "up", [keys.leftShift] = "down", [keys.e] = "dig", [keys.r] = "digUp", [keys.f] = "digDown" }
+
+openModems()
+draw()
+local redraw = os.startTimer(2)
+while true do
+  local e, a, b, c = os.pullEvent()
+  if e == "rednet_message" and c == PROTOCOL and type(b) == "table" and code() and b.code == code() then
+    if b.kind == "status" then remember(b)
+    elseif b.kind == "reply" and pending and b.seq == pending.seq then
+      remember(b.status)
+      local info = b.info or (b.ok and "Done" or "Couldn't")
+      note = { text = (b.ok and "" or "Blocked: ") .. tostring(info), ok = b.ok, untilT = os.clock() + 3 }
+      if b.ok and pending.msg.cmd ~= "run" and not b.info then note = nil end
+      pending = nil
+    end
+    draw()
+  elseif e == "timer" and pending and a == pending.timer then
+    if pending.tries >= 3 then
+      note = { text = "No answer from the turtle", ok = false, untilT = os.clock() + 4 }
+      pending = nil
+    else
+      pending.tries = pending.tries + 1
+      pending.timer = os.startTimer(1.5)
+      rednet.send(pending.to, pending.msg, PROTOCOL)
+    end
+    draw()
+  elseif e == "timer" and a == redraw then
+    openModems(); draw(); redraw = os.startTimer(2)
+  elseif e == "mouse_click" then
+    local id = ui.hitAny(btns, b, c)
+    if id then act(id)
+    else
+      local hit = false
+      for _, p in ipairs(pad) do if ui.hit(p, b, c) then send(sel, { cmd = p.cmd }); hit = true end end
+      if not hit then for _, r in ipairs(rows) do if ui.hit(r, b, c) then sel = r.id end end end
+    end
+    draw()
+  elseif e == "key" and sel and KEYMAP[a] then
+    send(sel, { cmd = KEYMAP[a] }); draw()
+  elseif e == "term_resize" then draw()
+  end
+end
+]] },
   { path = "hollow/apps/whatsnew.lua", data = [[
 -- HollowOS What's New: the changelog, one release at a time.
 local ui, theme = hollow.ui, hollow.theme
@@ -4330,6 +4631,20 @@ end
 -- HollowOS changelog, newest first. Shown in the What's New app, and once after each update.
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
+  {
+    version = "1.17.0",
+    summary = "Drive your turtles from any HollowOS computer, keep a to-do list for the base, and find apps by typing in the menu.",
+    added = {
+      { "Turtles", "Every turtle running HollowOS with your share code shows up with its fuel, items and GPS position. Drive it with the arrow pad or W A S D, Space and Shift; dig up, ahead or down; refuel from its inventory; or start excavate, tunnel, go, turn or refuel on it." },
+      { "Turtle agent", "Turtles running HollowOS report themselves and take commands from your other computers, once Alerts > Share has the same share code on both. Each needs a wireless or ender modem." },
+      { "To-do", "A checklist for the base: add, tick, edit, hide or clear done items. It notes who added each one." },
+      { "Menu search", "Open the Hollow menu and start typing to find an app; Enter opens the first match." },
+    },
+    changed = {
+      { "Menu", "Uses as many columns as it needs, so every app is listed." },
+    },
+    removed = {},
+  },
   {
     version = "1.16.0",
     summary = "More than one account per computer, with admins, users and guests, and a World app for the weather, moon and biome.",
@@ -5798,47 +6113,72 @@ return function(env)
 
   -- Menu ---------------------------------------------------------------------
 
+  local menuFilter = ""
   local function openMenu()
     local appItems, actions = {}, {}
-    for _, a in ipairs(visibleApps()) do appItems[#appItems + 1] = { label = a.name, app = a } end
-    actions[#actions + 1] = { label = "Desktop", action = "desktop" }
-    actions[#actions + 1] = { label = "Lock", action = "lock" }
-    actions[#actions + 1] = { label = "Restart", action = "reboot", color = theme.warn }
-    actions[#actions + 1] = { label = "Shut down", action = "shutdown", color = theme.err }
-    local colW = 14
-    for _, it in ipairs(appItems) do colW = math.max(colW, #it.label + 5) end
-    local maxRows = H - 2
-    local items = {}
-    local function place(list, x, y, w)
-      for i, it in ipairs(list) do
-        it.x, it.y, it.w = x, y + i - 1, w
-        items[#items + 1] = it
+    local q = menuFilter:lower()
+    for _, a in ipairs(visibleApps()) do
+      if q == "" or a.name:lower():find(q, 1, true) or a.id:find(q, 1, true) then
+        appItems[#appItems + 1] = { label = a.name, app = a }
       end
     end
-    local mw, mh
-    if #appItems + #actions + 2 <= maxRows then
-      mw = math.min(colW, W)
-      place(appItems, 1, 2, mw)
-      items[#items + 1] = { sep = true, x = 1, y = 2 + #appItems, w = mw }
-      place(actions, 1, 3 + #appItems, mw)
-      mh = #appItems + #actions + 2
-    else
-      -- two columns: apps on the left, actions on the right
-      local col2 = {}
-      while #appItems > maxRows - 1 do table.insert(col2, 1, table.remove(appItems)) end
-      for _, a in ipairs(actions) do col2[#col2 + 1] = a end
-      while #col2 > maxRows - 1 do table.remove(col2, 1) end
-      mw = math.min(colW * 2, W)
-      place(appItems, 1, 2, math.floor(mw / 2))
-      place(col2, math.floor(mw / 2) + 1, 2, mw - math.floor(mw / 2))
-      mh = math.max(#appItems, #col2) + 1
+    if q == "" then
+      actions[#actions + 1] = { label = "Desktop", action = "desktop" }
+      actions[#actions + 1] = { label = "Lock", action = "lock" }
+      actions[#actions + 1] = { label = "Restart", action = "reboot", color = theme.warn }
+      actions[#actions + 1] = { label = "Shut down", action = "shutdown", color = theme.err }
     end
-    menu = { items = items, x = 1, y = 2, w = mw, h = mh }
+    local colW = 14
+    for _, it in ipairs(appItems) do colW = math.max(colW, #it.label + 5) end
+    local top = 2
+    local items = {}
+    if q ~= "" then
+      -- what's been typed, as the first row
+      items[#items + 1] = { search = true, label = "> " .. menuFilter .. "_", x = 1, y = 2, w = colW, color = theme.moon }
+      top = 3
+      if #appItems == 0 then items[#items + 1] = { label = "No app matches", x = 1, y = 3, w = colW, color = theme.dim, inert = true } end
+    end
+    local per = math.max(1, H - top)
+    local maxCols = math.max(1, math.floor(W / colW))
+    -- too many for the screen (pockets, turtles): list the first ones and say how to find the rest
+    local room = maxCols * per - (#actions > 0 and (#actions + 1) or 0)
+    if #appItems > room then
+      -- Settings stays reachable
+      local settings
+      for i, it in ipairs(appItems) do if it.app.id == "settings" then settings = table.remove(appItems, i); break end end
+      while #appItems > math.max(0, room - (settings and 2 or 1)) do table.remove(appItems) end
+      if settings then appItems[#appItems + 1] = settings end
+      appItems[#appItems + 1] = { label = "Type to find more", inert = true, color = theme.dim }
+    end
+    -- apps fill columns top to bottom; the actions go under a line at the end
+    local cols = { {} }
+    for _, it in ipairs(appItems) do
+      if #cols[#cols] >= per then cols[#cols + 1] = {} end
+      table.insert(cols[#cols], it)
+    end
+    if #actions > 0 then
+      if #cols[#cols] + 1 + #actions > per then cols[#cols + 1] = {} end
+      if #cols[#cols] > 0 then table.insert(cols[#cols], { sep = true }) end
+      for _, it in ipairs(actions) do table.insert(cols[#cols], it) end
+    end
+    local mh = (top - 2)
+    for c, col in ipairs(cols) do
+      for i, it in ipairs(col) do
+        it.x, it.y, it.w = 1 + (c - 1) * colW, top + i - 1, colW
+        items[#items + 1] = it
+      end
+      mh = math.max(mh, (top - 2) + #col)
+    end
+    if #appItems == 0 and q ~= "" then mh = 2 end
+    local mw = math.min(W, colW * #cols)
+    for _, it in ipairs(items) do if it.search then it.w = mw end end
+    menu = { items = items, x = 1, y = 2, w = mw, h = math.max(1, mh) }
     wm.redraw()
   end
 
   local function closeMenu()
     menu = nil
+    menuFilter = ""
     wm.redraw()
   end
 
@@ -5858,6 +6198,7 @@ return function(env)
   local function menuClick(x, y)
     local m = menu
     menu = nil
+    menuFilter = ""
     wm.redraw()
     for _, it in ipairs(m.items) do
       if not it.sep and y == it.y and x >= it.x and x < it.x + it.w then
@@ -5968,7 +6309,19 @@ return function(env)
 
       elseif e == "char" or e == "key" or e == "key_up" or e == "paste" or e == "terminate" then
         if menu then
-          if e == "key" then closeMenu() end
+          -- type to search the apps; Enter opens the first match
+          if e == "char" then menuFilter = menuFilter .. ev[2]; openMenu()
+          elseif e == "key" and ev[2] == keys.backspace then
+            if menuFilter == "" then closeMenu() else menuFilter = menuFilter:sub(1, -2); openMenu() end
+          elseif e == "key" and (ev[2] == keys.enter or ev[2] == keys.numPadEnter) then
+            local first
+            for _, it in ipairs(menu.items) do if it.app then first = it.app; break end end
+            closeMenu()
+            if first then wm.openApp(first.id) end
+          elseif e == "key" and (ev[2] == keys.tab or ev[2] == keys.delete or ev[2] == keys.up or ev[2] == keys.down
+              or ev[2] == keys.left or ev[2] == keys.right or ev[2] == keys.home) then
+            closeMenu()
+          end
         elseif focused then
           resume(focused, ev)
         end
@@ -8980,6 +9333,145 @@ while true do
   if e == "timer" and a == timer then
     check()
     timer = os.startTimer(1)
+  end
+end
+]] },
+  { path = "hollow/services/turtleagent.lua", data = [[
+-- HollowOS service, on turtles only: reports this turtle to the Turtles app on other HollowOS
+-- computers and carries out their commands. Uses the share code from Alerts > Share, so only
+-- your own computers can see or drive it. Does nothing until a share code is set.
+if not turtle then return end
+
+local PROTOCOL = "hollow_turtle"
+local cfg = hollow.config
+local busy = nil      -- name of a program running in a tab, if any
+local pos = nil       -- last GPS fix
+local lastError = nil
+local lastKey, lastResult = nil, nil
+
+local function code() return cfg.share and cfg.share.code end
+
+local function openModems()
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "modem" and not rednet.isOpen(n) then pcall(rednet.open, n) end
+  end
+  return rednet.isOpen()
+end
+
+local function status()
+  local items, slots = 0, 0
+  for i = 1, 16 do
+    local n = turtle.getItemCount(i)
+    if n > 0 then items = items + n; slots = slots + 1 end
+  end
+  local sel = turtle.getItemDetail(turtle.getSelectedSlot())
+  return {
+    code = code(), kind = "status", id = os.getComputerID(),
+    label = os.getComputerLabel() or ("Turtle #" .. os.getComputerID()),
+    fuel = turtle.getFuelLevel(), fuelLimit = turtle.getFuelLimit(),
+    items = items, slots = slots, selected = turtle.getSelectedSlot(), holding = sel and sel.name or nil,
+    pos = pos, busy = busy, err = lastError,
+  }
+end
+
+local MOVES = {
+  forward = turtle.forward, back = turtle.back, up = turtle.up, down = turtle.down,
+  left = turtle.turnLeft, right = turtle.turnRight,
+  dig = turtle.dig, digUp = turtle.digUp, digDown = turtle.digDown,
+  place = turtle.place, placeUp = turtle.placeUp, placeDown = turtle.placeDown,
+  suck = turtle.suck, drop = turtle.drop,
+}
+-- programs a remote may start (from the ROM's turtle programs)
+local PROGRAMS = { excavate = true, tunnel = true, refuel = true, go = true, turn = true, dance = true }
+
+local function refuelAll()
+  local before = turtle.getFuelLevel()
+  local keep = turtle.getSelectedSlot()
+  for i = 1, 16 do
+    if turtle.getItemCount(i) > 0 then turtle.select(i); turtle.refuel() end
+  end
+  turtle.select(keep)
+  return turtle.getFuelLevel() - before
+end
+
+local function handle(msg)
+  local c = msg.cmd
+  if MOVES[c] then
+    if busy then return false, "Busy running " .. busy end
+    local ok, err = MOVES[c]()
+    return ok, err
+  elseif c == "refuel" then
+    if busy then return false, "Busy running " .. busy end
+    local got = refuelAll()
+    return got > 0, got > 0 and ("+" .. got .. " fuel") or "Nothing to burn"
+  elseif c == "select" then
+    local s = tonumber(msg.slot)
+    if s and s >= 1 and s <= 16 then turtle.select(s); return true end
+    return false, "Bad slot"
+  elseif c == "run" then
+    if busy then return false, "Already running " .. busy end
+    local prog = tostring(msg.program or "")
+    if not PROGRAMS[prog] then return false, prog .. " isn't allowed" end
+    local path = shell and shell.resolveProgram and shell.resolveProgram(prog) or ("/rom/programs/turtle/" .. prog .. ".lua")
+    if not path or not fs.exists(path) then return false, "No program " .. prog end
+    busy = prog .. (msg.args and #msg.args > 0 and (" " .. table.concat(msg.args, " ")) or "")
+    local args = msg.args or {}
+    hollow.launch(prog, function()
+      local fn, err = loadfile(path, nil, setmetatable({ shell = shell }, { __index = _G }))
+      if not fn then error(err, 0) end
+      local ok, e = pcall(fn, table.unpack(args))
+      busy = nil
+      os.queueEvent("hollow_turtle_done", ok and "ok" or tostring(e))
+      if not ok then error(e, 0) end
+    end)
+    return true, "Started " .. busy
+  elseif c == "stop" then
+    if not busy then return false, "Nothing running" end
+    for _, p in ipairs(hollow.processes()) do
+      if busy:find("^" .. p.title) then pcall(hollow.kill, p.pid) end
+    end
+    busy = nil
+    return true, "Stopped"
+  end
+  return false, "Unknown command"
+end
+
+openModems()
+local tick = os.startTimer(1)
+local count = 0
+while true do
+  local e, a, b, c = os.pullEvent()
+  if e == "timer" and a == tick then
+    count = count + 1
+    if code() and openModems() then
+      -- a GPS fix now and then (gps.locate waits up to a second, so only every 10 s)
+      if count % 10 == 1 and gps then
+        local x, y, z = gps.locate(0.5)
+        if x then pos = { x = math.floor(x), y = math.floor(y), z = math.floor(z) } end
+      end
+      if count % 3 == 0 then rednet.broadcast(status(), PROTOCOL) end
+    end
+    tick = os.startTimer(1)
+  elseif e == "rednet_message" and c == PROTOCOL then
+    local from, msg = a, b
+    if type(msg) == "table" and msg.kind == "command" and code() and msg.code == code() and msg.to == os.getComputerID() then
+      -- a resend of the last command (its reply got lost): answer again, don't move twice
+      local key = tostring(from) .. ":" .. tostring(msg.seq)
+      if key ~= lastKey then
+        local ok, ok2, info = pcall(handle, msg)
+        if not ok then ok2, info = false, tostring(ok2) end
+        lastError = (not ok2) and info or nil
+        lastKey, lastResult = key, { ok = ok2, info = info }
+      end
+      rednet.send(from, { code = code(), kind = "reply", id = os.getComputerID(), seq = msg.seq,
+        ok = lastResult.ok, info = lastResult.info, status = status() }, PROTOCOL)
+    end
+  elseif e == "hollow_turtle_done" then
+    busy = nil
+    lastError = a ~= "ok" and a or nil
+    if code() then rednet.broadcast(status(), PROTOCOL) end
+  elseif e == "peripheral" then
+    openModems()
   end
 end
 ]] },
