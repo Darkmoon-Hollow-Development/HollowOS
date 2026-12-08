@@ -135,8 +135,41 @@ local function fromDialserver(r)
   }
 end
 
+-- What the gate has been doing, newest first, for the board and the app.
+link.history = {}
+local lastDialing
+local function note(text, kind)
+  table.insert(link.history, 1, { text = text, kind = kind or "info", time = textutils.formatTime(os.time(), false), at = os.clock() })
+  while #link.history > 30 do table.remove(link.history) end
+end
+
+local function trackHistory(before, now)
+  if not now then return end
+  before = before or {}
+  if now.dialing and not before.dialing then
+    lastDialing = now.dialing ~= "..." and now.dialing or nil
+    note("Dialing out" .. (lastDialing and (": " .. lastDialing) or ""), "dial")
+  end
+  if now.dialing and now.dialing ~= "..." then lastDialing = now.dialing end
+  if now.incoming and not before.incoming then note("Incoming wormhole", "alert") end
+  if now.open and not before.open and not now.incoming then
+    note("Wormhole open" .. (lastDialing and (" to " .. lastDialing) or ""), "ok")
+  end
+  if (before.open or before.incoming) and not (now.open or now.incoming) then
+    note(before.incoming and "Incoming wormhole closed" or "Wormhole closed", "info")
+  end
+  if before.dialing and not now.dialing and not now.open and not now.incoming then
+    note("Dialing stopped", "info")
+  end
+  if before.iris and now.iris and before.iris ~= now.iris and not now.iris:find("MOVING") and not now.iris:find("ING$") then
+    note("Iris " .. now.iris:lower(), now.iris:find("CLOS") and "warn" or "info")
+  end
+  if now.destruct and not before.destruct then note("SELF-DESTRUCT ARMED", "alert") end
+end
+
 local function accept(newState)
   local before = link.state
+  pcall(trackHistory, before, newState)
   link.state = newState
   link.err = nil
   changed()

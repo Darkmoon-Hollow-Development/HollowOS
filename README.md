@@ -1,4 +1,4 @@
-# HollowOS 1.10.0
+# HollowOS 1.11.0
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
@@ -311,8 +311,14 @@ directly.
 
 Use advanced monitors. Open **Monitors** and tap a monitor to choose what it shows:
 
-- **Stargate status:** the gate state in big letters, iris, power, chevrons while dialing. It
-  flashes red for an incoming wormhole or a self-destruct.
+- **Stargate status:** the gate state in big letters (flashing red for an incoming wormhole or a
+  self-destruct), the chevrons lighting up as they lock, the address being dialled, iris, power,
+  the address book and **recent activity** (dialling out, wormholes opening and closing, incoming,
+  iris). Tap an address twice to dial it; the bottom row has **ABORT**, **CLOSE GATE** and
+  **OPEN / CLOSE IRIS**. During a lockdown only the safe buttons work (abort, close the gate, close
+  the iris). Wide monitors show the address book and recent activity side by side.
+
+  ![Stargate board](docs/preview-gate-board.png)
 - **Security status:** SECURE or a flashing LOCKDOWN, every sensor, and the latest event.
 - **Storage:** RS energy and space used, then your watched items (♦, red when low) followed by
   everything else by amount. Tap the **◄ / ►** arrows on the bottom row to page through it;

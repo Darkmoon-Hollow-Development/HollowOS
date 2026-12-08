@@ -1,16 +1,16 @@
--- HollowOS 1.10.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.11.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.10.0"
+local VERSION = "1.11.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.10.0"
+local VERSION = "1.11.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -6014,48 +6014,164 @@ local function clock() return textutils.formatTime(os.time(), false) end
 
 -- Boards -------------------------------------------------------------------------
 
-local function drawGate(w, h)
+-- Buttons along one row: { {id, label, bg, fg}, ... }; adds them to scr.hits
+local function boardButtons(scr, y, w, items)
+  local x = 2
+  for _, b in ipairs(items) do
+    local t = " " .. b.label .. " "
+    if x + #t - 1 > w then break end
+    ui.text(x, y, t, b.fg or colors.black, b.bg or theme.accent)
+    scr.hits[#scr.hits + 1] = { x1 = x, x2 = x + #t - 1, y = y, action = b.id }
+    x = x + #t + 1
+  end
+end
+
+local HIST_COL = { alert = theme.err, ok = theme.ok, dial = colors.yellow, warn = colors.orange, info = theme.dim }
+
+local function drawGate(w, h, scr)
   title(w, "STARGATE COMMAND", clock())
   local link = hollow.sgc
   local s = link and link.state
+  scr.hits = {}
   if not s then
     bigRow(3, w, "NO LINK", theme.text, theme.panel)
     local lines = ui.wrap((link and link.err) or "Starting...", w - 2)
     for i, l in ipairs(lines) do if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end end
     return
   end
+  local now = os.clock()
+  local locked = hollow.security and hollow.security.locked
+
+  -- big status: what the gate is doing
   local status = tostring(s.status or "?"):upper()
   local bg, fg = theme.panel, theme.text
-  if s.destruct then bg, fg = tick and theme.err or colors.orange, colors.white
-  elseif s.incoming then bg, fg = tick and theme.err or theme.bg, colors.white
-  elseif s.dialing then bg, fg = colors.yellow, colors.black
-  elseif s.open then bg, fg = colors.lightBlue, colors.black end
-  bigRow(3, w, s.destruct and ("SELF-DESTRUCT T-" .. s.destruct) or status, fg, bg)
+  if s.destruct then bg, fg, status = tick and theme.err or colors.orange, colors.white, "SELF-DESTRUCT T-" .. s.destruct
+  elseif s.incoming then bg, fg, status = tick and theme.err or theme.bg, colors.white, "INCOMING WORMHOLE"
+  elseif s.dialing then bg, fg, status = colors.yellow, colors.black, "DIALING"
+  elseif s.open then bg, fg, status = colors.lightBlue, colors.black, "WORMHOLE OPEN" end
+  local big = h >= 16
+  if big then bigRow(3, w, status, fg, bg) else ui.fill(1, 2, w, 1, bg); ui.center(2, ui.trunc(status, w - 2), fg, bg) end
+  local y = big and 7 or 3
 
-  local y = 7
-  local iris = tostring(s.iris or "?"):upper()
-  ui.text(2, y, "IRIS", theme.dim, theme.bg)
-  ui.text(9, y, iris, iris:find("CLOSED") and colors.orange or theme.text, theme.bg)
-  y = y + 1
-  if s.energy and s.maxEnergy and s.maxEnergy > 0 then
-    ui.text(2, y, "POWER", theme.dim, theme.bg)
-    local t = fe(s.energy) .. " FE"
-    ui.text(w - #t, y, t, theme.text, theme.bg)
-    if y + 1 <= h then bar(2, y + 1, w - 2, s.energy / s.maxEnergy, theme.accent) end
-    y = y + 2
+  -- chevrons while dialling (and once it's open: all lit)
+  local total = (s.total and s.total > 0) and s.total or ((s.open or s.incoming) and 7) or nil
+  if (s.dialing or s.open or s.incoming) and total and y <= h then
+    local lit = s.dialing and (s.locked or 0) or total
+    local cw = 3
+    local span = total * (cw + 1) - 1
+    local x0 = math.max(2, math.floor((w - span) / 2) + 1)
+    if span > w - 2 then cw = 1; span = total * 2 - 1; x0 = math.max(2, math.floor((w - span) / 2) + 1) end
+    for i = 1, total do
+      local on = i <= lit
+      local blinkNext = s.dialing and i == lit + 1 and tick
+      ui.text(x0 + (i - 1) * (cw + 1), y, string.rep(" ", cw), nil,
+        on and colors.orange or (blinkNext and colors.yellow or theme.panel))
+    end
+    y = y + 1
+    if s.dialing and y <= h then
+      local t = "CHEVRON " .. (s.locked or 0) .. " OF " .. (s.total or "?") .. " LOCKED"
+      ui.center(y, ui.trunc(t, w - 2), colors.yellow, theme.bg)
+      y = y + 1
+    end
+    if s.dialing and s.dialing ~= "..." and y <= h then
+      ui.center(y, ui.trunc(tostring(s.dialing), w - 2), theme.moon, theme.bg)
+      y = y + 1
+    end
+    y = y + 1
   end
-  if s.dialing and s.total and y <= h then
-    ui.text(2, y, "DIALING " .. tostring(s.dialing), colors.yellow, theme.bg)
-    if y + 1 <= h then
-      for i = 1, s.total do
-        ui.text(2 + (i - 1) * 2, y + 1, "\7", (i <= (s.locked or 0)) and colors.yellow or theme.panel, theme.bg)
-      end
-      ui.text(3 + s.total * 2, y + 1, (s.locked or 0) .. "/" .. s.total, colors.yellow, theme.bg)
+
+  -- iris and power
+  if y <= h then
+    local iris = tostring(s.iris or "?"):upper()
+    ui.text(2, y, "IRIS", theme.dim, theme.bg)
+    ui.text(9, y, iris, iris:find("CLOS") and colors.orange or theme.text, theme.bg)
+    if s.energy and s.maxEnergy and s.maxEnergy > 0 then
+      local t = fe(s.energy) .. " FE"
+      ui.text(w - #t, y, t, theme.text, theme.bg)
+      if y + 1 <= h then bar(2, y + 1, w - 2, s.energy / s.maxEnergy, theme.accent) end
+      y = y + 1
     end
     y = y + 2
   end
-  if y <= h and (s.message or s.detail) then
+  if y <= h and (s.detail or s.message) then
     ui.text(2, y, ui.trunc(tostring(s.detail or s.message), w - 2), theme.moon, theme.bg)
+    y = y + 2
+  end
+
+  -- the bottom: controls; above them, the address book (tap twice to dial) and recent activity
+  local bottom = h
+  -- in a lockdown only the safe buttons stay: stop, close the gate, close the iris
+  ui.fill(1, h, w, 1, locked and theme.err or theme.panel)
+  local items = {}
+  if s.dialing then items[#items + 1] = { id = "gate_abort", label = "ABORT", bg = colors.yellow } end
+  if s.open or s.incoming then items[#items + 1] = { id = "gate_close", label = "CLOSE GATE", bg = theme.err, fg = colors.white } end
+  local closed = tostring(s.iris or ""):find("CLOS")
+  if not closed then items[#items + 1] = { id = "gate_iris", label = "CLOSE IRIS", bg = colors.orange }
+  elseif not locked then items[#items + 1] = { id = "gate_iris", label = "OPEN IRIS", bg = theme.ok } end
+  boardButtons(scr, h, w, items)
+  if locked then
+    local t = "LOCKDOWN"
+    local used = 2
+    for _, it in ipairs(items) do used = used + #it.label + 3 end
+    if used + #t + 1 <= w then ui.text(w - #t, h, t, colors.white, theme.err) end
+  end
+  bottom = h - 2
+  if y > bottom then return end
+
+  local names = s.names or {}
+  local hist = link.history or {}
+  local wide = w >= 50
+  local listW = wide and math.floor(w / 2) - 1 or w - 1
+  local histX = wide and listW + 3 or 2
+  local rowsAvail = bottom - y
+  -- narrow boards: addresses only when idle, recent activity otherwise
+  local showList = #names > 0 and (wide or not (s.dialing or s.open or s.incoming))
+  local showHist = #hist > 0 and (wide or not showList)
+
+  if showList then
+    ui.text(2, y, "ADDRESSES", theme.dim, theme.bg)
+    local armedNow = scr.armed and now < scr.armed.untilT
+    local hint = locked and "" or (armedNow and "TAP AGAIN TO DIAL" or "TAP TWICE TO DIAL")
+    local per = math.max(1, rowsAvail - 1)
+    local pages = math.max(1, math.ceil(#names / per))
+    local pagerW = pages > 1 and (#tostring(pages) * 2 + 6) or 0
+    if 12 + #hint + pagerW <= listW then ui.text(12, y, hint, armedNow and colors.yellow or theme.dim, theme.bg) end
+    scr.page = math.max(1, math.min(scr.page or 1, pages))
+    local first = (scr.page - 1) * per
+    for i = 1, per do
+      local n = names[first + i]
+      if not n then break end
+      local yy = y + i
+      local armed = scr.armed and scr.armed.name == n and now < scr.armed.untilT
+      local rowBg = armed and colors.yellow or theme.bg
+      ui.fill(2, yy, listW, 1, rowBg)
+      ui.text(3, yy, ui.trunc(n, listW - 2), armed and colors.black or theme.text, rowBg)
+      if not locked and not s.dialing and not s.open and not s.incoming then
+        scr.hits[#scr.hits + 1] = { x1 = 2, x2 = listW + 1, y = yy, action = "gate_pick", value = n }
+      end
+    end
+    if pages > 1 then
+      local p = "\17 " .. scr.page .. "/" .. pages .. " \16"
+      ui.text(listW - #p + 1, y, p, theme.moon, theme.bg)
+      scr.hits[#scr.hits + 1] = { x1 = listW - #p + 1, x2 = listW - #p + 2, y = y, action = "prev" }
+      scr.hits[#scr.hits + 1] = { x1 = listW - 1, x2 = listW + 1, y = y, action = "next" }
+    end
+  end
+  if showHist then
+    local hx, hw = showList and histX or 2, showList and (w - histX) or (w - 2)
+    ui.text(hx, y, "RECENT ACTIVITY", theme.dim, theme.bg)
+    for i = 1, rowsAvail - 1 do
+      local e = hist[i]
+      if not e then break end
+      local t = e.time .. " "
+      ui.text(hx, y + i, t, theme.dim, theme.bg)
+      ui.text(hx + #t, y + i, ui.trunc(e.text, hw - #t), HIST_COL[e.kind] or theme.text, theme.bg)
+    end
+  end
+  -- what a tap did
+  if scr.flash and now < scr.flash.untilT then
+    local t = " " .. ui.trunc(scr.flash.text, w - 4) .. " "
+    ui.text(math.floor((w - #t) / 2) + 1, h - 1, t, colors.black, scr.flash.ok and theme.ok or colors.yellow)
   end
 end
 
@@ -6683,6 +6799,25 @@ local function touch(scr, x, y)
       if hit.action == "prev" then scr.page = (scr.page or 1) - 1
       elseif hit.action == "next" then scr.page = (scr.page or 1) + 1
       elseif hit.action == "view" then scr.view, scr.page = hit.value, 1
+      elseif hit.action:sub(1, 5) == "gate_" and hollow.sgc then
+        local link = hollow.sgc
+        if hit.action == "gate_pick" then
+          -- first tap picks it, a second tap within 5 seconds dials
+          if scr.armed and scr.armed.name == hit.value and os.clock() < scr.armed.untilT then
+            link.send("dial", hit.value)
+            scr.armed = nil
+            scr.flash = { text = "Dialing " .. hit.value, ok = true, untilT = os.clock() + 4 }
+            if hollow.security then hollow.security.addLog("Dialed " .. hit.value .. " from a monitor", "info") end
+          else
+            scr.armed = { name = hit.value, untilT = os.clock() + 5 }
+          end
+        elseif hit.action == "gate_iris" then
+          link.send("iris"); scr.flash = { text = "Iris...", ok = true, untilT = os.clock() + 3 }
+        elseif hit.action == "gate_close" then
+          link.send("close"); scr.flash = { text = "Closing the gate", ok = true, untilT = os.clock() + 3 }
+        elseif hit.action == "gate_abort" then
+          link.send("abort"); scr.flash = { text = "Aborting", ok = true, untilT = os.clock() + 3 }
+        end
       elseif hit.action == "send" and hollow.colony then
         local col = hollow.colony
         if col.wasSent(hit.req) then
@@ -7193,8 +7328,41 @@ local function fromDialserver(r)
   }
 end
 
+-- What the gate has been doing, newest first, for the board and the app.
+link.history = {}
+local lastDialing
+local function note(text, kind)
+  table.insert(link.history, 1, { text = text, kind = kind or "info", time = textutils.formatTime(os.time(), false), at = os.clock() })
+  while #link.history > 30 do table.remove(link.history) end
+end
+
+local function trackHistory(before, now)
+  if not now then return end
+  before = before or {}
+  if now.dialing and not before.dialing then
+    lastDialing = now.dialing ~= "..." and now.dialing or nil
+    note("Dialing out" .. (lastDialing and (": " .. lastDialing) or ""), "dial")
+  end
+  if now.dialing and now.dialing ~= "..." then lastDialing = now.dialing end
+  if now.incoming and not before.incoming then note("Incoming wormhole", "alert") end
+  if now.open and not before.open and not now.incoming then
+    note("Wormhole open" .. (lastDialing and (" to " .. lastDialing) or ""), "ok")
+  end
+  if (before.open or before.incoming) and not (now.open or now.incoming) then
+    note(before.incoming and "Incoming wormhole closed" or "Wormhole closed", "info")
+  end
+  if before.dialing and not now.dialing and not now.open and not now.incoming then
+    note("Dialing stopped", "info")
+  end
+  if before.iris and now.iris and before.iris ~= now.iris and not now.iris:find("MOVING") and not now.iris:find("ING$") then
+    note("Iris " .. now.iris:lower(), now.iris:find("CLOS") and "warn" or "info")
+  end
+  if now.destruct and not before.destruct then note("SELF-DESTRUCT ARMED", "alert") end
+end
+
 local function accept(newState)
   local before = link.state
+  pcall(trackHistory, before, newState)
   link.state = newState
   link.err = nil
   changed()
