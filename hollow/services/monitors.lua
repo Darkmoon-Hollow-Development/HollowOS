@@ -6,6 +6,7 @@
 -- screen lines, protocol "hollow_display", paired with a display code).
 
 local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
+local screenbuf = dofile("/hollow/lib/screenbuf.lua")
 cfg.monitors = cfg.monitors or {}
 
 local BOARDS = {
@@ -1083,6 +1084,7 @@ local function stepApp(scr, ev)
     ui.text(2, h, "Tap to start it again", theme.moon, theme.panel)
     term.redirect(p2)
   end
+  if ap.win.flush then ap.win.flush() end
 end
 
 local function startApp(scr, win)
@@ -1160,14 +1162,14 @@ local function syncLocal()
             end
             mon.setTextScale(sc)
             local w, h = mon.getSize()
-            scr = { mon = mon, board = board, buf = window.create(mon, 1, 1, w, h, false), w = w, h = h }
+            scr = { mon = mon, board = board, buf = screenbuf.new(mon, 1, 1, w, h), w = w, h = h }
             screens[n] = scr
             if board == "none" then
               mon.setBackgroundColor(theme.bg)
               mon.clear()
             elseif appOf(board) then
-              scr.buf.setVisible(true)
               startApp(scr, scr.buf)
+              scr.buf.flush(true)
             end
           else
             screens[n] = nil
@@ -1183,10 +1185,9 @@ local function drawLocal()
   for n, scr in pairs(screens) do
     if scr.board ~= "none" and not scr.app then
       local prev = term.redirect(scr.buf)
-      scr.buf.setVisible(false)
       render(scr.board, n, scr.w, scr.h, scr)
-      scr.buf.setVisible(true)
       term.redirect(prev)
+      scr.buf.flush()
     end
   end
 end

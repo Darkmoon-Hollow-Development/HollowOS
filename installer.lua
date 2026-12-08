@@ -1,16 +1,16 @@
--- HollowOS 1.23.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.23.1 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.23.0"
+local VERSION = "1.23.1"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.23.0"
+local VERSION = "1.23.1"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -181,6 +181,7 @@ local function confirmNative(title, msg)
   local ok, r = pcall(ui.confirm, title, msg)
   os.pullEvent = pe
   term.redirect(prev)
+  os.queueEvent("hollow_redraw") -- put the desktop back over the box
   return ok and r
 end
 
@@ -5775,6 +5776,15 @@ end
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.23.1",
+    summary = "No more flickering screens.",
+    added = {},
+    changed = {
+      { "Screen flicker", "Screens no longer flicker. Everything is drawn off-screen first and shown in one go, so you never see an app half-way through redrawing (blank for a moment, then filled in). This covers the computer's screen, HollowOS on a monitor, monitor boards and apps on monitors." },
+    },
+    removed = {},
+  },
+  {
     version = "1.23.0",
     summary = "A Radar app for Create: Radars: see every contact your radar picks up on a live scope, on the computer or a monitor, with alerts when something hostile shows up.",
     added = {
@@ -7168,6 +7178,49 @@ end
 
 return scope
 ]] },
+  { path = "hollow/lib/screenbuf.lua", data = [[
+-- HollowOS screen buffer: stops flicker.
+-- Everything is drawn into an invisible window, and the real screen is updated in one go
+-- (only when something actually changed) by calling flush(). So the screen never shows a
+-- half-drawn frame, like an app that has just cleared itself and not drawn the rest yet.
+local B = {}
+
+function B.new(parent, x, y, w, h)
+  if not w then w, h = parent.getSize() end
+  local win = window.create(parent, x or 1, y or 1, w, h, false)
+  local dirty = true
+  local buf = {}
+  for k, f in pairs(win) do buf[k] = f end
+  for _, k in ipairs({ "write", "blit", "clear", "clearLine", "scroll", "setPaletteColour", "setPaletteColor",
+      "setCursorColour", "setCursorColor" }) do
+    local f = win[k]
+    if f then buf[k] = function(...) dirty = true; return f(...) end end
+  end
+  local cx, cy, cb
+  local setPos, setBlink = win.setCursorPos, win.setCursorBlink
+  function buf.setCursorPos(a, b)
+    if a ~= cx or b ~= cy then cx, cy = a, b; dirty = true end
+    return setPos(a, b)
+  end
+  function buf.setCursorBlink(b)
+    if b ~= cb then cb = b; dirty = true end
+    return setBlink(b)
+  end
+  -- copy what changed onto the real screen
+  function buf.flush(force)
+    if dirty or force then
+      dirty = false
+      win.setVisible(true)
+      win.setVisible(false)
+    end
+  end
+  function buf.isDirty() return dirty end
+  function buf.raw() return win end
+  return buf
+end
+
+return B
+]] },
   { path = "hollow/lib/sha256.lua", data = [[
 -- Pure-Lua SHA-256 (uses CC: Tweaked's bit32). Used to store passwords as salted hashes.
 
@@ -7286,12 +7339,12 @@ function theme.setAccent(id)
 end
 
 function theme.apply(t)
-  t = t or term.native()
+  t = t or theme.screen or term.native()
   for c, hex in pairs(theme.palette) do t.setPaletteColour(c, hex) end
 end
 
 function theme.reset(t)
-  t = t or term.native()
+  t = t or theme.screen or term.native()
   for i = 0, 15 do
     local c = 2 ^ i
     t.setPaletteColour(c, term.nativePaletteColour(c))
@@ -7646,8 +7699,11 @@ return function(env)
     return out
   end
   local apps = allApps
-  local native = env.display or term.native()
-  local W, H = native.getSize()
+  local real = env.display or term.native()
+  local W, H = real.getSize()
+  -- draw everything off-screen and show it in one go each time round the loop: no flicker
+  local native = dofile("/hollow/lib/screenbuf.lua").new(real)
+  theme.screen = native
 
   local procs = {}     -- apps with tabs
   local desktopPage, desktopPages, desktopNav = 1, 1, nil
@@ -8184,6 +8240,7 @@ return function(env)
     clockTimer = os.startTimer(1)
     for _, s in ipairs(opts.services or {}) do wm.service(s.title, s.path) end
     if opts.lockFn then wm.lock(opts.lockFn) else wm.redraw() end
+    native.flush(true)
     local lastInput = os.clock()
 
     while running do
@@ -8264,6 +8321,7 @@ return function(env)
 
       reap()
       restoreCursor()
+      native.flush()
     end
   end
 
@@ -9203,6 +9261,7 @@ end
 -- screen lines, protocol "hollow_display", paired with a display code).
 
 local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
+local screenbuf = dofile("/hollow/lib/screenbuf.lua")
 cfg.monitors = cfg.monitors or {}
 
 local BOARDS = {
@@ -10280,6 +10339,7 @@ local function stepApp(scr, ev)
     ui.text(2, h, "Tap to start it again", theme.moon, theme.panel)
     term.redirect(p2)
   end
+  if ap.win.flush then ap.win.flush() end
 end
 
 local function startApp(scr, win)
@@ -10357,14 +10417,14 @@ local function syncLocal()
             end
             mon.setTextScale(sc)
             local w, h = mon.getSize()
-            scr = { mon = mon, board = board, buf = window.create(mon, 1, 1, w, h, false), w = w, h = h }
+            scr = { mon = mon, board = board, buf = screenbuf.new(mon, 1, 1, w, h), w = w, h = h }
             screens[n] = scr
             if board == "none" then
               mon.setBackgroundColor(theme.bg)
               mon.clear()
             elseif appOf(board) then
-              scr.buf.setVisible(true)
               startApp(scr, scr.buf)
+              scr.buf.flush(true)
             end
           else
             screens[n] = nil
@@ -10380,10 +10440,9 @@ local function drawLocal()
   for n, scr in pairs(screens) do
     if scr.board ~= "none" and not scr.app then
       local prev = term.redirect(scr.buf)
-      scr.buf.setVisible(false)
       render(scr.board, n, scr.w, scr.h, scr)
-      scr.buf.setVisible(true)
       term.redirect(prev)
+      scr.buf.flush()
     end
   end
 end

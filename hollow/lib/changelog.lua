@@ -2,6 +2,15 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.23.1",
+    summary = "No more flickering screens.",
+    added = {},
+    changed = {
+      { "Screen flicker", "Screens no longer flicker. Everything is drawn off-screen first and shown in one go, so you never see an app half-way through redrawing (blank for a moment, then filled in). This covers the computer's screen, HollowOS on a monitor, monitor boards and apps on monitors." },
+    },
+    removed = {},
+  },
+  {
     version = "1.23.0",
     summary = "A Radar app for Create: Radars: see every contact your radar picks up on a live scope, on the computer or a monitor, with alerts when something hostile shows up.",
     added = {

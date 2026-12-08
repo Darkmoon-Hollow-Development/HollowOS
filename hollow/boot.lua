@@ -2,7 +2,7 @@
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.23.0"
+local VERSION = "1.23.1"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -173,6 +173,7 @@ local function confirmNative(title, msg)
   local ok, r = pcall(ui.confirm, title, msg)
   os.pullEvent = pe
   term.redirect(prev)
+  os.queueEvent("hollow_redraw") -- put the desktop back over the box
   return ok and r
 end
 
