@@ -16,6 +16,7 @@ local CHOICES = {
   { id = "overview", label = "Base overview" },
   { id = "world", label = "World" },
   { id = "base", label = "Clock and name" },
+  { id = "app", label = "An app (touch to use it)..." },
   { id = "desktop", label = "HollowOS desktop (touch)" },
 }
 local LABEL = {}
@@ -40,7 +41,8 @@ local function draw()
     ui.fill(1, y, w, 1, theme.panel)
     local label = info.remote and ("\26 " .. info.label) or info.label
     ui.text(2, y, ui.trunc(label, math.floor(w / 2) - 2), info.online and theme.text or theme.dim, theme.panel)
-    local v = LABEL[board] or board
+    local app = mb.appOf and mb.appOf(board)
+    local v = app and ("App: " .. app.name) or LABEL[board] or board
     if not info.colour then v = "needs an advanced monitor"
     elseif not info.online then v = "offline" end
     v = ui.trunc(v, math.floor(w / 2) - 1)
@@ -71,6 +73,19 @@ local function choose(row)
   local i = ui.choose(row.label or row.name, opts)
   if not i then return end
   local id = choices[i].id
+  if id == "app" then
+    -- every app, including ones added in later versions
+    local list, names = {}, {}
+    for _, a in ipairs(hollow.apps) do
+      if a.id ~= "monitors" then list[#list + 1] = a; names[#names + 1] = a.name end
+    end
+    local k = ui.choose("Show which app on " .. (row.label or row.name) .. "?", names)
+    if not k then return end
+    id = "app:" .. list[k].id
+    local open = { settings = true, terminal = true, lua = true, security = true, automation = true, files = true, editor = true, redstone = true, turtles = true }
+    if open[list[k].id] and not ui.confirm("Anyone can use it",
+      "Anyone at that monitor can use " .. list[k].name .. ", without a password. Show it anyway?", "Show it") then return end
+  end
   if id == "desktop" then
     if not ui.confirm("Desktop on monitor",
       "Show HollowOS on " .. row.name .. " after a restart? Touch the monitor to use it; type on the computer.", "Yes") then return end

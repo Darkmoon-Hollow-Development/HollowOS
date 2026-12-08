@@ -6,6 +6,30 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.18.0
+
+### Summary
+
+Every app can run on a monitor, including apps added in later updates.
+
+### Added
+
+- **Apps on monitors**
+  - In Monitors, pick a monitor, then An app... and any app. It runs right on the monitor, sized to fit, and touching the monitor works like clicking. It keeps running in the background, so a Timers, To-do, Calculator or Map monitor stays live.
+- **Remote displays**
+  - Apps also work on HollowOS Display monitors connected over wireless or ender modems.
+- **Restart on tap**
+  - If an app on a monitor stops, it says why; tap to start it again.
+
+### Changed
+
+- **Public apps**
+  - Picking an app that can change things (Settings, Terminal, Lua, Security, Automate, Files, Editor, Redstone, Turtles) asks first, since anyone at the monitor can use it.
+
+### Removed
+
+- Nothing.
+
 ## 1.17.1
 
 ### Summary

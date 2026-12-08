@@ -1,4 +1,4 @@
-# HollowOS 1.17.0
+# HollowOS 1.18.0
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
@@ -328,6 +328,11 @@ Use advanced monitors. Open **Monitors** and tap a monitor to choose what it sho
   the iris). Wide monitors show the address book and recent activity side by side.
 
   ![Stargate board](docs/preview-gate-board.png)
+- **Any app:** pick **An app...** and choose any HollowOS app (including ones added in later
+  updates). It runs on the monitor itself, sized to fit; touching the monitor works like
+  clicking. It keeps running in the background, so Timers, To-do, Map or Calculator stay live.
+  Typing isn't possible on a monitor, so anything that asks you to type (a name, a search) is done
+  on the computer. Apps that can change things ask first, since anyone at the monitor can use them.
 - **Base overview:** a tile for each system this computer can see (Stargate, security,
   intruders, power, storage, fusion, colony, alerts) with its state and colour at a glance. Tap a
   tile to show that system's full board; it comes back to the overview after a minute untouched,

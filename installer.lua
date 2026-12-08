@@ -1,16 +1,16 @@
--- HollowOS 1.17.1 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.18.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.17.1"
+local VERSION = "1.18.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.17.1"
+local VERSION = "1.18.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -2700,6 +2700,7 @@ local CHOICES = {
   { id = "overview", label = "Base overview" },
   { id = "world", label = "World" },
   { id = "base", label = "Clock and name" },
+  { id = "app", label = "An app (touch to use it)..." },
   { id = "desktop", label = "HollowOS desktop (touch)" },
 }
 local LABEL = {}
@@ -2724,7 +2725,8 @@ local function draw()
     ui.fill(1, y, w, 1, theme.panel)
     local label = info.remote and ("\26 " .. info.label) or info.label
     ui.text(2, y, ui.trunc(label, math.floor(w / 2) - 2), info.online and theme.text or theme.dim, theme.panel)
-    local v = LABEL[board] or board
+    local app = mb.appOf and mb.appOf(board)
+    local v = app and ("App: " .. app.name) or LABEL[board] or board
     if not info.colour then v = "needs an advanced monitor"
     elseif not info.online then v = "offline" end
     v = ui.trunc(v, math.floor(w / 2) - 1)
@@ -2755,6 +2757,19 @@ local function choose(row)
   local i = ui.choose(row.label or row.name, opts)
   if not i then return end
   local id = choices[i].id
+  if id == "app" then
+    -- every app, including ones added in later versions
+    local list, names = {}, {}
+    for _, a in ipairs(hollow.apps) do
+      if a.id ~= "monitors" then list[#list + 1] = a; names[#names + 1] = a.name end
+    end
+    local k = ui.choose("Show which app on " .. (row.label or row.name) .. "?", names)
+    if not k then return end
+    id = "app:" .. list[k].id
+    local open = { settings = true, terminal = true, lua = true, security = true, automation = true, files = true, editor = true, redstone = true, turtles = true }
+    if open[list[k].id] and not ui.confirm("Anyone can use it",
+      "Anyone at that monitor can use " .. list[k].name .. ", without a password. Show it anyway?", "Show it") then return end
+  end
   if id == "desktop" then
     if not ui.confirm("Desktop on monitor",
       "Show HollowOS on " .. row.name .. " after a restart? Touch the monitor to use it; type on the computer.", "Yes") then return end
@@ -4632,6 +4647,19 @@ end
 -- HollowOS changelog, newest first. Shown in the What's New app, and once after each update.
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
+  {
+    version = "1.18.0",
+    summary = "Every app can run on a monitor, including apps added in later updates.",
+    added = {
+      { "Apps on monitors", "In Monitors, pick a monitor, then An app... and any app. It runs right on the monitor, sized to fit, and touching the monitor works like clicking. It keeps running in the background, so a Timers, To-do, Calculator or Map monitor stays live." },
+      { "Remote displays", "Apps also work on HollowOS Display monitors connected over wireless or ender modems." },
+      { "Restart on tap", "If an app on a monitor stops, it says why; tap to start it again." },
+    },
+    changed = {
+      { "Public apps", "Picking an app that can change things (Settings, Terminal, Lua, Security, Automate, Files, Editor, Redstone, Turtles) asks first, since anyone at the monitor can use it." },
+    },
+    removed = {},
+  },
   {
     version = "1.17.1",
     summary = "A World board for monitors.",
@@ -8215,14 +8243,79 @@ local DRAW = { world = drawWorld, overview = drawOverview, gate = drawGate, secu
 
 -- Screens --------------------------------------------------------------------------
 
+-- Any app can run on a monitor: the board id is "app:<app id>". Apps are made for a computer
+-- screen, so they get the largest text that still gives a pocket-computer-sized screen or more.
+local APP_MIN = { minW = 39, minH = 13 }
+local function appOf(board)
+  local id = type(board) == "string" and board:match("^app:(.+)$")
+  if not id then return nil end
+  for _, a in ipairs(hollow.apps or {}) do if a.id == id then return a end end
+end
+mb.appOf = appOf
+
 -- Largest text scale where the board fits. sizeAt(scale) -> w, h
 local function bestScale(board, sizeAt)
-  local b = byId[board] or {}
+  local b = byId[board] or (appOf(board) and APP_MIN) or {}
   for sc = 5, 0.5, -0.5 do
     local w, h = sizeAt(sc)
     if w and w >= (b.minW or 10) and h >= (b.minH or 4) then return sc end
   end
   return 0.5
+end
+
+-- Apps on monitors ---------------------------------------------------------------------
+
+local function appEnv()
+  return setmetatable({ shell = shell, hollow = hollow }, { __index = _G })
+end
+
+-- Runs one step of a screen's app with an event, drawing into its window.
+local function stepApp(scr, ev)
+  local ap = scr.app
+  if not ap or ap.dead then return end
+  if ap.filter and ev[1] ~= ap.filter and ev[1] ~= "terminate" then return end
+  local prev = term.redirect(ap.win)
+  local ok, res = coroutine.resume(ap.co, table.unpack(ev, 1, ev.n or #ev))
+  ap.win.restoreCursor()
+  term.redirect(prev)
+  if not ok then ap.dead, ap.err = true, tostring(res)
+  elseif coroutine.status(ap.co) == "dead" then ap.dead = true
+  else ap.filter = res end
+  if ap.dead then
+    local p2 = term.redirect(ap.win)
+    local w, h = ap.win.getSize()
+    ui.fill(1, h - 1, w, 2, theme.panel)
+    ui.text(2, h - 1, ui.trunc(ap.err and ("Stopped: " .. ap.err) or (ap.name .. " closed"), w - 2), ap.err and theme.err or theme.dim, theme.panel)
+    ui.text(2, h, "Tap to start it again", theme.moon, theme.panel)
+    term.redirect(p2)
+  end
+end
+
+local function startApp(scr, win)
+  local a = appOf(scr.board)
+  if not a then return end
+  win.setBackgroundColor(theme.bg); win.setTextColor(theme.text); win.clear(); win.setCursorPos(1, 1)
+  local ap = { name = a.name, win = win }
+  ap.co = coroutine.create(function()
+    local fn, err = loadfile(a.path, nil, appEnv())
+    if not fn then error(err, 0) end
+    return fn()
+  end)
+  scr.app = ap
+  stepApp(scr, { n = 0 })
+end
+
+-- Every event the service sees goes to the apps too (timers, rednet, HollowOS events...).
+local function feedApps(ev)
+  for _, scr in pairs(screens) do if scr.app then stepApp(scr, ev) end end
+  for _, r in pairs(remotes) do if r.app then stepApp(r, ev) end end
+end
+
+-- A touch on an app's monitor is a click (left button) and a release.
+local function tapApp(scr, x, y)
+  if scr.app.dead then startApp(scr, scr.app.win); return end
+  stepApp(scr, { "mouse_click", 1, x, y, n = 4 })
+  stepApp(scr, { "mouse_up", 1, x, y, n = 4 })
 end
 
 local function render(board, name, w, h, scr)
@@ -8278,6 +8371,9 @@ local function syncLocal()
             if board == "none" then
               mon.setBackgroundColor(theme.bg)
               mon.clear()
+            elseif appOf(board) then
+              scr.buf.setVisible(true)
+              startApp(scr, scr.buf)
             end
           else
             screens[n] = nil
@@ -8291,7 +8387,7 @@ end
 
 local function drawLocal()
   for n, scr in pairs(screens) do
-    if scr.board ~= "none" then
+    if scr.board ~= "none" and not scr.app then
       local prev = term.redirect(scr.buf)
       scr.buf.setVisible(false)
       render(scr.board, n, scr.w, scr.h, scr)
@@ -8371,13 +8467,17 @@ local function drawRemote()
         r.buf = offscreen(r.w, r.h)
         r.sent = {}
         r.full = true
+        r.app = nil
+        if appOf(board) then startApp(r, r.buf) end
       end
       local rows = {}
       local any = false
       if board ~= "none" then
-        local prev = term.redirect(r.buf)
-        render(board, r.label and (r.label .. " / " .. r.mon) or key, r.w, r.h, r)
-        term.redirect(prev)
+        if not r.app then
+          local prev = term.redirect(r.buf)
+          render(board, r.label and (r.label .. " / " .. r.mon) or key, r.w, r.h, r)
+          term.redirect(prev)
+        end
         for y = 1, r.h do
           local t, f, b = r.buf.getLine(y)
           local line = t .. f .. b
@@ -8455,7 +8555,9 @@ drawLocal()
 local timer = os.startTimer(0.5)
 local fullTimer = os.startTimer(10)
 while true do
-  local e, a, b, c = os.pullEvent()
+  local ev = table.pack(os.pullEvent())
+  local e, a, b, c = ev[1], ev[2], ev[3], ev[4]
+  if e ~= "monitor_touch" then feedApps(ev) end
   if e == "timer" and a == timer then
     tick = not tick
     syncLocal()
@@ -8470,15 +8572,20 @@ while true do
     if b.type == "hello" then onHello(a, b)
     elseif b.type == "touch" and cfg.displayCode and b.code == cfg.displayCode then
       local r = remotes[remoteKey(a, tostring(b.mon))]
-      if r and touch(r, tonumber(b.x) or 0, tonumber(b.y) or 0) then drawRemote() end
+      if r and r.app then tapApp(r, tonumber(b.x) or 0, tonumber(b.y) or 0); drawRemote()
+      elseif r and touch(r, tonumber(b.x) or 0, tonumber(b.y) or 0) then drawRemote() end
     end
   elseif e == "monitor_touch" then
     local scr = screens[a]
-    if scr and touch(scr, b, c) then drawLocal() end
+    if scr and scr.app then tapApp(scr, b, c)
+    elseif scr and touch(scr, b, c) then drawLocal() end
   elseif e == "peripheral" or e == "peripheral_detach" or e == "monitor_resize" or e == "hollow_monitors" then
     openModems()
-    for k in pairs(screens) do screens[k] = nil end
-    for _, r in pairs(remotes) do r.board = nil end
+    -- start the boards again (new size, new board); a running app keeps going unless its monitor changed size
+    for k, scr in pairs(screens) do
+      if not scr.app or e == "monitor_resize" then screens[k] = nil end
+    end
+    for _, r in pairs(remotes) do if not r.app then r.board = nil end end
     syncLocal()
     drawLocal()
     drawRemote()

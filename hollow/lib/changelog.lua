@@ -2,6 +2,19 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.18.0",
+    summary = "Every app can run on a monitor, including apps added in later updates.",
+    added = {
+      { "Apps on monitors", "In Monitors, pick a monitor, then An app... and any app. It runs right on the monitor, sized to fit, and touching the monitor works like clicking. It keeps running in the background, so a Timers, To-do, Calculator or Map monitor stays live." },
+      { "Remote displays", "Apps also work on HollowOS Display monitors connected over wireless or ender modems." },
+      { "Restart on tap", "If an app on a monitor stops, it says why; tap to start it again." },
+    },
+    changed = {
+      { "Public apps", "Picking an app that can change things (Settings, Terminal, Lua, Security, Automate, Files, Editor, Redstone, Turtles) asks first, since anyone at the monitor can use it." },
+    },
+    removed = {},
+  },
+  {
     version = "1.17.1",
     summary = "A World board for monitors.",
     added = {
