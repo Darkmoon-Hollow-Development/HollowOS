@@ -10,7 +10,7 @@ local function draw()
   rows = {}
   local y = 3
   -- one blank line between rows when they fit, none when they don't
-  local gap = (h >= 3 + 11 * 2 + 3) and 2 or 1
+  local gap = (h >= 3 + 12 * 2 + 3) and 2 or 1
   local function item(id, label, value, valueCol)
     ui.fill(1, y, w, 1, theme.panel)
     local v = ui.trunc(value, math.max(4, math.floor(w / 3)))
@@ -29,6 +29,7 @@ local function draw()
   item("splash", "Boot splash", cfg.splash and "On" or "Off")
   item("autolock", "Auto-lock when idle", (cfg.autoLock and hollow.hasPassword()) and (cfg.autoLock .. " min") or "Off")
   item("sounds", "Alert sounds (speaker)", cfg.sounds == false and "Off" or "On")
+  item("users", "Accounts", #hollow.accounts() .. " (manage)")
   item("backup", "Backup to disk", "Back up / Restore")
   local up = hollow.updater
   if up then
@@ -179,6 +180,47 @@ local function act(id)
     elseif up.state == "available" then os.queueEvent("hollow_update_install")
     elseif up.state ~= "checking" and up.state ~= "downloading" and up.state ~= "installing" then
       os.queueEvent("hollow_update_check", "install")
+    end
+  elseif id == "users" then
+    if not hollow.hasPassword() then
+      ui.alert("Accounts", "Set your own password first. Other accounts sign in on the lock screen, so it has to be on.")
+      return
+    end
+    local ROLE_HELP = { admin = "Admin: everything", user = "User: all apps except Settings, Terminal, Lua, Automate, Monitors, Devices, Redstone", guest = "Guest: Map, Chat, Notes, Browser, Calc, Timers, Alerts, Changes" }
+    while true do
+      local list = hollow.accounts()
+      local opts = { "+ Add an account" }
+      for i = 2, #list do opts[#opts + 1] = list[i].name .. "  (" .. list[i].role .. ")" end
+      local i = ui.choose("Accounts (you: " .. (cfg.user or "owner") .. ", admin)", opts)
+      if not i then break end
+      if i == 1 then
+        local name = ui.prompt("New account", "Name:", "")
+        if name and name ~= "" then
+          local taken = false
+          for _, a in ipairs(list) do if a.name:lower() == name:lower() then taken = true end end
+          if taken then ui.alert("New account", "There's already an account called " .. name .. ".")
+          else
+            local r = ui.choose("What can " .. name .. " do?", { ROLE_HELP.guest, ROLE_HELP.user, ROLE_HELP.admin })
+            if r then
+              local pw = ui.prompt("Password for " .. name, "Leave empty for no password (fine for guests).", "", "*")
+              if pw ~= nil then hollow.addUser(name, pw, ({ "guest", "user", "admin" })[r]) end
+            end
+          end
+        end
+      else
+        local acc = list[i]
+        local a = ui.choose(acc.name, { "Change what they can do", "Change password", "Remove the account" })
+        if a == 1 then
+          local r = ui.choose("What can " .. acc.name .. " do?", { ROLE_HELP.guest, ROLE_HELP.user, ROLE_HELP.admin })
+          if r then hollow.setUserRole(acc.name, ({ "guest", "user", "admin" })[r]) end
+        elseif a == 2 then
+          local pw = ui.prompt("Password for " .. acc.name, "New password (empty for none):", "", "*")
+          if pw ~= nil then hollow.setUserPassword(acc.name, pw) end
+        elseif a == 3 and ui.confirm("Remove", "Remove the account " .. acc.name .. "?", "Remove", true) then
+          hollow.removeUser(acc.name)
+        end
+      end
+      draw()
     end
   elseif id == "autolock" then
     if not hollow.hasPassword() then ui.alert("Auto-lock", "Set a password first, so the lock screen keeps people out."); return end

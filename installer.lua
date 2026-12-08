@@ -1,16 +1,16 @@
--- HollowOS 1.15.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.16.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.15.0"
+local VERSION = "1.16.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.15.0"
+local VERSION = "1.16.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -68,6 +68,30 @@ end
 local function checkPassword(pw)
   if not config.hash then return true end
   return sha256(config.salt .. (pw or "")) == config.hash
+end
+
+-- Accounts. The owner is config.user / config.hash (always an admin). config.users holds the
+-- others: { name, salt, hash, role = "admin" | "user" | "guest" }.
+config.users = config.users or {}
+local ROLES = {
+  admin = nil, -- everything
+  -- users: everything except changing the computer itself
+  user = { settings = false, terminal = false, lua = false, automation = false, monitors = false, devices = false, redstone = false },
+  -- guests: only harmless apps
+  guest = { map = true, world = true, chat = true, calculator = true, timers = true, whatsnew = true, alerts = true, notes = true, browser = true },
+}
+local current = { name = nil, role = "admin" } -- name nil: the owner (config.user, set during setup)
+
+local function accounts()
+  local list = { { name = config.user or "owner", role = "admin", owner = true } }
+  for _, u in ipairs(config.users) do list[#list + 1] = u end
+  return list
+end
+
+local function checkAccount(acc, pw)
+  if acc.owner then return checkPassword(pw) end
+  if not acc.hash then return true end
+  return sha256(acc.salt .. (pw or "")) == acc.hash
 end
 
 -- Display: the computer's own screen, or a monitor picked in the Monitors app.
@@ -236,8 +260,22 @@ local function loginCard(title, sub)
 end
 
 local function login(title, sub)
-  title = title or ("Welcome back, " .. (config.user or "friend"))
-  local field, status, btns = loginCard(title, sub or "Enter your password")
+  local list = accounts()
+  local pick = 1
+  for i, acc in ipairs(list) do if acc.name == (current.name or config.user) then pick = i end end
+  local field, status, btns, userBtn
+  local function card()
+    local acc = list[pick]
+    field, status, btns = loginCard(title or ("Welcome back, " .. (acc.name or "friend")), sub or "Enter your password")
+    userBtn = nil
+    if #list > 1 then
+      -- more than one account: click the name to switch
+      local t = " " .. ui.trunc(acc.name, field.w - 12) .. " (" .. acc.role .. ") \16 "
+      ui.text(field.x + field.w - #t, field.y - 1, t, theme.onAccent, theme.accent)
+      userBtn = { x = field.x + field.w - #t, y = field.y - 1, w = #t, h = 1 }
+    end
+  end
+  card()
   local buf = ""
   while true do
     local v, click = ui.input(field.x, field.y, field.w, { mask = "\7", bg = theme.bg, raw = true, default = buf })
@@ -246,9 +284,19 @@ local function login(title, sub)
     else
       buf = click.buf
       action = ui.hitAny(btns, click.x, click.y)
+      if not action and userBtn and ui.hit(userBtn, click.x, click.y) then action = "user" end
     end
-    if action == "go" then
-      if checkPassword(buf) then return true end
+    if action == "user" then
+      pick = pick % #list + 1
+      buf = ""
+      card()
+    elseif action == "go" then
+      if checkAccount(list[pick], buf) then
+        local changed = (current.name or config.user) ~= list[pick].name
+        current = { name = (not list[pick].owner) and list[pick].name or nil, role = list[pick].role }
+        if changed and hollow and hollow.redraw then hollow.redraw() end
+        return true
+      end
       buf = ""
       ui.fill(status.x, status.y, status.w, 1, theme.panel)
       ui.text(status.x, status.y, "Incorrect password", theme.err, theme.panel)
@@ -260,7 +308,7 @@ end
 
 local function lockScreen()
   if config.hash then
-    login("Locked", "Signed in as " .. (config.user or "user"))
+    login("Locked", "Signed in as " .. (current.name or config.user or "user"))
   else
     local field, status, btns = loginCard("Locked", "No password set")
     ui.fill(field.x, field.y - 1, field.w, 2, theme.panel)
@@ -359,6 +407,7 @@ local apps = {
   { id = "redstone",  name = "Redstone",  icon = "Rd", bg = colors.red,       fg = colors.white },
   { id = "chat",      name = "Chat",      icon = "@",  bg = colors.lime,     fg = colors.black },
   { id = "chests",    name = "Chests",    icon = "[=", bg = colors.brown,     fg = colors.yellow },
+  { id = "world",     name = "World",     icon = "~*", bg = colors.lightBlue, fg = colors.black },
   { id = "timers",    name = "Timers",    icon = "(:", bg = colors.cyan,      fg = colors.black },
   { id = "calculator", name = "Calc",     icon = "+=", bg = colors.gray,      fg = colors.white },
   { id = "notes",     name = "Notes",     icon = "N:", bg = colors.white,     fg = colors.purple },
@@ -384,6 +433,49 @@ function hollow.setPassword(pw) setPassword(pw) end
 function hollow.checkPassword(pw) return checkPassword(pw) end
 function hollow.hasPassword() return config.hash ~= nil end
 function hollow.confirmNative(t, m) return confirmNative(t, m) end
+
+-- Accounts
+function hollow.user() return current.name or config.user, current.role end
+function hollow.canOpen(id)
+  local rules = ROLES[current.role]
+  if not rules then return true end
+  if current.role == "guest" then return rules[id] == true end
+  return rules[id] ~= false
+end
+function hollow.redraw()
+  -- close apps the new user may not use
+  if hollow.processes then
+    for _, p in ipairs(hollow.processes()) do
+      for _, a in ipairs(apps) do
+        if a.name == p.title and not hollow.canOpen(a.id) then pcall(hollow.kill, p.pid) end
+      end
+    end
+  end
+  os.queueEvent("hollow_redraw")
+end
+function hollow.accounts() return accounts() end
+function hollow.addUser(name, pw, role)
+  local u = { name = name, role = role }
+  if pw and pw ~= "" then u.salt = newSalt(); u.hash = sha256(u.salt .. pw) end
+  config.users[#config.users + 1] = u
+  saveConfig()
+end
+function hollow.removeUser(name)
+  for i, u in ipairs(config.users) do if u.name == name then table.remove(config.users, i); break end end
+  saveConfig()
+end
+function hollow.setUserRole(name, role)
+  for _, u in ipairs(config.users) do if u.name == name then u.role = role end end
+  saveConfig()
+end
+function hollow.setUserPassword(name, pw)
+  for _, u in ipairs(config.users) do
+    if u.name == name then
+      if pw and pw ~= "" then u.salt = newSalt(); u.hash = sha256(u.salt .. pw) else u.salt, u.hash = nil, nil end
+    end
+  end
+  saveConfig()
+end
 function hollow.setAccent(id)
   theme.setAccent(id)
   config.accent = theme.accentId
@@ -402,6 +494,7 @@ local function main()
 
   if safe then
     if config.requireLogin and config.hash then login() end
+    if current.role ~= "admin" then os.reboot() end -- the shell is for admins
     theme.reset(term.native()); term.redirect(term.native())
     term.setBackgroundColor(colors.black)
     term.setTextColor(colors.white)
@@ -635,6 +728,9 @@ local WHENS = {
   { kind = "raid", label = "The colony is raided" },
   { kind = "power_below", label = "Power is below a %" },
   { kind = "power_above", label = "Power is above a %" },
+  { kind = "raining", label = "It's raining (Environment Detector)" },
+  { kind = "thunder", label = "A thunderstorm (Environment Detector)" },
+  { kind = "clear", label = "Clear weather (Environment Detector)" },
   { kind = "time", label = "At a time of day" },
   { kind = "item_below", label = "An item runs low in RS" },
   { kind = "night", label = "It's night" },
@@ -3281,7 +3377,7 @@ local function draw()
   rows = {}
   local y = 3
   -- one blank line between rows when they fit, none when they don't
-  local gap = (h >= 3 + 11 * 2 + 3) and 2 or 1
+  local gap = (h >= 3 + 12 * 2 + 3) and 2 or 1
   local function item(id, label, value, valueCol)
     ui.fill(1, y, w, 1, theme.panel)
     local v = ui.trunc(value, math.max(4, math.floor(w / 3)))
@@ -3300,6 +3396,7 @@ local function draw()
   item("splash", "Boot splash", cfg.splash and "On" or "Off")
   item("autolock", "Auto-lock when idle", (cfg.autoLock and hollow.hasPassword()) and (cfg.autoLock .. " min") or "Off")
   item("sounds", "Alert sounds (speaker)", cfg.sounds == false and "Off" or "On")
+  item("users", "Accounts", #hollow.accounts() .. " (manage)")
   item("backup", "Backup to disk", "Back up / Restore")
   local up = hollow.updater
   if up then
@@ -3450,6 +3547,47 @@ local function act(id)
     elseif up.state == "available" then os.queueEvent("hollow_update_install")
     elseif up.state ~= "checking" and up.state ~= "downloading" and up.state ~= "installing" then
       os.queueEvent("hollow_update_check", "install")
+    end
+  elseif id == "users" then
+    if not hollow.hasPassword() then
+      ui.alert("Accounts", "Set your own password first. Other accounts sign in on the lock screen, so it has to be on.")
+      return
+    end
+    local ROLE_HELP = { admin = "Admin: everything", user = "User: all apps except Settings, Terminal, Lua, Automate, Monitors, Devices, Redstone", guest = "Guest: Map, Chat, Notes, Browser, Calc, Timers, Alerts, Changes" }
+    while true do
+      local list = hollow.accounts()
+      local opts = { "+ Add an account" }
+      for i = 2, #list do opts[#opts + 1] = list[i].name .. "  (" .. list[i].role .. ")" end
+      local i = ui.choose("Accounts (you: " .. (cfg.user or "owner") .. ", admin)", opts)
+      if not i then break end
+      if i == 1 then
+        local name = ui.prompt("New account", "Name:", "")
+        if name and name ~= "" then
+          local taken = false
+          for _, a in ipairs(list) do if a.name:lower() == name:lower() then taken = true end end
+          if taken then ui.alert("New account", "There's already an account called " .. name .. ".")
+          else
+            local r = ui.choose("What can " .. name .. " do?", { ROLE_HELP.guest, ROLE_HELP.user, ROLE_HELP.admin })
+            if r then
+              local pw = ui.prompt("Password for " .. name, "Leave empty for no password (fine for guests).", "", "*")
+              if pw ~= nil then hollow.addUser(name, pw, ({ "guest", "user", "admin" })[r]) end
+            end
+          end
+        end
+      else
+        local acc = list[i]
+        local a = ui.choose(acc.name, { "Change what they can do", "Change password", "Remove the account" })
+        if a == 1 then
+          local r = ui.choose("What can " .. acc.name .. " do?", { ROLE_HELP.guest, ROLE_HELP.user, ROLE_HELP.admin })
+          if r then hollow.setUserRole(acc.name, ({ "guest", "user", "admin" })[r]) end
+        elseif a == 2 then
+          local pw = ui.prompt("Password for " .. acc.name, "New password (empty for none):", "", "*")
+          if pw ~= nil then hollow.setUserPassword(acc.name, pw) end
+        elseif a == 3 and ui.confirm("Remove", "Remove the account " .. acc.name .. "?", "Remove", true) then
+          hollow.removeUser(acc.name)
+        end
+      end
+      draw()
     end
   elseif id == "autolock" then
     if not hollow.hasPassword() then ui.alert("Auto-lock", "Set a password first, so the lock screen keeps people out."); return end
@@ -4112,10 +4250,101 @@ while true do
   end
 end
 ]] },
+  { path = "hollow/apps/world.lua", data = [[
+-- HollowOS World: weather, moon, biome and light from an Advanced Peripherals Environment Detector.
+local ui, theme = hollow.ui, hollow.theme
+
+local function detector()
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "environmentDetector" then return n end
+  end
+end
+
+local function call(n, m, ...)
+  local ok, v = pcall(peripheral.call, n, m, ...)
+  if ok then return v end
+end
+
+local function pretty(id)
+  id = tostring(id or "?")
+  local n = (id:match(":(.+)$") or id):gsub("_", " ")
+  return (n:gsub("(%a)([%w']*)", function(a, b) return a:upper() .. b end))
+end
+
+local MOON_ART = { "( )", "(  ", "(| ", "(||", "(O)", "||)", " |)", "  )" }
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  local d = detector()
+  ui.header("World", d and "Environment Detector" or "no detector")
+  if not d then
+    for i, l in ipairs(ui.wrap("Connect an Advanced Peripherals Environment Detector to this computer (touching it, or by wired modem) to see the weather, moon phase, biome and light here. Automate can then react to rain and thunderstorms.", w - 3)) do
+      ui.text(2, 2 + i, l, theme.dim, theme.bg)
+    end
+    return
+  end
+  local y = 3
+  -- weather, big
+  local thunder, rain = call(d, "isThunder"), call(d, "isRaining")
+  local weather, bg, fg = "CLEAR", colors.yellow, colors.black
+  if thunder then weather, bg, fg = "THUNDERSTORM", colors.purple, colors.white
+  elseif rain then weather, bg, fg = "RAIN", colors.blue, colors.white end
+  ui.fill(1, y, w, 1, bg); ui.center(y, weather, fg, bg)
+  y = y + 2
+  local function row(label, value, col)
+    if value == nil or y > h then return end
+    ui.text(2, y, label, theme.dim, theme.bg)
+    ui.text(16, y, ui.trunc(tostring(value), w - 16), col or theme.text, theme.bg)
+    y = y + 1
+  end
+  local t = os.time()
+  row("Time", textutils.formatTime(t, false) .. ((t >= 18.5 or t < 5.5) and "  (night)" or "  (day)"))
+  local moonId = call(d, "getMoonId")
+  local moonName = call(d, "getMoonName")
+  if moonId or moonName then
+    row("Moon", (moonId and MOON_ART[(moonId % 8) + 1] .. "  " or "") .. pretty(moonName or ("phase " .. tostring(moonId))), theme.moon)
+  end
+  row("Biome", call(d, "getBiome") and pretty(call(d, "getBiome")))
+  row("Dimension", pretty(call(d, "getDimension") or call(d, "getDimensionName")))
+  local sky, block = call(d, "getSkyLightLevel"), call(d, "getBlockLightLevel")
+  if sky or block then
+    local mobs = block and block == 0 and (not sky or sky < 8)
+    row("Light", "sky " .. tostring(sky or "?") .. ", block " .. tostring(block or "?") .. (mobs and "  (mobs can spawn)" or ""), mobs and theme.err or theme.text)
+  end
+  local slime = call(d, "isSlimeChunk")
+  if slime ~= nil then row("Slime chunk", slime and "Yes" or "No", slime and theme.ok or theme.dim) end
+  local sleep = call(d, "canSleepHere")
+  if sleep ~= nil then row("Can sleep", sleep and "Yes" or "Not now", sleep and theme.ok or theme.dim) end
+end
+
+draw()
+local timer = os.startTimer(2)
+while true do
+  local e, a = os.pullEvent()
+  if e == "timer" and a == timer then draw(); timer = os.startTimer(2)
+  elseif e == "term_resize" or e == "peripheral" or e == "peripheral_detach" then draw() end
+end
+]] },
   { path = "hollow/lib/changelog.lua", data = [[
 -- HollowOS changelog, newest first. Shown in the What's New app, and once after each update.
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
+  {
+    version = "1.16.0",
+    summary = "More than one account per computer, with admins, users and guests, and a World app for the weather, moon and biome.",
+    added = {
+      { "Accounts", "Settings > Accounts adds people. Admins can do everything; users can't change the computer (Settings, Terminal, Lua, Automate, Monitors, Devices, Redstone); guests only get harmless apps like Map, Chat and Notes. Each account can have its own password." },
+      { "Switch user", "On the lock screen, click the name above the password to pick another account. Apps the new person can't use are closed." },
+      { "World", "With an Environment Detector: weather, time, moon phase, biome, dimension, light (and whether mobs can spawn), slime chunks and whether you can sleep." },
+      { "Weather in Automate", "New triggers: it's raining, a thunderstorm, clear weather." },
+    },
+    changed = {
+      { "Safe shell", "Only admins can use the safe shell at boot." },
+      { "Desktop pages", "When the apps don't fit on one screen, the desktop has pages: scroll, or use the arrows at the bottom." },
+    },
+    removed = {},
+  },
   {
     version = "1.15.0",
     summary = "Storage for bases without Refined Storage, alert sounds through a speaker, and locking by itself when nobody's using the computer.",
@@ -5174,11 +5403,21 @@ return ui
 -- and keep running while the screen is locked.
 
 return function(env)
-  local theme, ui, apps, hollow = env.theme, env.ui, env.apps, env.hollow
+  local theme, ui, allApps, hollow = env.theme, env.ui, env.apps, env.hollow
+  -- the apps the signed-in user may open (guests and users see fewer)
+  local function visibleApps()
+    local out = {}
+    for _, a in ipairs(allApps) do
+      if not hollow.canOpen or hollow.canOpen(a.id) then out[#out + 1] = a end
+    end
+    return out
+  end
+  local apps = allApps
   local native = env.display or term.native()
   local W, H = native.getSize()
 
   local procs = {}     -- apps with tabs
+  local desktopPage, desktopPages, desktopNav = 1, 1, nil
   local services = {}  -- background, no tab
   local locker = nil   -- the lock screen while locked
   local focused = nil  -- nil = desktop
@@ -5277,6 +5516,7 @@ return function(env)
   end
 
   local function drawDesktop()
+    local apps = visibleApps()
     local prev = term.redirect(native)
     ui.fill(1, 2, W, H - 1, theme.bg)
     for _, s in ipairs(stars) do
@@ -5294,14 +5534,22 @@ return function(env)
       tileW, stepY = l[1], l[2]
       if fits(W) then chosen = true; break end
     end
-    if not chosen then tileW, stepY = 10, 4 end -- too many for this screen: the menu has the rest
+    if not chosen then tileW, stepY = 10, 4 end -- too many for one screen: pages
     local tileH = 4
     -- the moon only shows when every tile still fits beside it
-    local showMoon = W >= 40 and H >= 14 and fits(W - 15)
+    local showMoon = chosen and W >= 40 and H >= 14 and fits(W - 15)
     if showMoon then ui.drawArt(W - 13, 3, ui.moonBig, theme.moon) end
     local cols = colsFor(showMoon and (W - 15) or W)
     local x0, y0 = 3, 3
-    for i, app in ipairs(apps) do
+    local rowsFit = math.max(1, math.floor((H - 3 - y0) / stepY) + 1)
+    local perPage = chosen and #apps or cols * rowsFit
+    local pages = math.max(1, math.ceil(#apps / perPage))
+    desktopPage = math.max(1, math.min(desktopPage, pages))
+    desktopPages = pages
+    local first = (desktopPage - 1) * perPage
+    local pageApps = {}
+    for i = first + 1, math.min(#apps, first + perPage) do pageApps[#pageApps + 1] = apps[i] end
+    for i, app in ipairs(pageApps) do
       local c = (i - 1) % cols
       local r = math.floor((i - 1) / cols)
       local x = x0 + c * (tileW + 1)
@@ -5317,10 +5565,18 @@ return function(env)
     end
 
     local brand = "Darkmoon Hollow"
-    local who = hollow.config.user and ("signed in as " .. hollow.config.user) or ""
-    if W >= #brand + #who + 4 then
+    local name = hollow.user and hollow.user() or hollow.config.user
+    local who = name and ("signed in as " .. name) or ""
+    desktopNav = nil
+    local nav = pages > 1 and (" \17 " .. desktopPage .. "/" .. pages .. " \16 ") or ""
+    if W >= #brand + #who + #nav + 4 then
       ui.text(2, H, brand, theme.dim, theme.bg)
       ui.text(W - #who, H, who, theme.dim, theme.bg)
+    end
+    if #nav > 0 then
+      local nx = math.floor((W - #nav) / 2) + 1
+      ui.text(nx, H, nav, theme.onAccent, theme.accent)
+      desktopNav = { prev = { x = nx, y = H, w = 3, h = 1 }, next = { x = nx + #nav - 3, y = H, w = 3, h = 1 } }
     end
     term.redirect(prev)
   end
@@ -5490,7 +5746,13 @@ return function(env)
 
   function wm.openApp(id, ...)
     for _, a in ipairs(apps) do
-      if a.id == id then return wm.launchFile(a.name, a.path, ...) end
+      if a.id == id then
+        if hollow.canOpen and not hollow.canOpen(id) then
+          wm.notify(a.name .. " needs an admin account", 4)
+          return
+        end
+        return wm.launchFile(a.name, a.path, ...)
+      end
     end
   end
 
@@ -5538,7 +5800,7 @@ return function(env)
 
   local function openMenu()
     local appItems, actions = {}, {}
-    for _, a in ipairs(apps) do appItems[#appItems + 1] = { label = a.name, app = a } end
+    for _, a in ipairs(visibleApps()) do appItems[#appItems + 1] = { label = a.name, app = a } end
     actions[#actions + 1] = { label = "Desktop", action = "desktop" }
     actions[#actions + 1] = { label = "Lock", action = "lock" }
     actions[#actions + 1] = { label = "Restart", action = "reboot", color = theme.warn }
@@ -5637,6 +5899,10 @@ return function(env)
   end
 
   local function desktopClick(x, y)
+    if desktopNav then
+      if ui.hit(desktopNav.prev, x, y) then desktopPage = math.max(1, desktopPage - 1); wm.redraw(); return end
+      if ui.hit(desktopNav.next, x, y) then desktopPage = math.min(desktopPages, desktopPage + 1); wm.redraw(); return end
+    end
     for _, t in ipairs(desktopTiles) do
       if ui.hit(t, x, y) then wm.openApp(t.app.id); return end
     end
@@ -5695,6 +5961,9 @@ return function(env)
           resume(focused, { e, ev[2], x, y - 1, n = 4 })
         elseif e == "mouse_click" then
           desktopClick(x, y)
+        elseif e == "mouse_scroll" and desktopPages > 1 then
+          desktopPage = math.max(1, math.min(desktopPages, desktopPage + ev[2]))
+          wm.redraw()
         end
 
       elseif e == "char" or e == "key" or e == "key_up" or e == "paste" or e == "terminate" then
@@ -5787,6 +6056,9 @@ local WHEN = {
   day = "it's day",
   raid = "the colony is raided",
   intruder = "an intruder is near",
+  raining = "it's raining",
+  thunder = "there's a thunderstorm",
+  clear = "the weather is clear",
 }
 local function clockText(h)
   local hh, mm = math.floor(h), math.floor((h % 1) * 60 + 0.5)
@@ -5851,6 +6123,17 @@ local function check(w)
     return c ~= nil and (c.underRaid or c.underAttack) == true
   elseif k == "intruder" then
     return #auto.intruders > 0
+  elseif k == "raining" or k == "thunder" or k == "clear" then
+    local d
+    for _, n in ipairs(peripheral.getNames()) do
+      if peripheral.getType(n) == "environmentDetector" then d = n; break end
+    end
+    if not d then return false end
+    local okR, rain = pcall(peripheral.call, d, "isRaining")
+    local okT, thunder = pcall(peripheral.call, d, "isThunder")
+    if k == "thunder" then return okT and thunder == true end
+    if k == "raining" then return okR and rain == true end
+    return okR and okT and not rain and not thunder
   elseif k == "time" then
     return (os.time() - w.value) % 24 < 0.25 -- a quarter of an in-game hour (about 12 seconds)
   elseif k == "item_below" then

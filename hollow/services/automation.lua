@@ -55,6 +55,9 @@ local WHEN = {
   day = "it's day",
   raid = "the colony is raided",
   intruder = "an intruder is near",
+  raining = "it's raining",
+  thunder = "there's a thunderstorm",
+  clear = "the weather is clear",
 }
 local function clockText(h)
   local hh, mm = math.floor(h), math.floor((h % 1) * 60 + 0.5)
@@ -119,6 +122,17 @@ local function check(w)
     return c ~= nil and (c.underRaid or c.underAttack) == true
   elseif k == "intruder" then
     return #auto.intruders > 0
+  elseif k == "raining" or k == "thunder" or k == "clear" then
+    local d
+    for _, n in ipairs(peripheral.getNames()) do
+      if peripheral.getType(n) == "environmentDetector" then d = n; break end
+    end
+    if not d then return false end
+    local okR, rain = pcall(peripheral.call, d, "isRaining")
+    local okT, thunder = pcall(peripheral.call, d, "isThunder")
+    if k == "thunder" then return okT and thunder == true end
+    if k == "raining" then return okR and rain == true end
+    return okR and okT and not rain and not thunder
   elseif k == "time" then
     return (os.time() - w.value) % 24 < 0.25 -- a quarter of an in-game hour (about 12 seconds)
   elseif k == "item_below" then

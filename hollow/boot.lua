@@ -2,7 +2,7 @@
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.15.0"
+local VERSION = "1.16.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -60,6 +60,30 @@ end
 local function checkPassword(pw)
   if not config.hash then return true end
   return sha256(config.salt .. (pw or "")) == config.hash
+end
+
+-- Accounts. The owner is config.user / config.hash (always an admin). config.users holds the
+-- others: { name, salt, hash, role = "admin" | "user" | "guest" }.
+config.users = config.users or {}
+local ROLES = {
+  admin = nil, -- everything
+  -- users: everything except changing the computer itself
+  user = { settings = false, terminal = false, lua = false, automation = false, monitors = false, devices = false, redstone = false },
+  -- guests: only harmless apps
+  guest = { map = true, world = true, chat = true, calculator = true, timers = true, whatsnew = true, alerts = true, notes = true, browser = true },
+}
+local current = { name = nil, role = "admin" } -- name nil: the owner (config.user, set during setup)
+
+local function accounts()
+  local list = { { name = config.user or "owner", role = "admin", owner = true } }
+  for _, u in ipairs(config.users) do list[#list + 1] = u end
+  return list
+end
+
+local function checkAccount(acc, pw)
+  if acc.owner then return checkPassword(pw) end
+  if not acc.hash then return true end
+  return sha256(acc.salt .. (pw or "")) == acc.hash
 end
 
 -- Display: the computer's own screen, or a monitor picked in the Monitors app.
@@ -228,8 +252,22 @@ local function loginCard(title, sub)
 end
 
 local function login(title, sub)
-  title = title or ("Welcome back, " .. (config.user or "friend"))
-  local field, status, btns = loginCard(title, sub or "Enter your password")
+  local list = accounts()
+  local pick = 1
+  for i, acc in ipairs(list) do if acc.name == (current.name or config.user) then pick = i end end
+  local field, status, btns, userBtn
+  local function card()
+    local acc = list[pick]
+    field, status, btns = loginCard(title or ("Welcome back, " .. (acc.name or "friend")), sub or "Enter your password")
+    userBtn = nil
+    if #list > 1 then
+      -- more than one account: click the name to switch
+      local t = " " .. ui.trunc(acc.name, field.w - 12) .. " (" .. acc.role .. ") \16 "
+      ui.text(field.x + field.w - #t, field.y - 1, t, theme.onAccent, theme.accent)
+      userBtn = { x = field.x + field.w - #t, y = field.y - 1, w = #t, h = 1 }
+    end
+  end
+  card()
   local buf = ""
   while true do
     local v, click = ui.input(field.x, field.y, field.w, { mask = "\7", bg = theme.bg, raw = true, default = buf })
@@ -238,9 +276,19 @@ local function login(title, sub)
     else
       buf = click.buf
       action = ui.hitAny(btns, click.x, click.y)
+      if not action and userBtn and ui.hit(userBtn, click.x, click.y) then action = "user" end
     end
-    if action == "go" then
-      if checkPassword(buf) then return true end
+    if action == "user" then
+      pick = pick % #list + 1
+      buf = ""
+      card()
+    elseif action == "go" then
+      if checkAccount(list[pick], buf) then
+        local changed = (current.name or config.user) ~= list[pick].name
+        current = { name = (not list[pick].owner) and list[pick].name or nil, role = list[pick].role }
+        if changed and hollow and hollow.redraw then hollow.redraw() end
+        return true
+      end
       buf = ""
       ui.fill(status.x, status.y, status.w, 1, theme.panel)
       ui.text(status.x, status.y, "Incorrect password", theme.err, theme.panel)
@@ -252,7 +300,7 @@ end
 
 local function lockScreen()
   if config.hash then
-    login("Locked", "Signed in as " .. (config.user or "user"))
+    login("Locked", "Signed in as " .. (current.name or config.user or "user"))
   else
     local field, status, btns = loginCard("Locked", "No password set")
     ui.fill(field.x, field.y - 1, field.w, 2, theme.panel)
@@ -351,6 +399,7 @@ local apps = {
   { id = "redstone",  name = "Redstone",  icon = "Rd", bg = colors.red,       fg = colors.white },
   { id = "chat",      name = "Chat",      icon = "@",  bg = colors.lime,     fg = colors.black },
   { id = "chests",    name = "Chests",    icon = "[=", bg = colors.brown,     fg = colors.yellow },
+  { id = "world",     name = "World",     icon = "~*", bg = colors.lightBlue, fg = colors.black },
   { id = "timers",    name = "Timers",    icon = "(:", bg = colors.cyan,      fg = colors.black },
   { id = "calculator", name = "Calc",     icon = "+=", bg = colors.gray,      fg = colors.white },
   { id = "notes",     name = "Notes",     icon = "N:", bg = colors.white,     fg = colors.purple },
@@ -376,6 +425,49 @@ function hollow.setPassword(pw) setPassword(pw) end
 function hollow.checkPassword(pw) return checkPassword(pw) end
 function hollow.hasPassword() return config.hash ~= nil end
 function hollow.confirmNative(t, m) return confirmNative(t, m) end
+
+-- Accounts
+function hollow.user() return current.name or config.user, current.role end
+function hollow.canOpen(id)
+  local rules = ROLES[current.role]
+  if not rules then return true end
+  if current.role == "guest" then return rules[id] == true end
+  return rules[id] ~= false
+end
+function hollow.redraw()
+  -- close apps the new user may not use
+  if hollow.processes then
+    for _, p in ipairs(hollow.processes()) do
+      for _, a in ipairs(apps) do
+        if a.name == p.title and not hollow.canOpen(a.id) then pcall(hollow.kill, p.pid) end
+      end
+    end
+  end
+  os.queueEvent("hollow_redraw")
+end
+function hollow.accounts() return accounts() end
+function hollow.addUser(name, pw, role)
+  local u = { name = name, role = role }
+  if pw and pw ~= "" then u.salt = newSalt(); u.hash = sha256(u.salt .. pw) end
+  config.users[#config.users + 1] = u
+  saveConfig()
+end
+function hollow.removeUser(name)
+  for i, u in ipairs(config.users) do if u.name == name then table.remove(config.users, i); break end end
+  saveConfig()
+end
+function hollow.setUserRole(name, role)
+  for _, u in ipairs(config.users) do if u.name == name then u.role = role end end
+  saveConfig()
+end
+function hollow.setUserPassword(name, pw)
+  for _, u in ipairs(config.users) do
+    if u.name == name then
+      if pw and pw ~= "" then u.salt = newSalt(); u.hash = sha256(u.salt .. pw) else u.salt, u.hash = nil, nil end
+    end
+  end
+  saveConfig()
+end
 function hollow.setAccent(id)
   theme.setAccent(id)
   config.accent = theme.accentId
@@ -394,6 +486,7 @@ local function main()
 
   if safe then
     if config.requireLogin and config.hash then login() end
+    if current.role ~= "admin" then os.reboot() end -- the shell is for admins
     theme.reset(term.native()); term.redirect(term.native())
     term.setBackgroundColor(colors.black)
     term.setTextColor(colors.white)

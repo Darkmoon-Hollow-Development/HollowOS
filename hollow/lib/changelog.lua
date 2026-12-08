@@ -2,6 +2,21 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.16.0",
+    summary = "More than one account per computer, with admins, users and guests, and a World app for the weather, moon and biome.",
+    added = {
+      { "Accounts", "Settings > Accounts adds people. Admins can do everything; users can't change the computer (Settings, Terminal, Lua, Automate, Monitors, Devices, Redstone); guests only get harmless apps like Map, Chat and Notes. Each account can have its own password." },
+      { "Switch user", "On the lock screen, click the name above the password to pick another account. Apps the new person can't use are closed." },
+      { "World", "With an Environment Detector: weather, time, moon phase, biome, dimension, light (and whether mobs can spawn), slime chunks and whether you can sleep." },
+      { "Weather in Automate", "New triggers: it's raining, a thunderstorm, clear weather." },
+    },
+    changed = {
+      { "Safe shell", "Only admins can use the safe shell at boot." },
+      { "Desktop pages", "When the apps don't fit on one screen, the desktop has pages: scroll, or use the arrows at the bottom." },
+    },
+    removed = {},
+  },
+  {
     version = "1.15.0",
     summary = "Storage for bases without Refined Storage, alert sounds through a speaker, and locking by itself when nobody's using the computer.",
     added = {

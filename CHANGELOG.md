@@ -6,6 +6,34 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.16.0
+
+### Summary
+
+More than one account per computer, with admins, users and guests, and a World app for the weather, moon and biome.
+
+### Added
+
+- **Accounts**
+  - Settings > Accounts adds people. Admins can do everything; users can't change the computer (Settings, Terminal, Lua, Automate, Monitors, Devices, Redstone); guests only get harmless apps like Map, Chat and Notes. Each account can have its own password.
+- **Switch user**
+  - On the lock screen, click the name above the password to pick another account. Apps the new person can't use are closed.
+- **World**
+  - With an Environment Detector: weather, time, moon phase, biome, dimension, light (and whether mobs can spawn), slime chunks and whether you can sleep.
+- **Weather in Automate**
+  - New triggers: it's raining, a thunderstorm, clear weather.
+
+### Changed
+
+- **Safe shell**
+  - Only admins can use the safe shell at boot.
+- **Desktop pages**
+  - When the apps don't fit on one screen, the desktop has pages: scroll, or use the arrows at the bottom.
+
+### Removed
+
+- Nothing.
+
 ## 1.15.0
 
 ### Summary

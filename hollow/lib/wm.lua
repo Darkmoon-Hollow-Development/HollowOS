@@ -4,11 +4,21 @@
 -- and keep running while the screen is locked.
 
 return function(env)
-  local theme, ui, apps, hollow = env.theme, env.ui, env.apps, env.hollow
+  local theme, ui, allApps, hollow = env.theme, env.ui, env.apps, env.hollow
+  -- the apps the signed-in user may open (guests and users see fewer)
+  local function visibleApps()
+    local out = {}
+    for _, a in ipairs(allApps) do
+      if not hollow.canOpen or hollow.canOpen(a.id) then out[#out + 1] = a end
+    end
+    return out
+  end
+  local apps = allApps
   local native = env.display or term.native()
   local W, H = native.getSize()
 
   local procs = {}     -- apps with tabs
+  local desktopPage, desktopPages, desktopNav = 1, 1, nil
   local services = {}  -- background, no tab
   local locker = nil   -- the lock screen while locked
   local focused = nil  -- nil = desktop
@@ -107,6 +117,7 @@ return function(env)
   end
 
   local function drawDesktop()
+    local apps = visibleApps()
     local prev = term.redirect(native)
     ui.fill(1, 2, W, H - 1, theme.bg)
     for _, s in ipairs(stars) do
@@ -124,14 +135,22 @@ return function(env)
       tileW, stepY = l[1], l[2]
       if fits(W) then chosen = true; break end
     end
-    if not chosen then tileW, stepY = 10, 4 end -- too many for this screen: the menu has the rest
+    if not chosen then tileW, stepY = 10, 4 end -- too many for one screen: pages
     local tileH = 4
     -- the moon only shows when every tile still fits beside it
-    local showMoon = W >= 40 and H >= 14 and fits(W - 15)
+    local showMoon = chosen and W >= 40 and H >= 14 and fits(W - 15)
     if showMoon then ui.drawArt(W - 13, 3, ui.moonBig, theme.moon) end
     local cols = colsFor(showMoon and (W - 15) or W)
     local x0, y0 = 3, 3
-    for i, app in ipairs(apps) do
+    local rowsFit = math.max(1, math.floor((H - 3 - y0) / stepY) + 1)
+    local perPage = chosen and #apps or cols * rowsFit
+    local pages = math.max(1, math.ceil(#apps / perPage))
+    desktopPage = math.max(1, math.min(desktopPage, pages))
+    desktopPages = pages
+    local first = (desktopPage - 1) * perPage
+    local pageApps = {}
+    for i = first + 1, math.min(#apps, first + perPage) do pageApps[#pageApps + 1] = apps[i] end
+    for i, app in ipairs(pageApps) do
       local c = (i - 1) % cols
       local r = math.floor((i - 1) / cols)
       local x = x0 + c * (tileW + 1)
@@ -147,10 +166,18 @@ return function(env)
     end
 
     local brand = "Darkmoon Hollow"
-    local who = hollow.config.user and ("signed in as " .. hollow.config.user) or ""
-    if W >= #brand + #who + 4 then
+    local name = hollow.user and hollow.user() or hollow.config.user
+    local who = name and ("signed in as " .. name) or ""
+    desktopNav = nil
+    local nav = pages > 1 and (" \17 " .. desktopPage .. "/" .. pages .. " \16 ") or ""
+    if W >= #brand + #who + #nav + 4 then
       ui.text(2, H, brand, theme.dim, theme.bg)
       ui.text(W - #who, H, who, theme.dim, theme.bg)
+    end
+    if #nav > 0 then
+      local nx = math.floor((W - #nav) / 2) + 1
+      ui.text(nx, H, nav, theme.onAccent, theme.accent)
+      desktopNav = { prev = { x = nx, y = H, w = 3, h = 1 }, next = { x = nx + #nav - 3, y = H, w = 3, h = 1 } }
     end
     term.redirect(prev)
   end
@@ -320,7 +347,13 @@ return function(env)
 
   function wm.openApp(id, ...)
     for _, a in ipairs(apps) do
-      if a.id == id then return wm.launchFile(a.name, a.path, ...) end
+      if a.id == id then
+        if hollow.canOpen and not hollow.canOpen(id) then
+          wm.notify(a.name .. " needs an admin account", 4)
+          return
+        end
+        return wm.launchFile(a.name, a.path, ...)
+      end
     end
   end
 
@@ -368,7 +401,7 @@ return function(env)
 
   local function openMenu()
     local appItems, actions = {}, {}
-    for _, a in ipairs(apps) do appItems[#appItems + 1] = { label = a.name, app = a } end
+    for _, a in ipairs(visibleApps()) do appItems[#appItems + 1] = { label = a.name, app = a } end
     actions[#actions + 1] = { label = "Desktop", action = "desktop" }
     actions[#actions + 1] = { label = "Lock", action = "lock" }
     actions[#actions + 1] = { label = "Restart", action = "reboot", color = theme.warn }
@@ -467,6 +500,10 @@ return function(env)
   end
 
   local function desktopClick(x, y)
+    if desktopNav then
+      if ui.hit(desktopNav.prev, x, y) then desktopPage = math.max(1, desktopPage - 1); wm.redraw(); return end
+      if ui.hit(desktopNav.next, x, y) then desktopPage = math.min(desktopPages, desktopPage + 1); wm.redraw(); return end
+    end
     for _, t in ipairs(desktopTiles) do
       if ui.hit(t, x, y) then wm.openApp(t.app.id); return end
     end
@@ -525,6 +562,9 @@ return function(env)
           resume(focused, { e, ev[2], x, y - 1, n = 4 })
         elseif e == "mouse_click" then
           desktopClick(x, y)
+        elseif e == "mouse_scroll" and desktopPages > 1 then
+          desktopPage = math.max(1, math.min(desktopPages, desktopPage + ev[2]))
+          wm.redraw()
         end
 
       elseif e == "char" or e == "key" or e == "key_up" or e == "paste" or e == "terminate" then
