@@ -42,7 +42,7 @@ local function draw()
     elseif up.state == "downloading" then
       label = "Downloading" .. (up.progress and (" " .. up.progress.done .. "/" .. up.progress.total) or "...")
     elseif up.state == "installing" then label = "Installing..." end
-    item("update", "HollowOS " .. hollow.version, label, col)
+    item("update", (hollow.name or "HollowOS") .. " " .. hollow.version, label, col)
     if up.message and y <= h then
       for _, l in ipairs(ui.wrap(up.message, w - 2)) do
         if y > h then break end
@@ -53,7 +53,7 @@ local function draw()
     end
   end
   if y <= h then
-    ui.text(2, y, ui.trunc("HollowOS " .. hollow.version .. " \7 Darkmoon Hollow", w - 2), theme.dim, theme.bg)
+    ui.text(2, y, ui.trunc((hollow.name or "HollowOS") .. " " .. hollow.version .. " \7 Darkmoon Hollow", w - 2), theme.dim, theme.bg)
   end
 end
 

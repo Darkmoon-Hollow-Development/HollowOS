@@ -17,7 +17,7 @@ end
 local function draw()
   local w, h = term.getSize()
   ui.clear(theme.bg)
-  ui.header("System", "HollowOS " .. hollow.version)
+  ui.header("System", (hollow.name or "HollowOS") .. " " .. hollow.version)
   local y = 3
   row(y, "Computer", (os.getComputerLabel() or "unnamed") .. "  #" .. os.getComputerID()); y = y + 1
   row(y, "User", hollow.config.user or "-"); y = y + 1

@@ -2,9 +2,18 @@
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.19.0"
+local VERSION = "1.19.1"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
+
+-- An edition (like HollowOS Pocket) ships a profile.lua: its name, version, repo, apps and services.
+local PROFILE = nil
+if fs.exists(ROOT .. "/profile.lua") then
+  local ok, p = pcall(dofile, ROOT .. "/profile.lua")
+  if ok and type(p) == "table" then PROFILE = p end
+end
+if PROFILE and PROFILE.version then VERSION = PROFILE.version end
+local NAME = (PROFILE and PROFILE.name) or "HollowOS"
 
 if not term.isColour() then
   print("HollowOS needs an Advanced Computer (colour + mouse).")
@@ -28,6 +37,10 @@ local function loadConfig()
     f.close()
   end
   cfg = type(cfg) == "table" and cfg or {}
+  -- the edition's own defaults first (a table is copied, so it can be changed later)
+  for k, v in pairs(PROFILE and PROFILE.defaults or {}) do
+    if cfg[k] == nil then cfg[k] = type(v) == "table" and textutils.unserialize(textutils.serialize(v)) or v end
+  end
   for k, v in pairs(defaults) do if cfg[k] == nil then cfg[k] = v end end
   return cfg
 end
@@ -173,7 +186,7 @@ local function splash()
   local ty = top + #art + 1
   ui.fill(1, ty, W, 4, theme.bg)
   ui.center(ty, W >= 24 and "D A R K M O O N   H O L L O W" or "DARKMOON HOLLOW", theme.text, theme.bg)
-  ui.center(ty + 1, "HollowOS " .. VERSION, theme.accent, theme.bg)
+  ui.center(ty + 1, NAME .. " " .. VERSION, theme.accent, theme.bg)
   local bw = math.min(30, W - 6)
   local bx = math.floor((W - bw) / 2) + 1
   ui.fill(bx, ty + 3, bw, 1, theme.panel)
@@ -329,7 +342,7 @@ local function setupStep(step, total, heading, help, default, mask)
   ui.fill(cx, cy, cw, ch, theme.panel)
   ui.fill(cx, cy, cw, 1, theme.bar)
   ui.text(cx, cy, " ", nil, theme.accent)
-  ui.text(cx + 2, cy, "Welcome to HollowOS", theme.text, theme.bar)
+  ui.text(cx + 2, cy, "Welcome to " .. NAME, theme.text, theme.bar)
   local stepTxt = step .. "/" .. total
   ui.text(cx + cw - #stepTxt - 1, cy, stepTxt, theme.dim, theme.bar)
   ui.text(cx + 2, cy + 2, ui.trunc(heading, cw - 4), theme.text, theme.panel)
@@ -410,12 +423,21 @@ local apps = {
   { id = "alerts",    name = "Alerts",    icon = "\4", bg = colors.yellow,    fg = colors.black },
   { id = "settings",  name = "Settings",  icon = "**", bg = colors.lightGray, fg = colors.black },
 }
+if PROFILE and PROFILE.apps then
+  -- in the profile's order
+  local byId, kept = {}, {}
+  for _, a in ipairs(apps) do byId[a.id] = a end
+  for _, id in ipairs(PROFILE.apps) do if byId[id] then kept[#kept + 1] = byId[id] end end
+  apps = kept
+end
 for _, a in ipairs(apps) do a.path = ROOT .. "/apps/" .. a.id .. ".lua" end
 
 -- Public API for apps -----------------------------------------------------------
 
 hollow = {
   version = VERSION,
+  name = NAME,
+  profile = PROFILE,
   root = ROOT,
   theme = theme,
   ui = ui,
@@ -515,8 +537,17 @@ local function main()
   function hollow.lockScreen() wm.lock(lockScreen) end
 
   local svc = ROOT .. "/services/"
+  local function services(list)
+    if not (PROFILE and PROFILE.services) then return list end
+    local keep, out = {}, {}
+    for _, t in ipairs(PROFILE.services) do keep[t] = true end
+    for _, sv in ipairs(list) do if keep[sv.title] then out[#out + 1] = sv end end
+    -- the edition's own services
+    for _, t in ipairs(PROFILE.extraServices or {}) do out[#out + 1] = { title = t, path = svc .. t:lower() .. ".lua" } end
+    return out
+  end
   wm.run({
-    services = {
+    services = services({
       { title = "Stargate link", path = svc .. "sgclink.lua" },
       { title = "Security", path = svc .. "security.lua" },
       { title = "Storage", path = svc .. "storage.lua" },
@@ -532,7 +563,8 @@ local function main()
       { title = "Sounds", path = svc .. "sounds.lua" },
       { title = "Turtle", path = svc .. "turtleagent.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
-    },
+   }),
+
     lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,
     autoLock = function() return config.hash and config.autoLock or nil end,
   })

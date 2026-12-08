@@ -2,6 +2,18 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.19.1",
+    summary = "HollowOS Pocket now has its own repo, built from HollowOS.",
+    added = {
+      { "HollowOS Pocket", "A pocket edition in its own repo (Darkmoon-Hollow-Development/HollowOS-Pocket) for the Advanced Ender Pocket Computer: Base opens on start, plus Alerts, Turtles, Map, Chat and pocket tools. It updates from its own repo." },
+      { "Editions", "HollowOS can be built as an edition with its own name, version, apps and services (pocket/profile.lua)." },
+    },
+    changed = {
+      { "Alerts", "Discord settings only show where the Discord service runs." },
+    },
+    removed = {},
+  },
+  {
     version = "1.19.0",
     summary = "Advanced Ender Pocket Computer support: carry your base in your pocket.",
     added = {

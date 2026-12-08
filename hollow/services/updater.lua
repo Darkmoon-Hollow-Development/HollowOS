@@ -14,7 +14,9 @@ if cfg.seenVersion ~= hollow.version then
   hollow.saveConfig()
   if updated and hollow.open then pcall(hollow.open, "whatsnew") end
 end
-uc.repo = uc.repo or "Darkmoon-Hollow-Development/HollowOS"
+-- an edition (HollowOS Pocket) updates from its own repo
+local defaultRepo = (hollow.profile and hollow.profile.repo) or "Darkmoon-Hollow-Development/HollowOS"
+if not uc.repo or (hollow.profile and hollow.profile.repo and uc.repo ~= defaultRepo) then uc.repo = defaultRepo end
 uc.branch = uc.branch or "main"
 uc.mode = uc.mode or "auto"         -- "auto" installs, "ask" tells you, "manual" only when you check
 local FIRST_CHECK = 20               -- seconds after boot
@@ -107,15 +109,15 @@ function up.check(install)
   hollow.saveConfig()
   if not m then say("error", err); return end
   up.manifest, up.latest = m, m.version
-  if up.ready then say("ready", "HollowOS " .. up.installed .. " is installed. Restart to finish."); return end
+  if up.ready then say("ready", (hollow.name or "HollowOS") .. " " .. up.installed .. " is installed. Restart to finish."); return end
   if not up.newer(m.version, up.current) then
-    say("idle", "HollowOS " .. up.current .. " is up to date.")
+    say("idle", (hollow.name or "HollowOS") .. " " .. up.current .. " is up to date.")
     return
   end
   if install or uc.mode == "auto" then
     up.install()
   else
-    say("available", "HollowOS " .. m.version .. " is available.")
+    say("available", (hollow.name or "HollowOS") .. " " .. m.version .. " is available.")
     hollow.notify("Update available: HollowOS " .. m.version, 6)
   end
 end
@@ -184,8 +186,8 @@ function up.install()
   fs.delete(STAGE)
   up.ready, up.installed = true, m.version
   if hollow.security then hollow.security.addLog("HollowOS updated to " .. m.version, "ok") end
-  say("ready", "HollowOS " .. m.version .. " is installed. Restart to finish.")
-  hollow.notify("HollowOS " .. m.version .. " installed: restart to finish", 8)
+  say("ready", (hollow.name or "HollowOS") .. " " .. m.version .. " is installed. Restart to finish.")
+  hollow.notify((hollow.name or "HollowOS") .. " " .. m.version .. " installed: restart to finish", 8)
   os.queueEvent("hollow_redraw")
 end
 

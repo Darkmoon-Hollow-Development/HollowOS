@@ -17,7 +17,7 @@ local function build(w)
       lines[#lines + 1] = { text = string.rep(" ", indent or 0) .. l, fg = fg }
     end
   end
-  lines[#lines + 1] = { text = "HollowOS " .. r.version .. (r.version == hollow.version and "  (this version)" or ""), fg = theme.moon }
+  lines[#lines + 1] = { text = (hollow.name or "HollowOS") .. " " .. r.version .. (r.version == hollow.version and "  (this version)" or ""), fg = theme.moon }
   lines[#lines + 1] = { text = "" }
   lines[#lines + 1] = { text = "Summary", fg = theme.text }
   add(r.summary or "", theme.dim, 2)

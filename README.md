@@ -1,4 +1,4 @@
-# HollowOS 1.19.0
+# HollowOS 1.19.1
 
 A desktop operating system for **CC: Tweaked** (Minecraft 1.20.1) in the Darkmoon Hollow look:
 midnight-violet panels, moonfire-purple accents, moonlight highlights and a starfield desktop.
@@ -231,7 +231,11 @@ draining, HollowOS raises an alert. There's a **Power** monitor board too.
 
 ![Base app on a pocket computer](docs/preview-pocket.png)
 
-Install HollowOS on a pocket computer with an **ender modem** (craft a pocket computer with an
+**Easiest:** install [HollowOS Pocket](https://github.com/Darkmoon-Hollow-Development/HollowOS-Pocket),
+the pocket edition, which opens Base on start:
+`wget run https://raw.githubusercontent.com/Darkmoon-Hollow-Development/HollowOS-Pocket/main/installer.lua`
+
+Or install full HollowOS on a pocket computer with an **ender modem** (craft a pocket computer with an
 ender modem: the Advanced Ender Pocket Computer). Then open **Base**:
 
 1. On your base computer, open **Monitors > Set display code** and give it a wireless or ender

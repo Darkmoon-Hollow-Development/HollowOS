@@ -1,10 +1,32 @@
 # HollowOS changelog
 
-The same changelog is in HollowOS itself: open **Changes** (What's New) on the desktop. It also
+The same changelog is in HollowOS itself: open **Changes** (What's New). It also
 opens by itself the first time a computer starts after an update.
 
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
+
+## 1.19.1
+
+### Summary
+
+HollowOS Pocket now has its own repo, built from HollowOS.
+
+### Added
+
+- **HollowOS Pocket**
+  - A pocket edition in its own repo (Darkmoon-Hollow-Development/HollowOS-Pocket) for the Advanced Ender Pocket Computer: Base opens on start, plus Alerts, Turtles, Map, Chat and pocket tools. It updates from its own repo.
+- **Editions**
+  - HollowOS can be built as an edition with its own name, version, apps and services (pocket/profile.lua).
+
+### Changed
+
+- **Alerts**
+  - Discord settings only show where the Discord service runs.
+
+### Removed
+
+- Nothing.
 
 ## 1.19.0
 

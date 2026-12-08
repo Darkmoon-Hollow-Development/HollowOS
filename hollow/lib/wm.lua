@@ -503,7 +503,7 @@ return function(env)
       return
     end
     if updateBtn and ui.hit(updateBtn, x, 1) then
-      if hollow.confirmNative("Restart to update", "HollowOS " .. tostring(hollow.updater.installed)
+      if hollow.confirmNative("Restart to update", (hollow.name or "HollowOS") .. " " .. tostring(hollow.updater.installed)
           .. " is installed. Close all apps and restart now?") then os.reboot() end
       wm.redraw()
       return

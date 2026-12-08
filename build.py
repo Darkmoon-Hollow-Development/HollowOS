@@ -21,13 +21,18 @@ for dirpath, _, names in sorted(os.walk(SRC)):
         files.append((rel, open(full, encoding="latin-1").read()))
 files.append(("startup.lua", open(os.path.join(ROOT, "startup.lua"), encoding="latin-1").read()))
 
-display_src = open(os.path.join(ROOT, "hollow-display.lua"), encoding="latin-1").read()
+# an edition (HollowOS Pocket) has hollow/profile.lua with its own name and version
+PROFILE = os.path.join(SRC, "profile.lua")
+prof = open(PROFILE).read() if os.path.exists(PROFILE) else ""
+NAME = (re.search(r'name\s*=\s*"([^"]+)"', prof) or [None, "HollowOS"])[1]
+DISPLAY_FILE = os.path.join(ROOT, "hollow-display.lua")
+display_src = open(DISPLAY_FILE, encoding="latin-1").read() if os.path.exists(DISPLAY_FILE) else ""
 
-version = re.search(r'local VERSION = "([^"]+)"', open(os.path.join(SRC, "boot.lua")).read()).group(1)
+version = (re.search(r'version\s*=\s*"([^"]+)"', prof) or re.search(r'local VERSION = "([^"]+)"', open(os.path.join(SRC, "boot.lua")).read())).group(1)
 
 body = ",\n".join(f'  {{ path = "{p}", data = {long_string(d)} }}' for p, d in files)
 
-installer = f'''-- HollowOS {version} installer  |  Darkmoon Hollow Development
+installer = f'''-- {NAME} {version} installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
@@ -48,7 +53,7 @@ if term.isColour() then
 end
 term.clear(); term.setCursorPos(1, 1)
 col(colours.purple); print("Darkmoon Hollow")
-col(colours.lightBlue); print("HollowOS " .. VERSION .. " installer")
+col(colours.lightBlue); print("{NAME} " .. VERSION .. " installer")
 col(colours.white); print()
 
 local function keepStartup(marker)
@@ -117,7 +122,7 @@ for i, file in ipairs(FILES) do
 end
 fs.makeDir("/hollow/data")
 print(); print()
-col(colours.lime); print("HollowOS " .. VERSION .. " installed.")
+col(colours.lime); print("{NAME} " .. VERSION .. " installed.")
 col(colours.white)
 write("Reboot now? (y/n) ")
 if read():lower():sub(1, 1) == "y" then os.reboot() end
@@ -133,8 +138,9 @@ manifest = ["-- HollowOS update manifest. Made by build.py; don't edit by hand."
 for p, d in files:
     manifest.append(entry(p, d))
 manifest.append("  },")
-db = display_src.encode("latin-1")
-manifest.append('  display = { path = "hollow-display.lua", size = %d, sha256 = "%s" },' % (len(db), hashlib.sha256(db).hexdigest()))
+if display_src:
+    db = display_src.encode("latin-1")
+    manifest.append('  display = { path = "hollow-display.lua", size = %d, sha256 = "%s" },' % (len(db), hashlib.sha256(db).hexdigest()))
 manifest.append("}")
 open(os.path.join(ROOT, "manifest.lua"), "w", encoding="latin-1").write("\n".join(manifest) + "\n")
 
@@ -146,8 +152,8 @@ print(f"wrote {out}: {len(files)} files, {len(installer)} bytes")
 try:
     from lupa import LuaRuntime
     log = LuaRuntime().execute(open(os.path.join(ROOT, "hollow/lib/changelog.lua"), encoding="latin-1").read())
-    out = ["# HollowOS changelog", "",
-           "The same changelog is in HollowOS itself: open **Changes** (What's New) on the desktop. It also",
+    out = [f"# {NAME} changelog", "",
+           f"The same changelog is in {NAME} itself: open **Changes** (What's New). It also",
            "opens by itself the first time a computer starts after an update.", "",
            "The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this",
            "file is regenerated from it by `build.py`.", ""]

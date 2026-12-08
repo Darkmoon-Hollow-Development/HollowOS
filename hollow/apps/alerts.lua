@@ -28,23 +28,26 @@ local function draw()
   end
   if #list == 0 then ui.text(2, 3, "Nothing yet. Alerts from every app show up here.", theme.dim, theme.bg) end
 
-  -- Discord
+  -- Discord (only where the Discord service runs; HollowOS Pocket leaves it to the base)
   local dc = cfg.discord or {}
-  ui.fill(1, h - 1, w, 1, theme.panel)
   local dis = hollow.discord
-  local status
-  if not dc.url then status = "Discord: not set up"
-  elseif dis and dis.lastError then status = "Discord: " .. dis.lastError
-  else status = "Discord: " .. (dc.level == "all" and "everything" or "alerts only") .. (dis and dis.sent > 0 and (", " .. dis.sent .. " sent") or "") end
-  ui.text(2, h - 1, ui.trunc(status, w - 2), (dis and dis.lastError) and theme.err or theme.moon, theme.panel)
-  ui.fill(1, h, w, 1, theme.panel)
-  local items = { { id = "hook", label = dc.url and "Webhook" or "Set up Discord" } }
-  if dc.url then
-    items[#items + 1] = { id = "level", label = dc.level == "all" and "Everything" or "Alerts only", bg = theme.bar, fg = theme.text }
-    items[#items + 1] = { id = "test", label = "Test", bg = theme.bar, fg = theme.text }
+  local items = {}
+  if dis then
+    ui.fill(1, h - 1, w, 1, theme.panel)
+    local status
+    if not dc.url then status = "Discord: not set up"
+    elseif dis.lastError then status = "Discord: " .. dis.lastError
+    else status = "Discord: " .. (dc.level == "all" and "everything" or "alerts only") .. (dis.sent > 0 and (", " .. dis.sent .. " sent") or "") end
+    ui.text(2, h - 1, ui.trunc(status, w - 2), dis.lastError and theme.err or theme.moon, theme.panel)
+    items[#items + 1] = { id = "hook", label = dc.url and "Webhook" or "Set up Discord" }
+    if dc.url then
+      items[#items + 1] = { id = "level", label = dc.level == "all" and "Everything" or "Alerts only", bg = theme.bar, fg = theme.text }
+      items[#items + 1] = { id = "test", label = "Test", bg = theme.bar, fg = theme.text }
+    end
   end
+  ui.fill(1, h, w, 1, theme.panel)
   local sh = cfg.share or {}
-  items[#items + 1] = { id = "share", label = (sh.send or sh.receive) and "Sharing on" or "Share", bg = theme.bar, fg = (sh.send or sh.receive) and theme.ok or theme.text }
+  items[#items + 1] = { id = "share", label = (sh.send or sh.receive) and "Sharing on" or "Share", bg = dis and theme.bar or theme.accent, fg = (sh.send or sh.receive) and theme.ok or theme.text }
   items[#items + 1] = { id = "clear", label = "Clear", bg = theme.bar, fg = theme.err }
   btns = ui.buttonRow(2, h, items, w)
 end

@@ -1,18 +1,27 @@
--- HollowOS 1.19.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.19.1 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.19.0"
+local VERSION = "1.19.1"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.19.0"
+local VERSION = "1.19.1"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
+
+-- An edition (like HollowOS Pocket) ships a profile.lua: its name, version, repo, apps and services.
+local PROFILE = nil
+if fs.exists(ROOT .. "/profile.lua") then
+  local ok, p = pcall(dofile, ROOT .. "/profile.lua")
+  if ok and type(p) == "table" then PROFILE = p end
+end
+if PROFILE and PROFILE.version then VERSION = PROFILE.version end
+local NAME = (PROFILE and PROFILE.name) or "HollowOS"
 
 if not term.isColour() then
   print("HollowOS needs an Advanced Computer (colour + mouse).")
@@ -36,6 +45,10 @@ local function loadConfig()
     f.close()
   end
   cfg = type(cfg) == "table" and cfg or {}
+  -- the edition's own defaults first (a table is copied, so it can be changed later)
+  for k, v in pairs(PROFILE and PROFILE.defaults or {}) do
+    if cfg[k] == nil then cfg[k] = type(v) == "table" and textutils.unserialize(textutils.serialize(v)) or v end
+  end
   for k, v in pairs(defaults) do if cfg[k] == nil then cfg[k] = v end end
   return cfg
 end
@@ -181,7 +194,7 @@ local function splash()
   local ty = top + #art + 1
   ui.fill(1, ty, W, 4, theme.bg)
   ui.center(ty, W >= 24 and "D A R K M O O N   H O L L O W" or "DARKMOON HOLLOW", theme.text, theme.bg)
-  ui.center(ty + 1, "HollowOS " .. VERSION, theme.accent, theme.bg)
+  ui.center(ty + 1, NAME .. " " .. VERSION, theme.accent, theme.bg)
   local bw = math.min(30, W - 6)
   local bx = math.floor((W - bw) / 2) + 1
   ui.fill(bx, ty + 3, bw, 1, theme.panel)
@@ -337,7 +350,7 @@ local function setupStep(step, total, heading, help, default, mask)
   ui.fill(cx, cy, cw, ch, theme.panel)
   ui.fill(cx, cy, cw, 1, theme.bar)
   ui.text(cx, cy, " ", nil, theme.accent)
-  ui.text(cx + 2, cy, "Welcome to HollowOS", theme.text, theme.bar)
+  ui.text(cx + 2, cy, "Welcome to " .. NAME, theme.text, theme.bar)
   local stepTxt = step .. "/" .. total
   ui.text(cx + cw - #stepTxt - 1, cy, stepTxt, theme.dim, theme.bar)
   ui.text(cx + 2, cy + 2, ui.trunc(heading, cw - 4), theme.text, theme.panel)
@@ -418,12 +431,21 @@ local apps = {
   { id = "alerts",    name = "Alerts",    icon = "\4", bg = colors.yellow,    fg = colors.black },
   { id = "settings",  name = "Settings",  icon = "**", bg = colors.lightGray, fg = colors.black },
 }
+if PROFILE and PROFILE.apps then
+  -- in the profile's order
+  local byId, kept = {}, {}
+  for _, a in ipairs(apps) do byId[a.id] = a end
+  for _, id in ipairs(PROFILE.apps) do if byId[id] then kept[#kept + 1] = byId[id] end end
+  apps = kept
+end
 for _, a in ipairs(apps) do a.path = ROOT .. "/apps/" .. a.id .. ".lua" end
 
 -- Public API for apps -----------------------------------------------------------
 
 hollow = {
   version = VERSION,
+  name = NAME,
+  profile = PROFILE,
   root = ROOT,
   theme = theme,
   ui = ui,
@@ -523,8 +545,17 @@ local function main()
   function hollow.lockScreen() wm.lock(lockScreen) end
 
   local svc = ROOT .. "/services/"
+  local function services(list)
+    if not (PROFILE and PROFILE.services) then return list end
+    local keep, out = {}, {}
+    for _, t in ipairs(PROFILE.services) do keep[t] = true end
+    for _, sv in ipairs(list) do if keep[sv.title] then out[#out + 1] = sv end end
+    -- the edition's own services
+    for _, t in ipairs(PROFILE.extraServices or {}) do out[#out + 1] = { title = t, path = svc .. t:lower() .. ".lua" } end
+    return out
+  end
   wm.run({
-    services = {
+    services = services({
       { title = "Stargate link", path = svc .. "sgclink.lua" },
       { title = "Security", path = svc .. "security.lua" },
       { title = "Storage", path = svc .. "storage.lua" },
@@ -540,7 +571,8 @@ local function main()
       { title = "Sounds", path = svc .. "sounds.lua" },
       { title = "Turtle", path = svc .. "turtleagent.lua" },
       { title = "Updater", path = svc .. "updater.lua" },
-    },
+   }),
+
     lockFn = (config.requireLogin and config.hash and not justSetUp) and function() login() end or nil,
     autoLock = function() return config.hash and config.autoLock or nil end,
   })
@@ -597,23 +629,26 @@ local function draw()
   end
   if #list == 0 then ui.text(2, 3, "Nothing yet. Alerts from every app show up here.", theme.dim, theme.bg) end
 
-  -- Discord
+  -- Discord (only where the Discord service runs; HollowOS Pocket leaves it to the base)
   local dc = cfg.discord or {}
-  ui.fill(1, h - 1, w, 1, theme.panel)
   local dis = hollow.discord
-  local status
-  if not dc.url then status = "Discord: not set up"
-  elseif dis and dis.lastError then status = "Discord: " .. dis.lastError
-  else status = "Discord: " .. (dc.level == "all" and "everything" or "alerts only") .. (dis and dis.sent > 0 and (", " .. dis.sent .. " sent") or "") end
-  ui.text(2, h - 1, ui.trunc(status, w - 2), (dis and dis.lastError) and theme.err or theme.moon, theme.panel)
-  ui.fill(1, h, w, 1, theme.panel)
-  local items = { { id = "hook", label = dc.url and "Webhook" or "Set up Discord" } }
-  if dc.url then
-    items[#items + 1] = { id = "level", label = dc.level == "all" and "Everything" or "Alerts only", bg = theme.bar, fg = theme.text }
-    items[#items + 1] = { id = "test", label = "Test", bg = theme.bar, fg = theme.text }
+  local items = {}
+  if dis then
+    ui.fill(1, h - 1, w, 1, theme.panel)
+    local status
+    if not dc.url then status = "Discord: not set up"
+    elseif dis.lastError then status = "Discord: " .. dis.lastError
+    else status = "Discord: " .. (dc.level == "all" and "everything" or "alerts only") .. (dis.sent > 0 and (", " .. dis.sent .. " sent") or "") end
+    ui.text(2, h - 1, ui.trunc(status, w - 2), dis.lastError and theme.err or theme.moon, theme.panel)
+    items[#items + 1] = { id = "hook", label = dc.url and "Webhook" or "Set up Discord" }
+    if dc.url then
+      items[#items + 1] = { id = "level", label = dc.level == "all" and "Everything" or "Alerts only", bg = theme.bar, fg = theme.text }
+      items[#items + 1] = { id = "test", label = "Test", bg = theme.bar, fg = theme.text }
+    end
   end
+  ui.fill(1, h, w, 1, theme.panel)
   local sh = cfg.share or {}
-  items[#items + 1] = { id = "share", label = (sh.send or sh.receive) and "Sharing on" or "Share", bg = theme.bar, fg = (sh.send or sh.receive) and theme.ok or theme.text }
+  items[#items + 1] = { id = "share", label = (sh.send or sh.receive) and "Sharing on" or "Share", bg = dis and theme.bar or theme.accent, fg = (sh.send or sh.receive) and theme.ok or theme.text }
   items[#items + 1] = { id = "clear", label = "Clear", bg = theme.bar, fg = theme.err }
   btns = ui.buttonRow(2, h, items, w)
 end
@@ -3620,7 +3655,7 @@ local function draw()
     elseif up.state == "downloading" then
       label = "Downloading" .. (up.progress and (" " .. up.progress.done .. "/" .. up.progress.total) or "...")
     elseif up.state == "installing" then label = "Installing..." end
-    item("update", "HollowOS " .. hollow.version, label, col)
+    item("update", (hollow.name or "HollowOS") .. " " .. hollow.version, label, col)
     if up.message and y <= h then
       for _, l in ipairs(ui.wrap(up.message, w - 2)) do
         if y > h then break end
@@ -3631,7 +3666,7 @@ local function draw()
     end
   end
   if y <= h then
-    ui.text(2, y, ui.trunc("HollowOS " .. hollow.version .. " \7 Darkmoon Hollow", w - 2), theme.dim, theme.bg)
+    ui.text(2, y, ui.trunc((hollow.name or "HollowOS") .. " " .. hollow.version .. " \7 Darkmoon Hollow", w - 2), theme.dim, theme.bg)
   end
 end
 
@@ -4182,7 +4217,7 @@ end
 local function draw()
   local w, h = term.getSize()
   ui.clear(theme.bg)
-  ui.header("System", "HollowOS " .. hollow.version)
+  ui.header("System", (hollow.name or "HollowOS") .. " " .. hollow.version)
   local y = 3
   row(y, "Computer", (os.getComputerLabel() or "unnamed") .. "  #" .. os.getComputerID()); y = y + 1
   row(y, "User", hollow.config.user or "-"); y = y + 1
@@ -4241,7 +4276,7 @@ term.setTextColor(colors.white)
 term.clear()
 term.setCursorPos(1, 1)
 term.setTextColor(hollow.theme.accent)
-print("HollowOS " .. hollow.version .. " terminal")
+print((hollow.name or "HollowOS") .. " " .. hollow.version .. " terminal")
 term.setTextColor(hollow.theme.dim)
 print("Type 'exit' to close this tab.")
 term.setTextColor(colors.white)
@@ -4698,7 +4733,7 @@ local function build(w)
       lines[#lines + 1] = { text = string.rep(" ", indent or 0) .. l, fg = fg }
     end
   end
-  lines[#lines + 1] = { text = "HollowOS " .. r.version .. (r.version == hollow.version and "  (this version)" or ""), fg = theme.moon }
+  lines[#lines + 1] = { text = (hollow.name or "HollowOS") .. " " .. r.version .. (r.version == hollow.version and "  (this version)" or ""), fg = theme.moon }
   lines[#lines + 1] = { text = "" }
   lines[#lines + 1] = { text = "Summary", fg = theme.text }
   add(r.summary or "", theme.dim, 2)
@@ -4839,6 +4874,18 @@ end
 -- HollowOS changelog, newest first. Shown in the What's New app, and once after each update.
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
+  {
+    version = "1.19.1",
+    summary = "HollowOS Pocket now has its own repo, built from HollowOS.",
+    added = {
+      { "HollowOS Pocket", "A pocket edition in its own repo (Darkmoon-Hollow-Development/HollowOS-Pocket) for the Advanced Ender Pocket Computer: Base opens on start, plus Alerts, Turtles, Map, Chat and pocket tools. It updates from its own repo." },
+      { "Editions", "HollowOS can be built as an edition with its own name, version, apps and services (pocket/profile.lua)." },
+    },
+    changed = {
+      { "Alerts", "Discord settings only show where the Discord service runs." },
+    },
+    removed = {},
+  },
   {
     version = "1.19.0",
     summary = "Advanced Ender Pocket Computer support: carry your base in your pocket.",
@@ -6461,7 +6508,7 @@ return function(env)
       return
     end
     if updateBtn and ui.hit(updateBtn, x, 1) then
-      if hollow.confirmNative("Restart to update", "HollowOS " .. tostring(hollow.updater.installed)
+      if hollow.confirmNative("Restart to update", (hollow.name or "HollowOS") .. " " .. tostring(hollow.updater.installed)
           .. " is installed. Close all apps and restart now?") then os.reboot() end
       wm.redraw()
       return
@@ -9526,6 +9573,14 @@ while true do
   end
 end
 ]] },
+  { path = "hollow/services/startapp.lua", data = [[
+-- HollowOS service: opens an edition's main app when the computer starts (HollowOS Pocket: Base).
+local p = hollow.profile
+if p and p.startApp and hollow.open then
+  sleep(0.2) -- let the desktop draw first
+  pcall(hollow.open, p.startApp)
+end
+]] },
   { path = "hollow/services/storage.lua", data = [[
 -- HollowOS service: reads a Refined Storage network through an Advanced Peripherals RS Bridge.
 -- Works with the bridge from Advanced Peripherals 0.7 ("rsBridge", items have .amount)
@@ -9913,7 +9968,9 @@ if cfg.seenVersion ~= hollow.version then
   hollow.saveConfig()
   if updated and hollow.open then pcall(hollow.open, "whatsnew") end
 end
-uc.repo = uc.repo or "Darkmoon-Hollow-Development/HollowOS"
+-- an edition (HollowOS Pocket) updates from its own repo
+local defaultRepo = (hollow.profile and hollow.profile.repo) or "Darkmoon-Hollow-Development/HollowOS"
+if not uc.repo or (hollow.profile and hollow.profile.repo and uc.repo ~= defaultRepo) then uc.repo = defaultRepo end
 uc.branch = uc.branch or "main"
 uc.mode = uc.mode or "auto"         -- "auto" installs, "ask" tells you, "manual" only when you check
 local FIRST_CHECK = 20               -- seconds after boot
@@ -10006,15 +10063,15 @@ function up.check(install)
   hollow.saveConfig()
   if not m then say("error", err); return end
   up.manifest, up.latest = m, m.version
-  if up.ready then say("ready", "HollowOS " .. up.installed .. " is installed. Restart to finish."); return end
+  if up.ready then say("ready", (hollow.name or "HollowOS") .. " " .. up.installed .. " is installed. Restart to finish."); return end
   if not up.newer(m.version, up.current) then
-    say("idle", "HollowOS " .. up.current .. " is up to date.")
+    say("idle", (hollow.name or "HollowOS") .. " " .. up.current .. " is up to date.")
     return
   end
   if install or uc.mode == "auto" then
     up.install()
   else
-    say("available", "HollowOS " .. m.version .. " is available.")
+    say("available", (hollow.name or "HollowOS") .. " " .. m.version .. " is available.")
     hollow.notify("Update available: HollowOS " .. m.version, 6)
   end
 end
@@ -10083,8 +10140,8 @@ function up.install()
   fs.delete(STAGE)
   up.ready, up.installed = true, m.version
   if hollow.security then hollow.security.addLog("HollowOS updated to " .. m.version, "ok") end
-  say("ready", "HollowOS " .. m.version .. " is installed. Restart to finish.")
-  hollow.notify("HollowOS " .. m.version .. " installed: restart to finish", 8)
+  say("ready", (hollow.name or "HollowOS") .. " " .. m.version .. " is installed. Restart to finish.")
+  hollow.notify((hollow.name or "HollowOS") .. " " .. m.version .. " installed: restart to finish", 8)
   os.queueEvent("hollow_redraw")
 end
 
