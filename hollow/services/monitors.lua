@@ -1422,6 +1422,10 @@ while true do
     local scr = screens[a]
     if scr and scr.app then tapApp(scr, b, c)
     elseif scr and touch(scr, b, c) then drawLocal() end
+  elseif e == "hollow_restyle" then
+    -- a new colour scheme: set every monitor up again in the new colours
+    for k in pairs(screens) do screens[k] = nil end
+    for _, r in pairs(remotes) do r.board = nil end
   elseif e == "peripheral" or e == "peripheral_detach" or e == "monitor_resize" or e == "hollow_monitors" then
     openModems()
     -- start the boards again (new size, new board); a running app keeps going unless its monitor changed size

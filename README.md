@@ -53,6 +53,13 @@ Running the installer again updates HollowOS and keeps your settings and passwor
   you can type to search it; desktop icons run down the left in columns; pop-ups appear as a
   box in the bottom-right corner (click it for Alerts, or × to close). Prefer the old look?
   Settings > **Layout** > Classic.
+  - **Title bars:** apps get **_** (minimise to the desktop) and **×** (close) on the right of their
+    title bar. Clicking the app you're in on the taskbar minimises it too.
+  - **Alt+Tab** switches to the next open app.
+- **Colours:** Settings > Colours (or right-click the desktop) picks Darkmoon Hollow, Windows blue,
+  Dark or Light.
+- **Wallpapers:** right-click an empty spot on the desktop for Stars, Moon, Plain or Gradient. For a
+  picture, pick a PNG in **Images** and press **Wallpaper**.
 - **Classic layout top bar:** the Hollow menu, a tab for each open app (click × to close) and the in-game clock.
   A yellow badge (♦ and a number) counts alerts you haven't seen; click it to open Alerts.
 - **Quick panel:** click the clock for sounds on/off, Quiet mode (alerts are still listed but don't
