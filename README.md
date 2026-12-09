@@ -73,6 +73,8 @@ Running the installer again updates HollowOS and keeps your settings and passwor
   Click a card to open its app.
 - **Recycle Bin:** files deleted in Files or Images go there first and can be put back. It's emptied
   oldest-first when the computer runs short of room.
+- **Search everything:** type in Start to find apps, settings, your files and folders (on the computer
+  and disks) and quests. Enter opens the first result.
 - **Screenshots:** press **F2** (or Screenshot in the quick panel) to save the screen as a picture in Images.
 - **Quick panel:** click the clock for sounds on/off, Quiet mode (alerts are still listed but don't
   pop up or chime), the accent colour, Alerts, Settings, Lock, Restart and Shut down.
@@ -100,6 +102,7 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Power | Every battery, energy cell and Mekanism induction matrix the computer can see: totals, charge or drain in FE/t, and time until full or empty. **Graph** shows the last hour: stored % and power in/out. |
 | Automate | "When this, do that" rules for redstone, lockdowns and alerts, and intruder alerts from a Player Detector. |
 | Hollywood | Movie-style hacker screens: split panes of scrolling code, hex dumps, htop, the Matrix, logs, graphs and a radar. Great on a big monitor. |
+| Calendar | Events on Minecraft days and times (once, daily or weekly) with a pop-up and chime when they start, and optionally an hour or 3 before. Shows the next two weeks. |
 | Quests | Your modpack's Ember's Questing quest book (Chevron Ten built in): chapters, quests, descriptions, tasks and rewards, with your progress. Item tasks are checked against your storage (**ready** when you have enough, with a pop-up for pinned quests and the chapter you're on); tick the rest with **Done**. **Pin** quests to keep them in a list at the top, and **Search** by name or item. Progress is shared with every computer on your network, and there's a Quests monitor board. |
 | Network | Every HollowOS computer, pocket and display with your network code (the Share code): who's signed in, version, online or not. **Update**, **Restart**, **Message** or **Copy my look** to one, or **Update all** / **Copy my look to all**. |
 | Messages | Messages between HollowOS users on your network, with an inbox, a sent box and receipts (one tick: delivered, two: read). |

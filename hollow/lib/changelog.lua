@@ -2,6 +2,20 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.33.0",
+    summary = "Start searches everything, a new Calendar app with reminders, a richer lock screen, and two more games in the App Store.",
+    added = {
+      { "Search everything", "Typing in Start now finds settings, your files and folders (on the computer and disks) and quests, as well as apps. Files open in the right app: text in the Editor, pictures in Images, anything else in Files." },
+      { "Calendar", "Plan events on Minecraft days and times, once, daily or weekly. A pop-up and chime tell you when one starts, and optionally an hour or 3 (game time) before. The next two weeks show at the top; tap a day to see just that day." },
+      { "App Store games", "2048 and Minesweeper." },
+      { "Lock screen", "The lock screen shows the time and day above the card, and new messages and ready quests along the bottom." },
+    },
+    changed = {
+      { "Start search", "Enter opens the first result of any kind, and an empty search says \"Nothing matches\"." },
+    },
+    removed = {},
+  },
+  {
     version = "1.32.1",
     summary = "The Widgets button shows on pocket-sized screens too.",
     added = {},
