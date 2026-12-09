@@ -1,8 +1,8 @@
 -- HollowOS update manifest. Made by build.py; don't edit by hand.
 {
-  version = "1.32.0",
+  version = "1.32.1",
   files = {
-    { path = "hollow/boot.lua", size = 25224, sha256 = "081f774d64ee0f250e10f57ee4845a9653701c0ef98b42d43b91d256e6c6219f" },
+    { path = "hollow/boot.lua", size = 25224, sha256 = "e9725d4714c6c797ecdfedac351670f3e1728db005b714887a5aeb6c9cea91d2" },
     { path = "hollow/apps/alerts.lua", size = 5296, sha256 = "570bbec87d8bb1d193eebf332861e6b5271e3ace2c8bd0313e5158001aefa7c4" },
     { path = "hollow/apps/automation.lua", size = 12624, sha256 = "d21fd89f14e45f1ff74d54d7f724ecf551c34092a3550609f13ae34db2e97517" },
     { path = "hollow/apps/base.lua", size = 7374, sha256 = "120d4a2b6bb3c84a20e6fa911968f1fbd2d8428f6bbfc057cda12078a5b94568" },
@@ -40,7 +40,7 @@
     { path = "hollow/apps/turtles.lua", size = 8401, sha256 = "c85cd62a92c134aa8a6f4b90cb4ab423f82f6fbbd4811c7ee8c028413e47790b" },
     { path = "hollow/apps/whatsnew.lua", size = 3107, sha256 = "137a4d728a886203adc6ec7aa7f7bd7402c966cdd244afeedc554a078a6af9ba" },
     { path = "hollow/apps/world.lua", size = 3213, sha256 = "28f09efba89d99f8a63d0fa3215840bc67cce6b72c9696e56363944ccbf8785c" },
-    { path = "hollow/lib/changelog.lua", size = 31638, sha256 = "93df14575a80a7a5c33fa25dd8cf53a82eacdf733431e10a8057171739085416" },
+    { path = "hollow/lib/changelog.lua", size = 31930, sha256 = "1e63216dc0c4406c80affce9c27d41a628e03317844f516439412b48255d5bbc" },
     { path = "hollow/lib/disks.lua", size = 2595, sha256 = "78e823ba65aaa60b97fca98405a9fbe980d3acf5539d48b08219207de9aca9d8" },
     { path = "hollow/lib/html.lua", size = 14333, sha256 = "8cb6c60897f35052aff90f7606dd0d10a111892ed3239191eb7c1fe2a336c24b" },
     { path = "hollow/lib/maprender.lua", size = 4487, sha256 = "c726df5359d682e85cb689c9aa42add5501d0190052dba847c160e8fb4ebb11c" },
@@ -53,7 +53,7 @@
     { path = "hollow/lib/theme.lua", size = 3880, sha256 = "9ee0d7b888a70e83da29176bafeda5ae5305295705c62e018e6be71155c804ea" },
     { path = "hollow/lib/trash.lua", size = 4068, sha256 = "60a207cd394cdda9761c06f7cae720b15e9b680565ac398d70276dd8381e00aa" },
     { path = "hollow/lib/ui.lua", size = 11219, sha256 = "130307230a82dfc6a370958eabb9f8b4c14e6d79cd378e448a9c38313b53237e" },
-    { path = "hollow/lib/wm.lua", size = 47191, sha256 = "3873b75ef6f71ac68f46dcf611a794e17b5e34fac8a87a8008ec482d8e6b15b7" },
+    { path = "hollow/lib/wm.lua", size = 47191, sha256 = "f72b2b3f6d8c9a63d76ca520854ffc4db8025e4ca4f68c0833534fae886a6a99" },
     { path = "hollow/services/automation.lua", size = 12018, sha256 = "3b55ee5a78eee10aad6d1af96fb37effe313897e863593700c002b5f5d5d482f" },
     { path = "hollow/services/colony.lua", size = 8225, sha256 = "e8c7bc42f27150e9d06bc09bc76d741fb112c7e69db28de0b3b84fcd6e04ef82" },
     { path = "hollow/services/discord.lua", size = 2677, sha256 = "78c19b5276a646844fdaaef0ba46fcc69ab822a064a55ecf51aac0c8fdfba62e" },

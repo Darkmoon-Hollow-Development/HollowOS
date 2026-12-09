@@ -1,16 +1,16 @@
--- HollowOS 1.32.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.32.1 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.32.0"
+local VERSION = "1.32.1"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.32.0"
+local VERSION = "1.32.1"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -6952,6 +6952,15 @@ end
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.32.1",
+    summary = "The Widgets button shows on pocket-sized screens too.",
+    added = {},
+    changed = {
+      { "Widgets on small screens", "The Widgets button (a sun next to Start) now fits on pocket computers and small monitors." },
+    },
+    removed = {},
+  },
+  {
     version = "1.32.0",
     summary = "A Widgets panel, a Recycle Bin, and screenshots.",
     added = {
@@ -9758,7 +9767,7 @@ return function(env)
     else ui.text(1, by, label, theme.onAccent, theme.accent) end
     -- Windows layout: the Widgets button, just right of Start
     widgetBtn = nil
-    if win and W >= 30 then
+    if win and W >= 20 then
       local wl = W >= 46 and " \15 Widgets " or " \15 "
       local open = menu and menu.widgets
       ui.text(menuBtn.w + 1, by, wl, open and theme.text or theme.moon, open and theme.panel or theme.bar)

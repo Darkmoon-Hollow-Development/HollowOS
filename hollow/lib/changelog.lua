@@ -2,6 +2,15 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.32.1",
+    summary = "The Widgets button shows on pocket-sized screens too.",
+    added = {},
+    changed = {
+      { "Widgets on small screens", "The Widgets button (a sun next to Start) now fits on pocket computers and small monitors." },
+    },
+    removed = {},
+  },
+  {
     version = "1.32.0",
     summary = "A Widgets panel, a Recycle Bin, and screenshots.",
     added = {
