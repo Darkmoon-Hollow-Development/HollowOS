@@ -2,6 +2,17 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.28.1",
+    summary = "Updates need much less disk space.",
+    added = {},
+    changed = {
+      { "Smaller updates", "Updates used to need room for every changed file twice over (a download copy, then a backup), and the last update's backup was still taking up space while the next one checked. Now the old backup is cleared first, downloads are held in memory instead of on disk, and only the extra size of the new files has to fit. A backup is only kept when there's room for it." },
+      { "Clearer message", "If there still isn't room, the message says how much is needed and how much is free." },
+      { "Installer", "Running the installer again also clears an old update backup." },
+    },
+    removed = {},
+  },
+  {
     version = "1.28.0",
     summary = "Your HollowOS network in one place: see every computer, update or restart them, copy your look to all of them, and message other users. Plus an App Store and a screensaver for monitors.",
     added = {
