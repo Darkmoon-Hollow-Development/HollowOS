@@ -58,6 +58,8 @@ Running the installer again updates HollowOS and keeps your settings and passwor
   - **Alt+Tab** switches to the next open app.
 - **Colours:** Settings > Colours (or right-click the desktop) picks Darkmoon Hollow, Windows blue,
   Dark or Light.
+- **Monitor screensaver:** Monitors > **Saver** shows drifting stars and the time when nobody has
+  touched a board for a while. Lockdowns, the gate, raids and players on radar wake it.
 - **Wallpapers:** right-click an empty spot on the desktop for Stars, Moon, Plain or Gradient. For a
   picture, pick a PNG in **Images** and press **Wallpaper**.
 - **Classic layout top bar:** the Hollow menu, a tab for each open app (click × to close) and the in-game clock.
@@ -88,6 +90,9 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Power | Every battery, energy cell and Mekanism induction matrix the computer can see: totals, charge or drain in FE/t, and time until full or empty. **Graph** shows the last hour: stored % and power in/out. |
 | Automate | "When this, do that" rules for redstone, lockdowns and alerts, and intruder alerts from a Player Detector. |
 | Hollywood | Movie-style hacker screens: split panes of scrolling code, hex dumps, htop, the Matrix, logs, graphs and a radar. Great on a big monitor. |
+| Network | Every HollowOS computer, pocket and display with your network code (the Share code): who's signed in, version, online or not. **Update**, **Restart**, **Message** or **Copy my look** to one, or **Update all** / **Copy my look to all**. |
+| Messages | Messages between HollowOS users on your network, with an inbox, a sent box and receipts (one tick: delivered, two: read). |
+| App Store | Extra apps from the Darkmoon Hollow repo (Snake, Big Clock, Dice to start with). Each download is checked against the store's SHA-256 before it's installed into /hollow/store. |
 | Radar | Create: Radars on a live scope: players, hostiles, ships and projectiles by distance and direction, alerts, a contact list, a contact log, a **perimeter** (an alert, and optionally a lockdown, when a player or ship gets too close) and a fire button for cannons. Works on monitors too. |
 | Images | Import pictures (drag a PNG onto the screen, or paste any picture's web address) and view them in colour; .bimg and .nfp too. |
 | Chests | Storage without Refined Storage: every chest and barrel on the wired network, searched together; **Get** pulls items into your output chest. |

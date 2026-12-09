@@ -56,6 +56,7 @@ local function draw()
   btns = ui.buttonRow(2, h, {
     { id = "identify", label = "Identify", bg = theme.panel, fg = theme.text },
     { id = "code", label = cfg.displayCode and "Display code" or "Set display code", bg = theme.panel, fg = theme.text },
+    { id = "saver", label = "Saver: " .. (cfg.monitorSaver and (cfg.monitorSaver .. "m") or "off"), bg = theme.panel, fg = theme.text },
     { id = "screen", label = "Desktop here", bg = theme.panel, fg = theme.text },
   }, w)
 end
@@ -106,7 +107,12 @@ while true do
     timer = os.startTimer(2)
   elseif e == "mouse_click" then
     local id = ui.hitAny(btns, x, y)
-    if id == "identify" then mb.identify(); hollow.notify("Names shown on each monitor")
+    if id == "saver" then
+      local opts = { "Off", "After 2 minutes", "After 5 minutes", "After 10 minutes", "After 30 minutes" }
+      local vals = { false, 2, 5, 10, 30 }
+      local i = ui.choose("Screensaver: stars and the time when nobody has touched a board for a while (it wakes for alerts)", opts)
+      if i then cfg.monitorSaver = vals[i] or nil; hollow.saveConfig() end
+    elseif id == "identify" then mb.identify(); hollow.notify("Names shown on each monitor")
     elseif id == "code" then
       local code = ui.prompt("Display code",
         "Remote displays (HollowOS Display on another computer) must use this code. Empty turns them off.",

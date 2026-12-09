@@ -1121,7 +1121,47 @@ local function tapApp(scr, x, y)
   stepApp(scr, { "mouse_up", 1, x, y, n = 4 })
 end
 
+-- Screensaver: drifting stars, the moon and the time, after cfg.monitorSaver minutes untouched.
+-- Anything urgent (lockdown, the gate busy, a raid, a hostile on radar) wakes it.
+local function urgent()
+  if hollow.security and hollow.security.locked then return true end
+  local s = hollow.sgc and hollow.sgc.state
+  if s and (s.incoming or s.dialing or s.open) then return true end
+  local col = hollow.colony
+  if col and (col.underRaid or col.underAttack) then return true end
+  local rd = hollow.radar
+  if rd and rd.counts and ((rd.counts.PLAYER or 0) > 0) and rd.radars and #rd.radars > 0 then return true end
+  return false
+end
+local function saving(scr)
+  if not cfg.monitorSaver then return false end
+  scr.wake = scr.wake or os.clock()
+  if urgent() then scr.wake = os.clock(); return false end
+  return os.clock() - scr.wake > cfg.monitorSaver * 60
+end
+local function drawSaver(w, h)
+  ui.fill(1, 1, w, h, colors.black)
+  local t = os.clock()
+  -- stars drift slowly left; each has its own speed
+  for i = 1, math.max(8, math.floor(w * h / 40)) do
+    local sp = (i % 3) + 1
+    local x = math.floor((i * 37 - t * sp * 0.6) % w) + 1
+    local y = (i * 53) % h + 1
+    ui.text(x, y, (i % 7 == 0) and "+" or ".", (i % 5 == 0) and theme.moon or colors.gray, colors.black)
+  end
+  local tm = textutils.formatTime(os.time(), false)
+  local y = math.floor(h / 2)
+  if w >= 20 and h >= 12 and ui.moonBig then
+    ui.drawArt(math.floor((w - 9) / 2), math.max(1, y - 6), ui.moonBig, theme.moon)
+    y = y + 2
+  end
+  ui.center(y, tm, theme.text, colors.black)
+  ui.center(math.min(h, y + 1), "tap to wake", colors.gray, colors.black)
+end
+
 local function render(board, name, w, h, scr)
+  if board ~= "identify" and saving(scr) then scr.hits = nil; scr.asleep = true; drawSaver(w, h); return end
+  scr.asleep = false
   ui.fill(1, 1, w, h, theme.bg)
   if board == "identify" then
     local mid = math.max(1, math.floor(h / 2))
@@ -1316,6 +1356,8 @@ end
 -- A tap on a board: returns true if it hit something.
 local function touch(scr, x, y)
   scr.lastTouch = os.clock()
+  scr.wake = os.clock()
+  if scr.asleep then scr.asleep = false; return true end -- the first tap only wakes it
   if scr.override then scr.override.untilT = os.clock() + 60 end
   for _, hit in ipairs(scr.hits or {}) do
     if y == hit.y and x >= hit.x1 and x <= hit.x2 then

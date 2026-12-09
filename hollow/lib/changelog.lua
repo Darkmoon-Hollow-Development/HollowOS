@@ -2,6 +2,22 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.28.0",
+    summary = "Your HollowOS network in one place: see every computer, update or restart them, copy your look to all of them, and message other users. Plus an App Store and a screensaver for monitors.",
+    added = {
+      { "Network", "A new app listing every HollowOS computer, pocket and display with your network code (the same as the Share code): who's signed in, the version, and whether it's online. Update, restart, message or copy your colours and layout to one computer, or to all of them at once." },
+      { "Messages", "Send messages to other HollowOS users on your network (or everyone). Sent messages show one tick when they arrive and two when they've been read; new ones pop up." },
+      { "App Store", "Install extra apps from the Darkmoon Hollow repo: Snake, Big Clock and Dice to start with. They appear on the desktop and in Start, and can be updated or removed." },
+      { "Monitor screensaver", "Monitors > Saver: after 2 to 30 minutes untouched, boards show drifting stars and the time. Lockdowns, the gate opening, raids and players on radar wake them; the first tap only wakes the board." },
+      { "Remote control setting", "Network > More > Remote control: turn it off and other computers can only ask this one to check for updates." },
+    },
+    changed = {
+      { "Colour schemes", "Changing the colours now also recolours apps that are already open." },
+      { "Monitors buttons", "Saver sits next to Display code." },
+    },
+    removed = {},
+  },
+  {
     version = "1.27.0",
     summary = "Base tools: auto-crafting for low stock (and ME Bridge support), a one-hour power graph, Send all for colony requests, a radar perimeter, and starred Stargate addresses.",
     added = {
