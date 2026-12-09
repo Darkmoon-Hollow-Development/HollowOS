@@ -17,6 +17,7 @@ local CHOICES = {
   { id = "overview", label = "Base overview" },
   { id = "world", label = "World" },
   { id = "radar", label = "Radar" },
+  { id = "quests", label = "Quests" },
   { id = "base", label = "Clock and name" },
   { id = "desktop", label = "HollowOS desktop (touch)" },
 }

@@ -2,6 +2,20 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.29.0",
+    summary = "A Quests app for your modpack's Ember's Questing quest book, starting with Chevron Ten.",
+    added = {
+      { "Quests", "Every chapter and quest from the Chevron Ten quest book: descriptions, tasks, rewards and which quests unlock which. Quests show as done, ready, to do or locked." },
+      { "Storage checks", "Item tasks show how many you have in storage, and a quest is marked ready when storage has everything. Advancements, places and kills can't be seen from a computer, so you tick those with Done." },
+      { "Shared progress", "Ticking a quest tells every computer on your network that uses the same book, so a team shares one quest log." },
+      { "Next quest", "Jumps to the next quest you can do in the chapter (ready ones first)." },
+      { "Quests board", "A monitor board with the book's progress, the current chapter and what's next. Tap the chapter to show the next one." },
+      { "Other books", "Quests > Book can point at any quest book made with HollowOS's tools/questbook.py." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
     version = "1.28.1",
     summary = "Updates need much less disk space.",
     added = {},

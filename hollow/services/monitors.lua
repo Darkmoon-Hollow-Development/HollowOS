@@ -19,6 +19,7 @@ local BOARDS = {
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "power",    label = "Power",            minW = 24, minH = 10 },
   { id = "radar",    label = "Radar",            minW = 30, minH = 14 },
+  { id = "quests",   label = "Quests",           minW = 26, minH = 10 },
   { id = "world",    label = "World",            minW = 24, minH = 10 },
   { id = "overview", label = "Base overview",    minW = 44, minH = 15 },
   { id = "base",     label = "Clock and name",   minW = 16, minH = 5 },
@@ -826,6 +827,59 @@ end
 
 -- Radar: the Create: Radars scope, with counts along the bottom.
 local radarScope = nil
+-- Quests: the quest book's progress and what's next (tap to show the next chapter)
+local qbook = nil
+local function drawQuests(w, h, scr)
+  qbook = qbook or dofile("/hollow/lib/questbook.lua")(hollow)
+  local qb = qbook
+  title(w, "QUESTS", clock())
+  if not qb.index and not qb.tried then qb.tried = true; qb.loadIndex() end
+  if not qb.index then
+    for i, l in ipairs(ui.wrap(qb.err or "Loading the quest book...", w - 2)) do
+      if 2 + i <= h then ui.text(2, 2 + i, l, theme.dim, theme.bg) end
+    end
+    return
+  end
+  local done, all = qb.total()
+  local y = 3
+  ui.text(2, y, ui.trunc(qb.index.title or "Quests", w - 12), theme.moon, theme.bg)
+  local pct = done .. "/" .. all .. " "
+  ui.text(w - #pct, y, pct, theme.text, theme.bg)
+  y = y + 1
+  ui.fill(2, y, w - 2, 1, theme.panel)
+  ui.fill(2, y, math.floor((w - 2) * (all > 0 and done / all or 0) + 0.5), 1, theme.ok)
+  y = y + 2
+  -- the chapter: the one picked in the app, or the first one that isn't finished
+  local chapters = qb.index.chapters
+  scr.qch = scr.qch or (cfg.quests and cfg.quests.chapter)
+  if not scr.qch then
+    for _, c in ipairs(chapters) do if qb.doneCount(c.id) < (c.count or 0) then scr.qch = c.id; break end end
+  end
+  local c
+  for _, x in ipairs(chapters) do if x.id == scr.qch then c = x end end
+  c = c or chapters[1]
+  if not c then return end
+  scr.hits = { { x1 = 1, x2 = w, y = y, action = "quest_chapter" } }
+  local d = math.min(c.count or 0, qb.doneCount(c.id))
+  local right = d .. "/" .. (c.count or 0)
+  ui.fill(1, y, w, 1, theme.panel)
+  ui.text(2, y, ui.trunc(c.title, w - #right - 4), theme.text, theme.panel)
+  ui.text(w - #right, y, right, theme.dim, theme.panel)
+  y = y + 2
+  if not qb.chapters[c.id] then qb.chapter(c.id) end
+  local list = qb.next(c.id, math.max(1, h - y))
+  if #list == 0 then ui.text(2, y, d >= (c.count or 0) and "Chapter complete!" or "Nothing to do here right now", theme.ok, theme.bg) end
+  for _, q in ipairs(list) do
+    if y > h then break end
+    local s = qb.status(q)
+    ui.text(2, y, s == "ready" and "!" or "\7", s == "ready" and colors.yellow or theme.moon, theme.bg)
+    local tag = s == "ready" and "READY" or ""
+    ui.text(4, y, ui.trunc(q.title, w - 5 - #tag), theme.text, theme.bg)
+    if #tag > 0 then ui.text(w - #tag, y, tag, colors.yellow, theme.bg) end
+    y = y + 1
+  end
+end
+
 local function drawRadar(w, h)
   local rd = hollow.radar
   local n = rd and #rd.list or 0
@@ -1041,7 +1095,7 @@ local function drawOverview(w, h, scr)
   end
 end
 
-local DRAW = { radar = drawRadar, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+local DRAW = { quests = drawQuests, radar = drawRadar, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 
@@ -1421,6 +1475,12 @@ local function touch(scr, x, y)
         elseif hit.action == "gate_abort" then
           link.send("abort"); scr.flash = { text = "Aborting", ok = true, untilT = os.clock() + 3 }
         end
+      elseif hit.action == "quest_chapter" and qbook and qbook.index then
+        -- the next chapter
+        local chs = qbook.index.chapters
+        local cur = 1
+        for i, c in ipairs(chs) do if c.id == scr.qch then cur = i end end
+        scr.qch = chs[cur % #chs + 1].id
       elseif hit.action == "sendall" and hollow.colony then
         local s, c = hollow.colony.sendAll()
         scr.flash = { text = "Sent " .. s .. (c > 0 and (", crafting " .. c) or ""), ok = true, untilT = os.clock() + 4 }

@@ -90,6 +90,7 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Power | Every battery, energy cell and Mekanism induction matrix the computer can see: totals, charge or drain in FE/t, and time until full or empty. **Graph** shows the last hour: stored % and power in/out. |
 | Automate | "When this, do that" rules for redstone, lockdowns and alerts, and intruder alerts from a Player Detector. |
 | Hollywood | Movie-style hacker screens: split panes of scrolling code, hex dumps, htop, the Matrix, logs, graphs and a radar. Great on a big monitor. |
+| Quests | Your modpack's Ember's Questing quest book (Chevron Ten built in): chapters, quests, descriptions, tasks and rewards, with your progress. Item tasks are checked against your storage (**ready** when you have enough); tick the rest with **Done**. Progress is shared with every computer on your network, and there's a Quests monitor board. |
 | Network | Every HollowOS computer, pocket and display with your network code (the Share code): who's signed in, version, online or not. **Update**, **Restart**, **Message** or **Copy my look** to one, or **Update all** / **Copy my look to all**. |
 | Messages | Messages between HollowOS users on your network, with an inbox, a sent box and receipts (one tick: delivered, two: read). |
 | App Store | Extra apps from the Darkmoon Hollow repo (Snake, Big Clock, Dice to start with). Each download is checked against the store's SHA-256 before it's installed into /hollow/store. |
@@ -345,6 +346,18 @@ private: anyone with it can post to that channel.
 password, waypoints, bookmarks, security setup, monitor boards and logs) to a floppy disk in a
 disk drive next to the computer. On another computer, put the disk in and choose **Restore from
 the disk**; it replaces that computer's settings and restarts. Note the password goes with it.
+
+## Quests (Ember's Questing)
+
+ComputerCraft can't read Ember's Questing directly, so HollowOS reads a copy of the quest book from GitHub
+and keeps its own progress. To update the book after changing the quests (or to make one for another pack):
+
+```
+python tools/questbook.py "<instance>/config/embersquesting" questbooks/<book_name>
+```
+
+Push the result. Chevron Ten's book is `questbooks/chevron_ten`, the default; for another book, open
+Quests > **Book** > Another book and enter the folder's raw GitHub address (ending in `/`).
 
 ## Radar (Create: Radars)
 
