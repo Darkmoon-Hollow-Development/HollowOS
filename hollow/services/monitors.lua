@@ -565,7 +565,8 @@ local function drawMap(w, h)
   local markers = m.markers()
   local dim = cfg.map and cfg.map.dim
   local cx, cz, scale = maprender.fit(markers, w, h - 1, dim)
-  maprender.draw(ui, theme, 1, 2, w, h - 1, { cx = cx, cz = cz, scale = math.max(scale, 2), dim = dim, labels = true }, markers)
+  maprender.draw(ui, theme, 1, 2, w, h - 1, { cx = cx, cz = cz, scale = math.max(scale, 2), dim = dim, labels = true,
+    terrain = ((cfg.map or {}).terrain ~= false) and hollow.terrain or nil }, markers)
   if #markers == 0 then ui.center(math.floor(h / 2), "Nothing to show yet", theme.dim, theme.bg) end
 end
 

@@ -56,6 +56,14 @@ Running the installer again updates HollowOS and keeps your settings and passwor
   - **Title bars:** apps get **_** (minimise to the desktop) and **×** (close) on the right of their
     title bar. Clicking the app you're in on the taskbar minimises it too.
   - **Alt+Tab** switches to the next open app.
+- **Phone layout** (the default on pocket computers; Settings > Layout > Phone anywhere): a status bar
+  on top (tap it for the notification shade: quick settings and the latest alerts), a home screen with
+  a search bar, pages of app icons and a dock (Base, Messages, Map, Quests), and **<** back (close
+  the app), **O** home and **[]** recent apps at the bottom.
+- **Map terrain:** an Advanced Peripherals **Geo Scanner** next to a HollowOS computer (with its position
+  set or GPS), or on a turtle running HollowOS, fills in the ground around it on the Map, like a
+  minimap: grass, water, sand, trees, stone, snow, buildings. Computers share what they've scanned,
+  so every Map (pockets too) shows it. Turn it off with **Land**.
 - **Colours:** Settings > Colours (or right-click the desktop) picks Darkmoon Hollow, Windows blue,
   Dark or Light.
 - **Disk drives as storage:** floppy disks in attached Disk Drives add room. While the computer is
