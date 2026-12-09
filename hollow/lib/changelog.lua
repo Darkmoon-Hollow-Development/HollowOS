@@ -2,6 +2,15 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.29.2",
+    summary = "The Base overview board shows your quests.",
+    added = {
+      { "Quests tile", "Base overview gets a QUESTS tile once you've used Quests on that computer: quests done out of the whole book, and the chapter you're on. It turns yellow when quests in that chapter are ready to hand in (storage has everything). Tap it to open the Quests board." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
     version = "1.29.1",
     summary = "Quests can import the progress you already have in game.",
     added = {

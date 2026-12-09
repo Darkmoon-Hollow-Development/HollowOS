@@ -99,6 +99,8 @@ local function bar(x, y, w, frac, col)
   ui.fill(x, y, math.floor(w * frac + 0.5), 1, col)
 end
 
+local qbook = nil -- the quest book (lib/questbook.lua), loaded the first time a board needs it
+
 local function title(w, text, right)
   ui.fill(1, 1, w, 1, theme.bar)
   ui.text(1, 1, " ", nil, theme.accent)
@@ -828,7 +830,6 @@ end
 -- Radar: the Create: Radars scope, with counts along the bottom.
 local radarScope = nil
 -- Quests: the quest book's progress and what's next (tap to show the next chapter)
-local qbook = nil
 local function drawQuests(w, h, scr)
   qbook = qbook or dofile("/hollow/lib/questbook.lua")(hollow)
   local qb = qbook
@@ -1042,6 +1043,28 @@ local function overviewTiles()
     local n = #rdr.list
     local bad = (rdr.counts.HOSTILE or 0) + (rdr.counts.PROJECTILE or 0)
     add("radar", "RADAR", tostring(n), bad > 0 and (bad .. " hostile") or ("contact" .. (n == 1 and "" or "s")), theme.panel, theme.text)
+  end
+  -- Quests: only once the Quests app has been used on this computer
+  local qc = cfg.quests
+  if qc and (qc.chapter or (qc.done and qc.done[qc.url] and next(qc.done[qc.url]))) then
+    qbook = qbook or dofile("/hollow/lib/questbook.lua")(hollow)
+    local qb = qbook
+    if not qb.index and not qb.tried then qb.tried = true; qb.loadIndex() end
+    if qb.index then
+      local done, all = qb.total()
+      local ready, chTitle = 0, nil
+      local ch = qc.chapter
+      if ch then
+        if not qb.chapters[ch] and not qb.triedCh then qb.triedCh = true; qb.chapter(ch) end
+        local c = qb.chapters[ch]
+        if c then
+          chTitle = c.title
+          for _, q in ipairs(c.quests) do if qb.status(q) == "ready" then ready = ready + 1 end end
+        end
+      end
+      if ready > 0 then add("quests", "QUESTS", done .. "/" .. all, ready .. " ready to hand in", colors.yellow, colors.black)
+      else add("quests", "QUESTS", done .. "/" .. all, chTitle or "quests done", theme.panel, theme.text) end
+    end
   end
   local wd = worldData()
   if wd then
