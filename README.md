@@ -68,6 +68,12 @@ Running the installer again updates HollowOS and keeps your settings and passwor
   picture, pick a PNG in **Images** and press **Wallpaper**.
 - **Classic layout top bar:** the Hollow menu, a tab for each open app (click × to close) and the in-game clock.
   A yellow badge (♦ and a number) counts alerts you haven't seen; click it to open Alerts.
+- **Widgets:** the Widgets button next to Start opens live cards for power, storage, quests, the
+  Stargate, security, the colony, radar, the next timer, the network, messages, alerts and disk space.
+  Click a card to open its app.
+- **Recycle Bin:** files deleted in Files or Images go there first and can be put back. It's emptied
+  oldest-first when the computer runs short of room.
+- **Screenshots:** press **F2** (or Screenshot in the quick panel) to save the screen as a picture in Images.
 - **Quick panel:** click the clock for sounds on/off, Quiet mode (alerts are still listed but don't
   pop up or chime), the accent colour, Alerts, Settings, Lock, Restart and Shut down.
 - **Multitasking.** Every app runs at the same time in its own tab; Ctrl+T closes only the app in front.
