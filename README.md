@@ -58,6 +58,10 @@ Running the installer again updates HollowOS and keeps your settings and passwor
   - **Alt+Tab** switches to the next open app.
 - **Colours:** Settings > Colours (or right-click the desktop) picks Darkmoon Hollow, Windows blue,
   Dark or Light.
+- **Disk drives as storage:** floppy disks in attached Disk Drives add room. While the computer is
+  short of space (HollowOS keeps 150K free there for updates), new pictures, App Store apps, a picture
+  wallpaper and update backups go on a disk instead. Settings > Disk space lists the disks, can move
+  your pictures onto them, and names them.
 - **Monitor screensaver:** Monitors > **Saver** shows drifting stars and the time when nobody has
   touched a board for a while. Lockdowns, the gate, raids and players on radar wake it.
 - **Wallpapers:** right-click an empty spot on the desktop for Stars, Moon, Plain or Gradient. For a

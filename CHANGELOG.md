@@ -6,6 +6,32 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.31.0
+
+### Summary
+
+Disk drives add storage: floppy disks in attached drives hold pictures, App Store apps, a picture wallpaper and update backups when the computer is short of room.
+
+### Added
+
+- **Disks as storage**
+  - Put Disk Drives with floppy disks next to the computer (or on a wired modem). When the computer has less than 150K to spare (kept free for updates), new pictures, App Store apps, a picture wallpaper and the update backup are saved on the disk with the most room instead.
+- **Pictures on disks**
+  - Images lists pictures on every disk too, and says which disk they're on.
+- **Move pictures to disks**
+  - Settings > Disk space > Move pictures to disks frees the computer's room by moving your pictures onto disks.
+- **Disk list**
+  - Settings > Disk space lists every disk with its free space; pick one to name it. The Disk space row counts the disks' room too.
+
+### Changed
+
+- **Update backups**
+  - When there's no room for the update backup on the computer, it goes on a disk rather than being skipped.
+
+### Removed
+
+- Nothing.
+
 ## 1.30.0
 
 ### Summary

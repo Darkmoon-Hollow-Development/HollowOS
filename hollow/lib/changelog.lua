@@ -2,6 +2,20 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.31.0",
+    summary = "Disk drives add storage: floppy disks in attached drives hold pictures, App Store apps, a picture wallpaper and update backups when the computer is short of room.",
+    added = {
+      { "Disks as storage", "Put Disk Drives with floppy disks next to the computer (or on a wired modem). When the computer has less than 150K to spare (kept free for updates), new pictures, App Store apps, a picture wallpaper and the update backup are saved on the disk with the most room instead." },
+      { "Pictures on disks", "Images lists pictures on every disk too, and says which disk they're on." },
+      { "Move pictures to disks", "Settings > Disk space > Move pictures to disks frees the computer's room by moving your pictures onto disks." },
+      { "Disk list", "Settings > Disk space lists every disk with its free space; pick one to name it. The Disk space row counts the disks' room too." },
+    },
+    changed = {
+      { "Update backups", "When there's no room for the update backup on the computer, it goes on a disk rather than being skipped." },
+    },
+    removed = {},
+  },
+  {
     version = "1.30.0",
     summary = "Quests gets pins, search and ready alerts, and Settings shows your disk space with a clean-up.",
     added = {
