@@ -241,8 +241,8 @@ Raids and attacks pop up on every screen and go in the security log. In **Securi
 
 ## Map
 
-A live top-down map, north up. It can't read the world's terrain (or Xaero's / JourneyMap's
-maps), so it shows the things ComputerCraft can locate:
+A live top-down map, north up, drawn over the land (see **Land** below). On top it shows the
+things ComputerCraft can locate:
 
 - **Players:** attach an Advanced Peripherals **Player Detector** (next to the computer or on a
   wired modem) and every online player appears as their initial, updated every 2 seconds.
@@ -253,6 +253,23 @@ maps), so it shows the things ComputerCraft can locate:
   **Use GPS** if you've built a ComputerCraft GPS constellation. Set its dimension there too.
 - **Other HollowOS computers:** with a modem, HollowOS computers share their positions, so a
   pocket computer running HollowOS shows where whoever carries it is.
+
+**Land:** the ground comes from two places, and the Map draws both (scanned chunks win):
+
+- **Your minimap.** Xaero's World Map and JourneyMap already know every block you've explored.
+  On your PC, turn that into a map file with Python 3:
+
+  ```
+  python tools/xaero.py "<instance>/xaero/world-map/<server>/null/mw$<number>" base.hmap --around 2374,2044
+  python tools/journeymap.py "<instance>/journeymap/data/mp/<server>" base.hmap --around 2374,2044
+  ```
+
+  (`null` is Xaero's overworld folder. `--around` is your base's X,Z; `--radius` sets how far
+  around it to keep, 1024 blocks by default, which is about 200 KB.) Open the Map, drag
+  `base.hmap` onto the window, and it's imported (or put it in the computer's folder and choose
+  **Land → Import a map file**). The copy lives in the disk storage, so it survives updates.
+  **Land → Remove the imported map** takes it away; make a new one as you explore more.
+- **Geo Scanners.** An Advanced Peripherals Geo Scanner keeps the land around it up to date.
 
 **Moving around:** **-** / **+** or the scroll wheel zoom, drag (or the arrow keys) to pan,
 **All** fits everything, **Me** follows this computer, **Aa** turns names on and off. The list
