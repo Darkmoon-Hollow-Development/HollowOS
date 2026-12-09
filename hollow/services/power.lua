@@ -12,7 +12,9 @@ local pw = {
   devices = {},   -- sorted list: { name, type, stored, capacity, rate (FE/t), input, output }
   stored = 0, capacity = 0, rate = 0,
   updated = nil,
+  history = {},   -- one sample every 10 s for the last hour: { stored, capacity, rate }
 }
+local lastSample = 0
 hollow.power = pw
 local prev = {} -- name -> { stored, clock }
 
@@ -79,6 +81,13 @@ local function refresh()
   table.sort(list, function(a, b) return a.capacity > b.capacity end)
   pw.devices, pw.stored, pw.capacity, pw.rate = list, stored, cap, rate
   pw.updated = os.clock()
+  -- history for the graph
+  local now = os.epoch("utc")
+  if cap > 0 and now - lastSample >= 10000 then
+    lastSample = now
+    pw.history[#pw.history + 1] = { stored = stored, capacity = cap, rate = rate, t = now }
+    while #pw.history > 360 do table.remove(pw.history, 1) end
+  end
   -- a warning when the bank runs low
   local frac = cap > 0 and stored / cap or 1
   if cap > 0 and frac < 0.1 and rate < 0 and not lowWarned then

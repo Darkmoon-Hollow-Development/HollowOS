@@ -2,6 +2,8 @@
 local ui, theme = hollow.ui, hollow.theme
 local pw = hollow.power
 local scroll = 0
+local view = "devices" -- or "graph"
+local btns = {}
 
 local function fe(n)
   n = n or 0
@@ -33,9 +35,54 @@ local function colourFor(frac)
   return theme.ok
 end
 
+-- the last hour: stored % on top, in/out rate underneath
+local function drawGraph(w, h)
+  local hist = pw.history or {}
+  local top, gh = 3, math.max(3, math.floor((h - 5) / 2))
+  ui.text(2, top - 1, "Stored, last hour", theme.dim, theme.bg)
+  local cols = w - 2
+  local function sample(i)
+    if #hist == 0 then return nil end
+    local k = #hist - cols + i
+    return hist[k]
+  end
+  for i = 1, cols do
+    local s = sample(i)
+    if s then
+      local f = s.capacity > 0 and s.stored / s.capacity or 0
+      local n = math.floor(f * gh + 0.5)
+      ui.fill(1 + i, top + gh - n, 1, n, colourFor(f))
+    end
+  end
+  -- the rate: above the middle line charging, below it draining
+  local rt = top + gh + 2
+  local rh = math.max(2, h - rt - 1)
+  local mid = rt + math.floor(rh / 2)
+  ui.text(2, rt - 1, "In / out (FE/t)", theme.dim, theme.bg)
+  local peak = 1
+  for _, s in ipairs(hist) do peak = math.max(peak, math.abs(s.rate or 0)) end
+  ui.fill(2, mid, cols, 1, theme.panel)
+  for i = 1, cols do
+    local s = sample(i)
+    if s and s.rate then
+      local n = math.floor(math.abs(s.rate) / peak * (rh / 2) + 0.5)
+      if s.rate > 0 and n > 0 then ui.fill(1 + i, mid - n, 1, n, theme.ok)
+      elseif s.rate < 0 and n > 0 then ui.fill(1 + i, mid + 1, 1, n, theme.err) end
+    end
+  end
+  local pk = "peak " .. fe(peak)
+  ui.text(w - #pk, rt - 1, pk, theme.dim, theme.bg)
+  if #hist < 2 then ui.text(2, top + 1, "Collecting: a reading every 10 seconds.", theme.dim, theme.bg) end
+end
+
 local function draw()
   local w, h = term.getSize()
   ui.clear(theme.bg)
+  btns = {}
+  local function buttons()
+    ui.fill(1, h, w, 1, theme.panel)
+    btns = ui.buttonRow(2, h, { { id = "view", label = view == "graph" and "Storages" or "Graph (1 hour)" } }, w)
+  end
   ui.header("Power", #pw.devices .. " storage" .. (#pw.devices == 1 and "" or "s"))
   if #pw.devices == 0 then
     local lines = ui.wrap("No energy storage found. Connect batteries, energy cells or a Mekanism induction matrix port to this computer: touching it, or through wired modems (right-click each modem so it turns red). Any block that stores Forge Energy works.", w - 3)
@@ -57,7 +104,15 @@ local function draw()
     local s = (kind == "full" and "full in " or "empty in ") .. dur(t)
     ui.text(w - #s, 5, s, kind == "full" and theme.ok or theme.err, theme.bg)
   end
+  if view == "graph" then
+    ui.clear(theme.bg)
+    ui.header("Power", math.floor(frac * 100 + 0.5) .. "%  " .. (pw.rate >= 0 and "+" or "") .. fe(pw.rate) .. " FE/t")
+    drawGraph(w, h - 1)
+    buttons()
+    return
+  end
   -- each storage
+  h = h - 1
   ui.fill(1, 7, w, 1, theme.panel)
   ui.text(2, 7, "Storage", theme.dim, theme.panel)
   local y = 8
@@ -75,6 +130,8 @@ local function draw()
     bar(2, y + 1, w - 2, f, colourFor(f))
     y = y + per
   end
+  h = h + 1
+  buttons()
 end
 
 if not pw then
@@ -85,7 +142,10 @@ if not pw then
 end
 draw()
 while true do
-  local e, a = os.pullEvent()
+  local e, a, x, y = os.pullEvent()
   if e == "hollow_power" or e == "term_resize" then draw()
-  elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw() end
+  elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw()
+  elseif e == "mouse_click" then
+    if ui.hitAny(btns, x, y) == "view" then view = view == "graph" and "devices" or "graph"; draw() end
+  end
 end

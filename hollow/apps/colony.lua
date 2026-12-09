@@ -151,6 +151,9 @@ local function drawRequests(w, h)
   end
   local to = cc().sendTo and (cc().sendTo:match(":(.+)$") or cc().sendTo) or ("bridge " .. cc().sendSide)
   items[#items + 1] = { id = "side", label = "To: " .. to, bg = theme.bar, fg = theme.text }
+  if #col.requests > 0 and hollow.storage and not hollow.storage.err then
+    items[#items + 1] = { id = "sendall", label = "Send all", bg = theme.ok, fg = colors.black }
+  end
   items[#items + 1] = { id = "auto", label = "Auto: " .. (cc().autoSend and "on" or "off"), bg = theme.bar, fg = cc().autoSend and theme.ok or theme.text }
   btns = ui.buttonRow(2, h, items, w)
 end
@@ -203,6 +206,9 @@ local function act(id)
       local n, err = col.send(req)
       hollow.notify(n and ("Sent " .. n .. " " .. col.label(req)) or ("Not sent: " .. tostring(err)), 4)
     end
+  elseif id == "sendall" then
+    local s, c = col.sendAll()
+    hollow.notify("Sent " .. s .. " request" .. (s == 1 and "" or "s") .. (c > 0 and (", crafting " .. c .. " more") or ""), 5)
   elseif id == "auto" then
     if not cc().autoSend and not ui.confirm("Auto-send",
       "Send every request's items from Refined Storage to " .. col.target()

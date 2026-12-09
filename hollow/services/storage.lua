@@ -25,6 +25,11 @@ local function find()
     local t = peripheral.getType(n)
     if t == "rsBridge" or t == "rs_bridge" then return peripheral.wrap(n), n end
   end
+  -- Applied Energistics 2 through an ME Bridge works the same way
+  for _, n in ipairs(peripheral.getNames()) do
+    local t = peripheral.getType(n)
+    if t == "meBridge" or t == "me_bridge" then return peripheral.wrap(n), n end
+  end
 end
 
 local function call(fn, ...)
@@ -36,7 +41,7 @@ end
 local function refresh()
   rs.bridge, rs.name = find()
   if not rs.bridge then
-    rs.err = "No RS Bridge attached"
+    rs.err = "No RS Bridge or ME Bridge attached"
     rs.items, rs.byName = {}, {}
     os.queueEvent("hollow_storage")
     return
@@ -83,6 +88,26 @@ local function refresh()
       end
     else
       rs.low[w.name] = nil
+    end
+    -- auto-craft: top it back up to the minimum (once a minute at most per item)
+    if w.auto and w.min and have < w.min and byName[w.name] ~= nil and (byName[w.name].craftable ~= false) then
+      local now = os.epoch("utc")
+      if not w.lastCraft or now - w.lastCraft > 60000 then
+        local busy = false
+        if rs.bridge.isItemCrafting then
+          local okB, b = pcall(rs.bridge.isItemCrafting, { name = w.name })
+          busy = okB and b == true
+        end
+        if not busy then
+          local want = math.min(w.min - have, 1024)
+          local ok = rs.craft(w.name, want)
+          w.lastCraft = now
+          if ok then
+            hollow.notify("Auto-crafting " .. want .. " " .. (w.label or w.name), 4)
+            if hollow.security then hollow.security.addLog("Auto-craft: " .. want .. " " .. (w.label or w.name), "info") end
+          end
+        end
+      end
     end
   end
   os.queueEvent("hollow_storage")
@@ -133,12 +158,12 @@ function rs.isWatched(name)
   for i, w in ipairs(st.watch) do if w.name == name then return i end end
 end
 
-function rs.setWatch(name, label, min)
+function rs.setWatch(name, label, min, auto)
   local i = rs.isWatched(name)
   if min == false then
     if i then table.remove(st.watch, i) end
-  elseif i then st.watch[i].min = min
-  else st.watch[#st.watch + 1] = { name = name, label = label, min = min } end
+  elseif i then st.watch[i].min = min; st.watch[i].auto = auto or nil
+  else st.watch[#st.watch + 1] = { name = name, label = label, min = min, auto = auto or nil } end
   rs.low[name] = nil
   hollow.saveConfig()
   os.queueEvent("hollow_storage_poll")

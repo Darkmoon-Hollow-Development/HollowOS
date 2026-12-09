@@ -2,6 +2,23 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.27.0",
+    summary = "Base tools: auto-crafting for low stock (and ME Bridge support), a one-hour power graph, Send all for colony requests, a radar perimeter, and starred Stargate addresses.",
+    added = {
+      { "Auto-craft", "When you watch an item with a minimum, Storage can ask the network to craft it back up when it runs low (at most once a minute, and not while it's already crafting)." },
+      { "ME Bridge", "Storage (and everything that uses it) also works with Applied Energistics 2 through an Advanced Peripherals ME Bridge." },
+      { "Power graph", "Power's Graph button shows the last hour: how full your storage was, and power in (green) and out (red)." },
+      { "Send all", "Colony > Requests > Send all sends every request that's in storage and starts crafts for the rest. The Colony monitor board has a SEND ALL button too." },
+      { "Radar perimeter", "Radar > Zone sets a distance. A player (not trusted) or a ship that comes closer sends an alert, even with their alerts off, and can lock the base down. The ring shows in red on the scope." },
+      { "Starred addresses", "Star a Stargate address with * (or F) and it stays at the top of the address book, on the Stargate board and on the pocket's Base remote." },
+    },
+    changed = {
+      { "Radar buttons", "Fire moved next to List so it's always on screen, and Zoom is shorter (x1, x2, x4)." },
+      { "Pop-up fix", "After a pop-up closed by itself, clicks on that corner of the screen still opened Alerts. Fixed." },
+    },
+    removed = {},
+  },
+  {
     version = "1.26.0",
     summary = "More Windows touches: minimise and close buttons on title bars, Alt+Tab, new colour schemes (including Windows blue and Light), wallpapers, and a right-click menu on the desktop.",
     added = {

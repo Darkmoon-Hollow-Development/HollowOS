@@ -79,16 +79,16 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Redstone | Shows inputs and switches outputs (on/off and 0–15) on every side. |
 | Chat | Talk with other HollowOS computers over any modem (protocol `hollow_chat`). |
 | Browser | A text web browser: address bar and search, clickable links, back, bookmarks, and saving pages or programs to /downloads. |
-| Colony | Your MineColonies colony: happiness, citizens, huts, work orders and requests, with requests filled from Refined Storage. |
+| Colony | Your MineColonies colony: happiness, citizens, huts, work orders and requests, with requests filled from Refined Storage. **Send all** sends everything in stock and asks the network to craft the rest (also on the Colony monitor board). |
 | Map | A live top-down map: players (with a Player Detector), waypoints and other HollowOS computers, with distances and directions. |
-| Stargate | Remote control for your Stargate Command dialing computer (`sgc.lua`): gate status, iris, power, address book, Dial, Iris, Close, Stop, and a **Log** of recent gate activity. |
+| Stargate | Remote control for your Stargate Command dialing computer (`sgc.lua`): gate status, iris, power, address book, Dial, Iris, Close, Stop, and a **Log** of recent gate activity. Star addresses with **\*** (or F) to keep them at the top, on the Stargate board and the pocket remote too. |
 | Security | Base lockdown over redstone: sensors, lockdown outputs, auto-lock on incoming wormholes, siren, and a log. |
-| Storage | Your Refined Storage network through an RS Bridge: search, export, craft, and a watch list with low-stock alerts. |
+| Storage | Your Refined Storage (RS Bridge) or Applied Energistics 2 (ME Bridge) network: search, export, craft, and a watch list with low-stock alerts. Watched items can **auto-craft** back up to their minimum. |
 | Fusion | Your Mekanism Fusion Reactor: status, output, plasma and casing temperature, fuel and coolant, injection rate, SCRAM, and auto-SCRAM safety. |
-| Power | Every battery, energy cell and Mekanism induction matrix the computer can see: totals, charge or drain in FE/t, and time until full or empty. |
+| Power | Every battery, energy cell and Mekanism induction matrix the computer can see: totals, charge or drain in FE/t, and time until full or empty. **Graph** shows the last hour: stored % and power in/out. |
 | Automate | "When this, do that" rules for redstone, lockdowns and alerts, and intruder alerts from a Player Detector. |
 | Hollywood | Movie-style hacker screens: split panes of scrolling code, hex dumps, htop, the Matrix, logs, graphs and a radar. Great on a big monitor. |
-| Radar | Create: Radars on a live scope: players, hostiles, ships and projectiles by distance and direction, alerts, a contact list and a fire button for cannons. Works on monitors too. |
+| Radar | Create: Radars on a live scope: players, hostiles, ships and projectiles by distance and direction, alerts, a contact list, a contact log, a **perimeter** (an alert, and optionally a lockdown, when a player or ship gets too close) and a fire button for cannons. Works on monitors too. |
 | Images | Import pictures (drag a PNG onto the screen, or paste any picture's web address) and view them in colour; .bimg and .nfp too. |
 | Chests | Storage without Refined Storage: every chest and barrel on the wired network, searched together; **Get** pulls items into your output chest. |
 | Turtles | Every turtle running HollowOS with your share code: fuel, items, GPS position; drive it (pad or W A S D, Space, Shift), dig, refuel, or run excavate / tunnel / go / turn. |

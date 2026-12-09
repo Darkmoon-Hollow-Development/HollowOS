@@ -226,7 +226,7 @@ local function drawGate(w, h, scr)
   bottom = h - 2
   if y > bottom then return end
 
-  local names = s.names or {}
+  local names = link.names and link.names() or (s.names or {})
   local hist = link.history or {}
   local wide = w >= 50
   local listW = wide and math.floor(w / 2) - 1 or w - 1
@@ -254,6 +254,7 @@ local function drawGate(w, h, scr)
       local rowBg = armed and colors.yellow or theme.bg
       ui.fill(2, yy, listW, 1, rowBg)
       ui.text(3, yy, ui.trunc(n, listW - 2), armed and colors.black or theme.text, rowBg)
+      if link.isFav and link.isFav(n) then ui.text(2, yy, "*", armed and colors.black or colors.yellow, rowBg) end
       if not locked and not s.dialing and not s.open and not s.incoming then
         scr.hits[#scr.hits + 1] = { x1 = 2, x2 = listW + 1, y = yy, action = "gate_pick", value = n }
       end
@@ -739,7 +740,8 @@ local function drawColony(w, h, scr)
 
   -- the list, a page at a time
   local rows = colonyRows(col, scr.view)
-  local perPage = math.max(1, h - y)
+  local sendAll = scr.view == "requests" and #rows > 0 and hollow.storage and not hollow.storage.err and w >= 20 and h - y >= 4
+  local perPage = math.max(1, h - y - (sendAll and 1 or 0))
   local pages = math.max(1, math.ceil(#rows / perPage))
   scr.page = math.max(1, math.min(scr.page or 1, pages))
   local first = (scr.page - 1) * perPage
@@ -751,6 +753,12 @@ local function drawColony(w, h, scr)
     ui.text(w - #right, y, right, r.rightCol, theme.bg)
     if r.req then scr.hits[#scr.hits + 1] = { x1 = 1, x2 = w, y = y, action = "send", req = r.req } end
     y = y + 1
+  end
+  -- the requests view gets a SEND ALL button (sends what's in storage, crafts the rest)
+  if sendAll then
+    ui.fill(1, h - 1, w, 1, theme.ok)
+    ui.center(h - 1, "SEND ALL (craft what's missing)", colors.black, theme.ok, 1, w)
+    scr.hits[#scr.hits + 1] = { x1 = 1, x2 = w, y = h - 1, action = "sendall" }
   end
   if #rows == 0 then
     local empty = { requests = "Nobody needs anything", work = "No work orders", huts = "No huts yet", citizens = "No citizens yet" }
@@ -833,7 +841,7 @@ local function drawRadar(w, h)
   local rc = cfg.radar or {}
   local r1 = rd.radars[1]
   radarScope.draw(1, 2, w, h - 2, { tracks = rd.list, range = (rd.range or 64) / (rc.zoom or 1),
-    sweep = r1 and r1.rotation, filter = rc.filter, theme = theme, ui = ui })
+    sweep = r1 and r1.rotation, filter = rc.filter, theme = theme, ui = ui, zone = rc.zone and rc.zone.radius })
   -- the counts
   ui.fill(1, h, w, 1, theme.panel)
   local x = 2
@@ -1371,6 +1379,9 @@ local function touch(scr, x, y)
         elseif hit.action == "gate_abort" then
           link.send("abort"); scr.flash = { text = "Aborting", ok = true, untilT = os.clock() + 3 }
         end
+      elseif hit.action == "sendall" and hollow.colony then
+        local s, c = hollow.colony.sendAll()
+        scr.flash = { text = "Sent " .. s .. (c > 0 and (", crafting " .. c) or ""), ok = true, untilT = os.clock() + 4 }
       elseif hit.action == "send" and hollow.colony then
         local col = hollow.colony
         if col.wasSent(hit.req) then

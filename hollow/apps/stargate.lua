@@ -101,7 +101,7 @@ local function draw()
     end
     if #hist == 0 then ui.text(3, listY, "Nothing yet since HollowOS started.", theme.dim, theme.bg) end
   else
-  local names = s.names or {}
+  local names = link.names()
   local cnt = #names .. " gates"
   ui.text(w - #cnt, 5, cnt, theme.dim, theme.panel)
   listY, listH = 6, h - 6
@@ -113,6 +113,8 @@ local function draw()
     if n then
       local isSel = idx == sel
       ui.fill(1, listY + i - 1, w, 1, isSel and theme.accent or theme.bg)
+      local fav = link.isFav(n)
+      if fav then ui.text(1, listY + i - 1, "*", colors.yellow, isSel and theme.accent or theme.bg) end
       ui.text(3, listY + i - 1, ui.trunc(n, w - 4), isSel and theme.onAccent or theme.text, isSel and theme.accent or theme.bg)
     end
   end
@@ -127,14 +129,18 @@ local function draw()
     { id = "close", label = "Close", bg = theme.err, fg = colors.white },
     { id = "abort", label = "Stop", bg = colors.yellow, fg = colors.black },
     { id = "log", label = showLog and "Addresses" or "Log", bg = theme.bg, fg = theme.text },
+    { id = "fav", label = "*", bg = theme.bg, fg = colors.yellow },
     { id = "code", label = "Code", bg = theme.bg, fg = theme.text },
   }, w)
 end
 
 local function act(id)
   local s = link.state
-  if id == "dial" then
-    local n = s and s.names and s.names[sel]
+  if id == "fav" then
+    local n = link.names()[sel]
+    if n then link.toggleFav(n); hollow.notify(link.isFav(n) and ("Starred " .. n) or ("Unstarred " .. n), 2) end
+  elseif id == "dial" then
+    local n = link.names()[sel]
     if n and ui.confirm("Dial", "Dial " .. n .. "?", "Dial") then
       link.send("dial", n)
       hollow.notify("Dialing " .. n)
@@ -171,7 +177,8 @@ while true do
   elseif e == "key" then
     if a == keys.down then sel = sel + 1
     elseif a == keys.up then sel = math.max(1, sel - 1)
-    elseif a == keys.enter then act("dial") end
+    elseif a == keys.enter then act("dial")
+    elseif a == keys.f then act("fav") end
     draw()
   end
 end

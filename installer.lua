@@ -1,16 +1,16 @@
--- HollowOS 1.26.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.27.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.26.0"
+local VERSION = "1.27.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.26.0"
+local VERSION = "1.27.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -2155,6 +2155,9 @@ local function drawRequests(w, h)
   end
   local to = cc().sendTo and (cc().sendTo:match(":(.+)$") or cc().sendTo) or ("bridge " .. cc().sendSide)
   items[#items + 1] = { id = "side", label = "To: " .. to, bg = theme.bar, fg = theme.text }
+  if #col.requests > 0 and hollow.storage and not hollow.storage.err then
+    items[#items + 1] = { id = "sendall", label = "Send all", bg = theme.ok, fg = colors.black }
+  end
   items[#items + 1] = { id = "auto", label = "Auto: " .. (cc().autoSend and "on" or "off"), bg = theme.bar, fg = cc().autoSend and theme.ok or theme.text }
   btns = ui.buttonRow(2, h, items, w)
 end
@@ -2207,6 +2210,9 @@ local function act(id)
       local n, err = col.send(req)
       hollow.notify(n and ("Sent " .. n .. " " .. col.label(req)) or ("Not sent: " .. tostring(err)), 4)
     end
+  elseif id == "sendall" then
+    local s, c = col.sendAll()
+    hollow.notify("Sent " .. s .. " request" .. (s == 1 and "" or "s") .. (c > 0 and (", crafting " .. c .. " more") or ""), 5)
   elseif id == "auto" then
     if not cc().autoSend and not ui.confirm("Auto-send",
       "Send every request's items from Refined Storage to " .. col.target()
@@ -3933,6 +3939,8 @@ end
 local ui, theme = hollow.ui, hollow.theme
 local pw = hollow.power
 local scroll = 0
+local view = "devices" -- or "graph"
+local btns = {}
 
 local function fe(n)
   n = n or 0
@@ -3964,9 +3972,54 @@ local function colourFor(frac)
   return theme.ok
 end
 
+-- the last hour: stored % on top, in/out rate underneath
+local function drawGraph(w, h)
+  local hist = pw.history or {}
+  local top, gh = 3, math.max(3, math.floor((h - 5) / 2))
+  ui.text(2, top - 1, "Stored, last hour", theme.dim, theme.bg)
+  local cols = w - 2
+  local function sample(i)
+    if #hist == 0 then return nil end
+    local k = #hist - cols + i
+    return hist[k]
+  end
+  for i = 1, cols do
+    local s = sample(i)
+    if s then
+      local f = s.capacity > 0 and s.stored / s.capacity or 0
+      local n = math.floor(f * gh + 0.5)
+      ui.fill(1 + i, top + gh - n, 1, n, colourFor(f))
+    end
+  end
+  -- the rate: above the middle line charging, below it draining
+  local rt = top + gh + 2
+  local rh = math.max(2, h - rt - 1)
+  local mid = rt + math.floor(rh / 2)
+  ui.text(2, rt - 1, "In / out (FE/t)", theme.dim, theme.bg)
+  local peak = 1
+  for _, s in ipairs(hist) do peak = math.max(peak, math.abs(s.rate or 0)) end
+  ui.fill(2, mid, cols, 1, theme.panel)
+  for i = 1, cols do
+    local s = sample(i)
+    if s and s.rate then
+      local n = math.floor(math.abs(s.rate) / peak * (rh / 2) + 0.5)
+      if s.rate > 0 and n > 0 then ui.fill(1 + i, mid - n, 1, n, theme.ok)
+      elseif s.rate < 0 and n > 0 then ui.fill(1 + i, mid + 1, 1, n, theme.err) end
+    end
+  end
+  local pk = "peak " .. fe(peak)
+  ui.text(w - #pk, rt - 1, pk, theme.dim, theme.bg)
+  if #hist < 2 then ui.text(2, top + 1, "Collecting: a reading every 10 seconds.", theme.dim, theme.bg) end
+end
+
 local function draw()
   local w, h = term.getSize()
   ui.clear(theme.bg)
+  btns = {}
+  local function buttons()
+    ui.fill(1, h, w, 1, theme.panel)
+    btns = ui.buttonRow(2, h, { { id = "view", label = view == "graph" and "Storages" or "Graph (1 hour)" } }, w)
+  end
   ui.header("Power", #pw.devices .. " storage" .. (#pw.devices == 1 and "" or "s"))
   if #pw.devices == 0 then
     local lines = ui.wrap("No energy storage found. Connect batteries, energy cells or a Mekanism induction matrix port to this computer: touching it, or through wired modems (right-click each modem so it turns red). Any block that stores Forge Energy works.", w - 3)
@@ -3988,7 +4041,15 @@ local function draw()
     local s = (kind == "full" and "full in " or "empty in ") .. dur(t)
     ui.text(w - #s, 5, s, kind == "full" and theme.ok or theme.err, theme.bg)
   end
+  if view == "graph" then
+    ui.clear(theme.bg)
+    ui.header("Power", math.floor(frac * 100 + 0.5) .. "%  " .. (pw.rate >= 0 and "+" or "") .. fe(pw.rate) .. " FE/t")
+    drawGraph(w, h - 1)
+    buttons()
+    return
+  end
   -- each storage
+  h = h - 1
   ui.fill(1, 7, w, 1, theme.panel)
   ui.text(2, 7, "Storage", theme.dim, theme.panel)
   local y = 8
@@ -4006,6 +4067,8 @@ local function draw()
     bar(2, y + 1, w - 2, f, colourFor(f))
     y = y + per
   end
+  h = h + 1
+  buttons()
 end
 
 if not pw then
@@ -4016,9 +4079,12 @@ if not pw then
 end
 draw()
 while true do
-  local e, a = os.pullEvent()
+  local e, a, x, y = os.pullEvent()
   if e == "hollow_power" or e == "term_resize" then draw()
-  elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw() end
+  elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw()
+  elseif e == "mouse_click" then
+    if ui.hitAny(btns, x, y) == "view" then view = view == "graph" and "devices" or "graph"; draw() end
+  end
 end
 ]] },
   { path = "hollow/apps/radar.lua", data = [[
@@ -4080,7 +4146,7 @@ local function draw()
     local r1 = rd.radars[1]
     local range = (rd.range or 64) / rc.zoom
     spots = scope.draw(1, 2, w - side, h - 2, { tracks = visible(), range = range, sweep = r1 and r1.rotation,
-      selected = sel, filter = rc.filter, theme = theme, ui = ui })
+      selected = sel, filter = rc.filter, theme = theme, ui = ui, zone = rc.zone and rc.zone.radius })
     if side > 0 then
       local x = w - side + 2
       local y = 3
@@ -4141,9 +4207,10 @@ local function draw()
   ui.fill(1, h, w, 1, theme.panel)
   local items = {
     { id = "view", label = NEXT_VIEW[view]:sub(1, 1):upper() .. NEXT_VIEW[view]:sub(2) },
-    { id = "zoom", label = "Zoom x" .. rc.zoom, bg = theme.bar, fg = theme.text },
+    { id = "zoom", label = "x" .. rc.zoom, bg = theme.bar, fg = theme.text },
     { id = "filter", label = "Show", bg = theme.bar, fg = theme.text },
     { id = "alerts", label = "Alerts", bg = theme.bar, fg = theme.text },
+    { id = "zone", label = (rc.zone and rc.zone.radius) and ("Zone " .. rc.zone.radius .. "m") or "Zone", bg = theme.bar, fg = (rc.zone and rc.zone.radius) and colors.red or theme.text },
   }
   -- Create: Radars fire controllers (cannons): one button to start and stop them all
   local fire = {}
@@ -4151,7 +4218,7 @@ local function draw()
   if #fire > 0 then
     local ok, on = pcall(peripheral.call, fire[1], "isPowered")
     firing = ok and on or false
-    items[#items + 1] = { id = "fire", label = firing and "CEASE FIRE" or "Fire", bg = firing and theme.err or theme.bar, fg = colors.white }
+    table.insert(items, 2, { id = "fire", label = firing and "CEASE FIRE" or "Fire", bg = firing and theme.err or theme.bar, fg = colors.white })
   end
   fireNames = fire
   btns = ui.buttonRow(2, h, items, w)
@@ -4164,6 +4231,20 @@ local function act(id)
   if id == "fire" then
     if not firing and not ui.confirm("Open fire?", "Every cannon on a fire controller starts firing.", "Fire", true) then return end
     for _, n in ipairs(fireNames) do pcall(peripheral.call, n, firing and "fireOff" or "fireOn") end
+  elseif id == "zone" then
+    rc.zone = rc.zone or {}
+    local i = ui.choose("Perimeter", {
+      "Set the distance (" .. (rc.zone.radius and (rc.zone.radius .. " m") or "off") .. ")",
+      "Lock down when crossed: " .. (rc.zone.lockdown and "on" or "off"),
+      "Turn the perimeter off" })
+    if i == 1 then
+      local v = tonumber(ui.prompt("Perimeter", "Alert when a player or ship comes closer than this many blocks to the radar:", tostring(rc.zone.radius or 32)) or "")
+      if v and v > 0 then rc.zone.radius = math.floor(v) end
+    elseif i == 2 then
+      if not rc.zone.lockdown and not ui.confirm("Lock down", "Lock the base down (Security) when a player or ship crosses the perimeter?", "Turn on") then return end
+      rc.zone.lockdown = not rc.zone.lockdown
+    elseif i == 3 then rc.zone.radius = nil end
+    hollow.saveConfig()
   elseif id == "view" then view = NEXT_VIEW[view]; scroll = 0
   elseif id == "zoom" then
     rc.zoom = ({ [1] = 2, [2] = 4, [4] = 1 })[rc.zoom] or 1
@@ -4954,7 +5035,7 @@ local function draw()
     end
     if #hist == 0 then ui.text(3, listY, "Nothing yet since HollowOS started.", theme.dim, theme.bg) end
   else
-  local names = s.names or {}
+  local names = link.names()
   local cnt = #names .. " gates"
   ui.text(w - #cnt, 5, cnt, theme.dim, theme.panel)
   listY, listH = 6, h - 6
@@ -4966,6 +5047,8 @@ local function draw()
     if n then
       local isSel = idx == sel
       ui.fill(1, listY + i - 1, w, 1, isSel and theme.accent or theme.bg)
+      local fav = link.isFav(n)
+      if fav then ui.text(1, listY + i - 1, "*", colors.yellow, isSel and theme.accent or theme.bg) end
       ui.text(3, listY + i - 1, ui.trunc(n, w - 4), isSel and theme.onAccent or theme.text, isSel and theme.accent or theme.bg)
     end
   end
@@ -4980,14 +5063,18 @@ local function draw()
     { id = "close", label = "Close", bg = theme.err, fg = colors.white },
     { id = "abort", label = "Stop", bg = colors.yellow, fg = colors.black },
     { id = "log", label = showLog and "Addresses" or "Log", bg = theme.bg, fg = theme.text },
+    { id = "fav", label = "*", bg = theme.bg, fg = colors.yellow },
     { id = "code", label = "Code", bg = theme.bg, fg = theme.text },
   }, w)
 end
 
 local function act(id)
   local s = link.state
-  if id == "dial" then
-    local n = s and s.names and s.names[sel]
+  if id == "fav" then
+    local n = link.names()[sel]
+    if n then link.toggleFav(n); hollow.notify(link.isFav(n) and ("Starred " .. n) or ("Unstarred " .. n), 2) end
+  elseif id == "dial" then
+    local n = link.names()[sel]
     if n and ui.confirm("Dial", "Dial " .. n .. "?", "Dial") then
       link.send("dial", n)
       hollow.notify("Dialing " .. n)
@@ -5024,7 +5111,8 @@ while true do
   elseif e == "key" then
     if a == keys.down then sel = sel + 1
     elseif a == keys.up then sel = math.max(1, sel - 1)
-    elseif a == keys.enter then act("dial") end
+    elseif a == keys.enter then act("dial")
+    elseif a == keys.f then act("fav") end
     draw()
   end
 end
@@ -5149,7 +5237,11 @@ local function act(id)
     else
       local min = ui.prompt("Watch " .. it.label, "Warn when it drops below (empty = just show it on the board):", "")
       if min == nil then return end
-      rs.setWatch(it.name, it.label, tonumber(min))
+      local auto = false
+      if tonumber(min) and it.craftable ~= false then
+        auto = ui.confirm("Auto-craft", "When it drops below " .. tonumber(min) .. ", ask the network to craft it back up? (It needs a pattern for it.)", "Auto-craft")
+      end
+      rs.setWatch(it.name, it.label, tonumber(min), auto)
     end
   end
 end
@@ -5859,6 +5951,23 @@ end
 -- HollowOS changelog, newest first. Shown in the What's New app, and once after each update.
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
+  {
+    version = "1.27.0",
+    summary = "Base tools: auto-crafting for low stock (and ME Bridge support), a one-hour power graph, Send all for colony requests, a radar perimeter, and starred Stargate addresses.",
+    added = {
+      { "Auto-craft", "When you watch an item with a minimum, Storage can ask the network to craft it back up when it runs low (at most once a minute, and not while it's already crafting)." },
+      { "ME Bridge", "Storage (and everything that uses it) also works with Applied Energistics 2 through an Advanced Peripherals ME Bridge." },
+      { "Power graph", "Power's Graph button shows the last hour: how full your storage was, and power in (green) and out (red)." },
+      { "Send all", "Colony > Requests > Send all sends every request that's in storage and starts crafts for the rest. The Colony monitor board has a SEND ALL button too." },
+      { "Radar perimeter", "Radar > Zone sets a distance. A player (not trusted) or a ship that comes closer sends an alert, even with their alerts off, and can lock the base down. The ring shows in red on the scope." },
+      { "Starred addresses", "Star a Stargate address with * (or F) and it stays at the top of the address book, on the Stargate board and on the pocket's Base remote." },
+    },
+    changed = {
+      { "Radar buttons", "Fire moved next to List so it's always on screen, and Zoom is shorter (x1, x2, x4)." },
+      { "Pop-up fix", "After a pop-up closed by itself, clicks on that corner of the screen still opened Alerts. Fixed." },
+    },
+    removed = {},
+  },
   {
     version = "1.26.0",
     summary = "More Windows touches: minimise and close buttons on title bars, Alt+Tab, new colour schemes (including Windows blue and Light), wallpapers, and a right-click menu on the desktop.",
@@ -7304,6 +7413,15 @@ function scope.draw(x0, y0, w, h, opts)
   -- cross hairs
   for i = -math.floor(rx), math.floor(rx) do if i ~= 0 then put(cx + i, cy, "-", colors.gray) end end
   for i = -math.floor(ry), math.floor(ry) do if i ~= 0 then put(cx, cy + i, "|", colors.gray) end end
+  -- the perimeter ring, if one is set
+  if opts.zone and opts.zone > 0 and opts.zone < range then
+    local k = opts.zone / range
+    local steps = math.max(24, math.floor(rx * k * 8))
+    for s = 0, steps - 1 do
+      local a = s / steps * math.pi * 2
+      put(cx + math.sin(a) * rx * k, cy - math.cos(a) * ry * k, "\7", colors.red)
+    end
+  end
   put(cx, cy - ry, "N", colors.lime)
   put(cx + rx, cy, "E", colors.green); put(cx, cy + ry, "S", colors.green); put(cx - rx, cy, "W", colors.green)
   -- the sweep: the radar's real angle if it has one, or a turning line
@@ -8805,7 +8923,7 @@ return function(env)
         local x, y = ev[3], ev[4]
         if menu then
           if e == "mouse_click" then menuClick(x, y) end
-        elseif toastRect and e == "mouse_click" and ui.hit(toastRect, x, y) then
+        elseif toast and toastRect and e == "mouse_click" and ui.hit(toastRect, x, y) then
           -- a click on the pop-up closes it; anywhere but its x opens Alerts
           local closeX = x >= toastRect.x + toastRect.w - 3 and y == toastRect.y
           toast, toastTimer, toastRect = nil, nil, nil
@@ -8867,7 +8985,7 @@ return function(env)
         restoreCursor()
 
       elseif e == "timer" and ev[2] == toastTimer then
-        toast, toastTimer = nil, nil
+        toast, toastTimer, toastRect = nil, nil, nil
         if isWin() then wm.redraw() else drawBar() end
         restoreCursor()
 
@@ -9316,6 +9434,28 @@ function col.send(req)
     return n
   end
   return nil, err or ("Couldn't send it to " .. col.target())
+end
+
+-- Every open request: send what storage has, and ask the network to craft what it doesn't.
+-- Returns how many requests got items, and how many got a craft started.
+function col.sendAll()
+  local rs = hollow.storage
+  local sentN, craftN = 0, 0
+  for _, req in ipairs(col.requests) do
+    if not sent[req.id] then
+      local n = col.send(req)
+      if n then sentN = sentN + 1
+      elseif rs and not rs.err then
+        local name = itemOf(req)
+        local e = name and rs.byName[name]
+        if name and (not e or e.craftable ~= false) and rs.craft(name, req.count or 1) then
+          craftN = craftN + 1
+          sent[req.id] = os.clock() - 50 -- try sending again in a little while, once it's crafted
+        end
+      end
+    end
+  end
+  return sentN, craftN
 end
 
 -- A MineColonies Warehouse rack (best) or Stash connected to this computer, or nil.
@@ -10063,7 +10203,7 @@ local function drawGate(w, h, scr)
   bottom = h - 2
   if y > bottom then return end
 
-  local names = s.names or {}
+  local names = link.names and link.names() or (s.names or {})
   local hist = link.history or {}
   local wide = w >= 50
   local listW = wide and math.floor(w / 2) - 1 or w - 1
@@ -10091,6 +10231,7 @@ local function drawGate(w, h, scr)
       local rowBg = armed and colors.yellow or theme.bg
       ui.fill(2, yy, listW, 1, rowBg)
       ui.text(3, yy, ui.trunc(n, listW - 2), armed and colors.black or theme.text, rowBg)
+      if link.isFav and link.isFav(n) then ui.text(2, yy, "*", armed and colors.black or colors.yellow, rowBg) end
       if not locked and not s.dialing and not s.open and not s.incoming then
         scr.hits[#scr.hits + 1] = { x1 = 2, x2 = listW + 1, y = yy, action = "gate_pick", value = n }
       end
@@ -10576,7 +10717,8 @@ local function drawColony(w, h, scr)
 
   -- the list, a page at a time
   local rows = colonyRows(col, scr.view)
-  local perPage = math.max(1, h - y)
+  local sendAll = scr.view == "requests" and #rows > 0 and hollow.storage and not hollow.storage.err and w >= 20 and h - y >= 4
+  local perPage = math.max(1, h - y - (sendAll and 1 or 0))
   local pages = math.max(1, math.ceil(#rows / perPage))
   scr.page = math.max(1, math.min(scr.page or 1, pages))
   local first = (scr.page - 1) * perPage
@@ -10588,6 +10730,12 @@ local function drawColony(w, h, scr)
     ui.text(w - #right, y, right, r.rightCol, theme.bg)
     if r.req then scr.hits[#scr.hits + 1] = { x1 = 1, x2 = w, y = y, action = "send", req = r.req } end
     y = y + 1
+  end
+  -- the requests view gets a SEND ALL button (sends what's in storage, crafts the rest)
+  if sendAll then
+    ui.fill(1, h - 1, w, 1, theme.ok)
+    ui.center(h - 1, "SEND ALL (craft what's missing)", colors.black, theme.ok, 1, w)
+    scr.hits[#scr.hits + 1] = { x1 = 1, x2 = w, y = h - 1, action = "sendall" }
   end
   if #rows == 0 then
     local empty = { requests = "Nobody needs anything", work = "No work orders", huts = "No huts yet", citizens = "No citizens yet" }
@@ -10670,7 +10818,7 @@ local function drawRadar(w, h)
   local rc = cfg.radar or {}
   local r1 = rd.radars[1]
   radarScope.draw(1, 2, w, h - 2, { tracks = rd.list, range = (rd.range or 64) / (rc.zoom or 1),
-    sweep = r1 and r1.rotation, filter = rc.filter, theme = theme, ui = ui })
+    sweep = r1 and r1.rotation, filter = rc.filter, theme = theme, ui = ui, zone = rc.zone and rc.zone.radius })
   -- the counts
   ui.fill(1, h, w, 1, theme.panel)
   local x = 2
@@ -11208,6 +11356,9 @@ local function touch(scr, x, y)
         elseif hit.action == "gate_abort" then
           link.send("abort"); scr.flash = { text = "Aborting", ok = true, untilT = os.clock() + 3 }
         end
+      elseif hit.action == "sendall" and hollow.colony then
+        local s, c = hollow.colony.sendAll()
+        scr.flash = { text = "Sent " .. s .. (c > 0 and (", crafting " .. c) or ""), ok = true, untilT = os.clock() + 4 }
       elseif hit.action == "send" and hollow.colony then
         local col = hollow.colony
         if col.wasSent(hit.req) then
@@ -11298,7 +11449,9 @@ local pw = {
   devices = {},   -- sorted list: { name, type, stored, capacity, rate (FE/t), input, output }
   stored = 0, capacity = 0, rate = 0,
   updated = nil,
+  history = {},   -- one sample every 10 s for the last hour: { stored, capacity, rate }
 }
+local lastSample = 0
 hollow.power = pw
 local prev = {} -- name -> { stored, clock }
 
@@ -11365,6 +11518,13 @@ local function refresh()
   table.sort(list, function(a, b) return a.capacity > b.capacity end)
   pw.devices, pw.stored, pw.capacity, pw.rate = list, stored, cap, rate
   pw.updated = os.clock()
+  -- history for the graph
+  local now = os.epoch("utc")
+  if cap > 0 and now - lastSample >= 10000 then
+    lastSample = now
+    pw.history[#pw.history + 1] = { stored = stored, capacity = cap, rate = rate, t = now }
+    while #pw.history > 360 do table.remove(pw.history, 1) end
+  end
   -- a warning when the bank runs low
   local frac = cap > 0 and stored / cap or 1
   if cap > 0 and frac < 0.1 and rate < 0 and not lowWarned then
@@ -11422,6 +11582,10 @@ if not rc.mobsQuiet then
 end
 
 local rd = { radars = {}, tracks = {}, list = {}, counts = {}, updated = nil, origin = nil, log = {} }
+-- The perimeter: a ring around the radar. A player (not trusted) or a ship crossing it alerts,
+-- even if their type's alert is off, and can lock the base down.
+rc.zone = rc.zone or { radius = nil, lockdown = false }
+local inside = {} -- id -> true while inside the perimeter
 local logged = {} -- id -> true while it's in range, so each visit is logged once
 hollow.radar = rd
 
@@ -11561,6 +11725,26 @@ local function poll()
   end
   for id in pairs(seenBefore) do if not rd.tracks[id] then seenBefore[id] = nil end end
   for id in pairs(logged) do if not rd.tracks[id] then logged[id] = nil end end
+  -- the perimeter
+  local R = rc.zone.radius
+  if R and R > 0 then
+    for _, e in ipairs(list) do
+      local intruder = (e.category == "PLAYER" and not trusted(e.player)) or e.category == "VS2"
+      if intruder and e.dist <= R and not inside[e.id] then
+        inside[e.id] = true
+        local text = "Perimeter: " .. (NAMES[e.category] or e.category) .. " " .. e.label .. " is " .. math.floor(e.dist) .. " m away"
+        hollow.notify(text, 8)
+        if hollow.security then
+          pcall(hollow.security.addLog, text, "alert")
+          if rc.zone.lockdown and not hollow.security.locked then pcall(hollow.security.lock, "Radar perimeter: " .. e.label) end
+        end
+        os.queueEvent("hollow_radar_perimeter", e.label)
+      elseif inside[e.id] and e.dist > R + 2 then
+        inside[e.id] = nil
+      end
+    end
+  end
+  for id in pairs(inside) do if not rd.tracks[id] then inside[id] = nil end end
   table.sort(list, function(a, b) return a.dist < b.dist end)
   rd.list, rd.counts = list, counts
   rd.updated = now
@@ -11846,6 +12030,25 @@ local link = {
   stats = { sent = 0, answered = 0, late = 0, missed = 0, lastReply = nil },
 }
 hollow.sgc = link
+
+-- Favourite addresses: starred ones come first everywhere (the app, the Stargate board, and
+-- so the pocket's Base remote too)
+cfg.gateFavs = cfg.gateFavs or {}
+function link.isFav(n) return cfg.gateFavs[n] == true end
+function link.toggleFav(n)
+  cfg.gateFavs[n] = (not cfg.gateFavs[n]) or nil
+  hollow.saveConfig()
+  os.queueEvent("hollow_sgc")
+end
+function link.names()
+  local all = (link.state and link.state.names) or {}
+  local favs, rest = {}, {}
+  for _, n in ipairs(all) do
+    if cfg.gateFavs[n] then favs[#favs + 1] = n else rest[#rest + 1] = n end
+  end
+  for _, n in ipairs(rest) do favs[#favs + 1] = n end
+  return favs
+end
 
 local queue = {}
 local waiting = nil -- { id, timer, msg, at }
@@ -12237,6 +12440,11 @@ local function find()
     local t = peripheral.getType(n)
     if t == "rsBridge" or t == "rs_bridge" then return peripheral.wrap(n), n end
   end
+  -- Applied Energistics 2 through an ME Bridge works the same way
+  for _, n in ipairs(peripheral.getNames()) do
+    local t = peripheral.getType(n)
+    if t == "meBridge" or t == "me_bridge" then return peripheral.wrap(n), n end
+  end
 end
 
 local function call(fn, ...)
@@ -12248,7 +12456,7 @@ end
 local function refresh()
   rs.bridge, rs.name = find()
   if not rs.bridge then
-    rs.err = "No RS Bridge attached"
+    rs.err = "No RS Bridge or ME Bridge attached"
     rs.items, rs.byName = {}, {}
     os.queueEvent("hollow_storage")
     return
@@ -12295,6 +12503,26 @@ local function refresh()
       end
     else
       rs.low[w.name] = nil
+    end
+    -- auto-craft: top it back up to the minimum (once a minute at most per item)
+    if w.auto and w.min and have < w.min and byName[w.name] ~= nil and (byName[w.name].craftable ~= false) then
+      local now = os.epoch("utc")
+      if not w.lastCraft or now - w.lastCraft > 60000 then
+        local busy = false
+        if rs.bridge.isItemCrafting then
+          local okB, b = pcall(rs.bridge.isItemCrafting, { name = w.name })
+          busy = okB and b == true
+        end
+        if not busy then
+          local want = math.min(w.min - have, 1024)
+          local ok = rs.craft(w.name, want)
+          w.lastCraft = now
+          if ok then
+            hollow.notify("Auto-crafting " .. want .. " " .. (w.label or w.name), 4)
+            if hollow.security then hollow.security.addLog("Auto-craft: " .. want .. " " .. (w.label or w.name), "info") end
+          end
+        end
+      end
     end
   end
   os.queueEvent("hollow_storage")
@@ -12345,12 +12573,12 @@ function rs.isWatched(name)
   for i, w in ipairs(st.watch) do if w.name == name then return i end end
 end
 
-function rs.setWatch(name, label, min)
+function rs.setWatch(name, label, min, auto)
   local i = rs.isWatched(name)
   if min == false then
     if i then table.remove(st.watch, i) end
-  elseif i then st.watch[i].min = min
-  else st.watch[#st.watch + 1] = { name = name, label = label, min = min } end
+  elseif i then st.watch[i].min = min; st.watch[i].auto = auto or nil
+  else st.watch[#st.watch + 1] = { name = name, label = label, min = min, auto = auto or nil } end
   rs.low[name] = nil
   hollow.saveConfig()
   os.queueEvent("hollow_storage_poll")

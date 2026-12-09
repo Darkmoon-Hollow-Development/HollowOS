@@ -56,7 +56,7 @@ local function draw()
     local r1 = rd.radars[1]
     local range = (rd.range or 64) / rc.zoom
     spots = scope.draw(1, 2, w - side, h - 2, { tracks = visible(), range = range, sweep = r1 and r1.rotation,
-      selected = sel, filter = rc.filter, theme = theme, ui = ui })
+      selected = sel, filter = rc.filter, theme = theme, ui = ui, zone = rc.zone and rc.zone.radius })
     if side > 0 then
       local x = w - side + 2
       local y = 3
@@ -117,9 +117,10 @@ local function draw()
   ui.fill(1, h, w, 1, theme.panel)
   local items = {
     { id = "view", label = NEXT_VIEW[view]:sub(1, 1):upper() .. NEXT_VIEW[view]:sub(2) },
-    { id = "zoom", label = "Zoom x" .. rc.zoom, bg = theme.bar, fg = theme.text },
+    { id = "zoom", label = "x" .. rc.zoom, bg = theme.bar, fg = theme.text },
     { id = "filter", label = "Show", bg = theme.bar, fg = theme.text },
     { id = "alerts", label = "Alerts", bg = theme.bar, fg = theme.text },
+    { id = "zone", label = (rc.zone and rc.zone.radius) and ("Zone " .. rc.zone.radius .. "m") or "Zone", bg = theme.bar, fg = (rc.zone and rc.zone.radius) and colors.red or theme.text },
   }
   -- Create: Radars fire controllers (cannons): one button to start and stop them all
   local fire = {}
@@ -127,7 +128,7 @@ local function draw()
   if #fire > 0 then
     local ok, on = pcall(peripheral.call, fire[1], "isPowered")
     firing = ok and on or false
-    items[#items + 1] = { id = "fire", label = firing and "CEASE FIRE" or "Fire", bg = firing and theme.err or theme.bar, fg = colors.white }
+    table.insert(items, 2, { id = "fire", label = firing and "CEASE FIRE" or "Fire", bg = firing and theme.err or theme.bar, fg = colors.white })
   end
   fireNames = fire
   btns = ui.buttonRow(2, h, items, w)
@@ -140,6 +141,20 @@ local function act(id)
   if id == "fire" then
     if not firing and not ui.confirm("Open fire?", "Every cannon on a fire controller starts firing.", "Fire", true) then return end
     for _, n in ipairs(fireNames) do pcall(peripheral.call, n, firing and "fireOff" or "fireOn") end
+  elseif id == "zone" then
+    rc.zone = rc.zone or {}
+    local i = ui.choose("Perimeter", {
+      "Set the distance (" .. (rc.zone.radius and (rc.zone.radius .. " m") or "off") .. ")",
+      "Lock down when crossed: " .. (rc.zone.lockdown and "on" or "off"),
+      "Turn the perimeter off" })
+    if i == 1 then
+      local v = tonumber(ui.prompt("Perimeter", "Alert when a player or ship comes closer than this many blocks to the radar:", tostring(rc.zone.radius or 32)) or "")
+      if v and v > 0 then rc.zone.radius = math.floor(v) end
+    elseif i == 2 then
+      if not rc.zone.lockdown and not ui.confirm("Lock down", "Lock the base down (Security) when a player or ship crosses the perimeter?", "Turn on") then return end
+      rc.zone.lockdown = not rc.zone.lockdown
+    elseif i == 3 then rc.zone.radius = nil end
+    hollow.saveConfig()
   elseif id == "view" then view = NEXT_VIEW[view]; scroll = 0
   elseif id == "zoom" then
     rc.zoom = ({ [1] = 2, [2] = 4, [4] = 1 })[rc.zoom] or 1

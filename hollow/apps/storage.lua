@@ -117,7 +117,11 @@ local function act(id)
     else
       local min = ui.prompt("Watch " .. it.label, "Warn when it drops below (empty = just show it on the board):", "")
       if min == nil then return end
-      rs.setWatch(it.name, it.label, tonumber(min))
+      local auto = false
+      if tonumber(min) and it.craftable ~= false then
+        auto = ui.confirm("Auto-craft", "When it drops below " .. tonumber(min) .. ", ask the network to craft it back up? (It needs a pattern for it.)", "Auto-craft")
+      end
+      rs.setWatch(it.name, it.label, tonumber(min), auto)
     end
   end
 end

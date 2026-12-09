@@ -84,6 +84,28 @@ function col.send(req)
   return nil, err or ("Couldn't send it to " .. col.target())
 end
 
+-- Every open request: send what storage has, and ask the network to craft what it doesn't.
+-- Returns how many requests got items, and how many got a craft started.
+function col.sendAll()
+  local rs = hollow.storage
+  local sentN, craftN = 0, 0
+  for _, req in ipairs(col.requests) do
+    if not sent[req.id] then
+      local n = col.send(req)
+      if n then sentN = sentN + 1
+      elseif rs and not rs.err then
+        local name = itemOf(req)
+        local e = name and rs.byName[name]
+        if name and (not e or e.craftable ~= false) and rs.craft(name, req.count or 1) then
+          craftN = craftN + 1
+          sent[req.id] = os.clock() - 50 -- try sending again in a little while, once it's crafted
+        end
+      end
+    end
+  end
+  return sentN, craftN
+end
+
 -- A MineColonies Warehouse rack (best) or Stash connected to this computer, or nil.
 function col.colonyInventory()
   local stash

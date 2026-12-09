@@ -33,6 +33,25 @@ local link = {
 }
 hollow.sgc = link
 
+-- Favourite addresses: starred ones come first everywhere (the app, the Stargate board, and
+-- so the pocket's Base remote too)
+cfg.gateFavs = cfg.gateFavs or {}
+function link.isFav(n) return cfg.gateFavs[n] == true end
+function link.toggleFav(n)
+  cfg.gateFavs[n] = (not cfg.gateFavs[n]) or nil
+  hollow.saveConfig()
+  os.queueEvent("hollow_sgc")
+end
+function link.names()
+  local all = (link.state and link.state.names) or {}
+  local favs, rest = {}, {}
+  for _, n in ipairs(all) do
+    if cfg.gateFavs[n] then favs[#favs + 1] = n else rest[#rest + 1] = n end
+  end
+  for _, n in ipairs(rest) do favs[#favs + 1] = n end
+  return favs
+end
+
 local queue = {}
 local waiting = nil -- { id, timer, msg, at }
 local pollTimer

@@ -21,6 +21,10 @@ if not rc.mobsQuiet then
 end
 
 local rd = { radars = {}, tracks = {}, list = {}, counts = {}, updated = nil, origin = nil, log = {} }
+-- The perimeter: a ring around the radar. A player (not trusted) or a ship crossing it alerts,
+-- even if their type's alert is off, and can lock the base down.
+rc.zone = rc.zone or { radius = nil, lockdown = false }
+local inside = {} -- id -> true while inside the perimeter
 local logged = {} -- id -> true while it's in range, so each visit is logged once
 hollow.radar = rd
 
@@ -160,6 +164,26 @@ local function poll()
   end
   for id in pairs(seenBefore) do if not rd.tracks[id] then seenBefore[id] = nil end end
   for id in pairs(logged) do if not rd.tracks[id] then logged[id] = nil end end
+  -- the perimeter
+  local R = rc.zone.radius
+  if R and R > 0 then
+    for _, e in ipairs(list) do
+      local intruder = (e.category == "PLAYER" and not trusted(e.player)) or e.category == "VS2"
+      if intruder and e.dist <= R and not inside[e.id] then
+        inside[e.id] = true
+        local text = "Perimeter: " .. (NAMES[e.category] or e.category) .. " " .. e.label .. " is " .. math.floor(e.dist) .. " m away"
+        hollow.notify(text, 8)
+        if hollow.security then
+          pcall(hollow.security.addLog, text, "alert")
+          if rc.zone.lockdown and not hollow.security.locked then pcall(hollow.security.lock, "Radar perimeter: " .. e.label) end
+        end
+        os.queueEvent("hollow_radar_perimeter", e.label)
+      elseif inside[e.id] and e.dist > R + 2 then
+        inside[e.id] = nil
+      end
+    end
+  end
+  for id in pairs(inside) do if not rd.tracks[id] then inside[id] = nil end end
   table.sort(list, function(a, b) return a.dist < b.dist end)
   rd.list, rd.counts = list, counts
   rd.updated = now
