@@ -356,6 +356,11 @@ and keeps its own progress. To update the book after changing the quests (or to 
 python tools/questbook.py "<instance>/config/embersquesting" questbooks/<book_name>
 ```
 
+**Progress you already have in game:** Ember's Questing keeps it in the world's
+`data/embersquesting_progress.dat`. Copy that file to the HollowOS computer (drag it onto the computer's
+screen while Quests is open, or put it in `world/computercraft/computer/<id>/` on the server) and press
+Quests > **Import**. Run it again whenever you want to catch up.
+
 Push the result. Chevron Ten's book is `questbooks/chevron_ten`, the default; for another book, open
 Quests > **Book** > Another book and enter the folder's raw GitHub address (ending in `/`).
 
