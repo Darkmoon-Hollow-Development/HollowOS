@@ -1,16 +1,16 @@
--- HollowOS 1.41.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.42.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.41.0"
+local VERSION = "1.42.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.41.0"
+local VERSION = "1.42.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -425,6 +425,8 @@ local apps = {
   { id = "fission",   name = "Fission",   icon = "Fi", bg = colors.lime,      fg = colors.black },
   { id = "reactors",  name = "Reactors",  icon = "Rx", bg = colors.orange,    fg = colors.black },
   { id = "turbines",  name = "Turbines",  icon = "Tb", bg = colors.lightBlue, fg = colors.black },
+  { id = "trains",    name = "Trains",    icon = "Tr", bg = colors.brown,     fg = colors.white },
+  { id = "kinetics",  name = "Kinetics",  icon = "Ki", bg = colors.yellow,    fg = colors.black },
   { id = "power",     name = "Power",     icon = "+-", bg = colors.red,       fg = colors.yellow },
   { id = "automation", name = "Automate",   icon = "=>", bg = colors.purple,   fg = colors.yellow },
   { id = "monitors",  name = "Monitors",  icon = "TV", bg = colors.pink,      fg = colors.black },
@@ -612,6 +614,7 @@ local function main()
       { title = "Fusion", path = svc .. "fusion.lua" },
       { title = "Fission", path = svc .. "fission.lua" },
       { title = "Turbines", path = svc .. "turbines.lua" },
+      { title = "Create", path = svc .. "create.lua" },
       { title = "Monitor boards", path = svc .. "monitors.lua" },
       { title = "Map", path = svc .. "map.lua" },
       { title = "Colony", path = svc .. "colony.lua" },
@@ -955,6 +958,8 @@ end
 local WHENS = {
   { kind = "gate_incoming", label = "An incoming wormhole" },
   { kind = "fission_danger", label = "A fission meltdown is imminent" },
+  { kind = "train_arrives", label = "A train arrives at a station (Create)" },
+  { kind = "overstressed", label = "A Create network is overstressed" },
   { kind = "fission_scram", label = "The fission reactor is SCRAMmed" },
   { kind = "turbine_full", label = "A turbine's steam tank is full" },
   { kind = "camera_player", label = "A camera sees a stranger" },
@@ -4349,6 +4354,116 @@ while true do
   end
 end
 ]] },
+  { path = "hollow/apps/kinetics.lua", data = [[
+-- HollowOS Kinetics: Create's stressometers, speedometers and rotation speed controllers.
+-- Stress used against capacity (OVERSTRESSED means everything on that network has stopped),
+-- speeds in RPM, and speed controllers you can set. Tap one to name it or set its speed.
+local ui, theme = hollow.ui, hollow.theme
+local cr = hollow.create
+local btns, rows = {}, {}
+local scroll = 0
+
+local function su(n)
+  n = n or 0
+  if n >= 1e6 then return string.format("%.1fM", n / 1e6) end
+  if n >= 1e4 then return string.format("%.1fk", n / 1e3) end
+  return tostring(math.floor(n + 0.5))
+end
+
+local function bar(x, y, w, frac, col)
+  frac = math.max(0, math.min(1, frac or 0))
+  ui.fill(x, y, w, 1, theme.panel)
+  ui.fill(x, y, math.floor(w * frac + 0.5), 1, col)
+end
+
+local function items()
+  local out = {}
+  for _, g in ipairs(cr.stress) do out[#out + 1] = { kind = "stress", g = g } end
+  for _, g in ipairs(cr.speed) do out[#out + 1] = { kind = "speed", g = g } end
+  for _, g in ipairs(cr.controllers) do out[#out + 1] = { kind = "controller", g = g } end
+  return out
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  btns, rows = {}, {}
+  if not cr then ui.header("Kinetics"); ui.text(2, 3, "The Create service isn't running.", theme.err, theme.bg); return end
+  local list = items()
+  local over = cr.overstressed()
+  ui.header("Kinetics", over and "OVERSTRESSED" or nil, over and theme.err or nil)
+  if #list == 0 then
+    local text = "Nothing connected yet. Put a computer (or a wired modem) against a Create Stressometer, Speedometer or Rotation Speed Controller and it shows up here."
+    for i, l in ipairs(ui.wrap(text, w - 3)) do ui.text(2, 2 + i, l, theme.dim, theme.bg) end
+    return
+  end
+  local per = math.floor((h - 2) / 3)
+  scroll = math.max(0, math.min(scroll, math.max(0, #list - per)))
+  local y = 3
+  for i = scroll + 1, #list do
+    if y + 1 > h then break end
+    local it, g = list[i], list[i].g
+    local value, line, frac, col
+    if it.kind == "stress" then
+      local f = g.capacity > 0 and g.stress / g.capacity or 0
+      value = su(g.stress) .. " / " .. su(g.capacity) .. " SU"
+      frac, col = f, g.over and theme.err or (f > 0.8 and colors.orange or theme.ok)
+      line = g.over and "OVERSTRESSED: the machines on it have stopped" or (math.floor(f * 100 + 0.5) .. "% of capacity used")
+    elseif it.kind == "speed" then
+      value = math.floor(g.rpm + 0.5) .. " RPM"
+      frac, col = math.abs(g.rpm) / 256, colors.cyan
+      line = g.rpm == 0 and "Not turning" or (g.rpm > 0 and "Clockwise" or "Anticlockwise")
+    else
+      value = "target " .. g.target .. " RPM"
+      frac, col = math.abs(g.target) / 256, colors.lightBlue
+      line = "Tap to set its speed"
+    end
+    ui.text(2, y, ui.trunc(g.label, w - #value - 4), theme.text, theme.bg)
+    ui.text(w - #value, y, value, g.over and theme.err or theme.text, theme.bg)
+    local lw = g.over and (w - 2) or math.min(#line, math.floor(w / 2))
+    ui.text(2, y + 1, ui.trunc(line, lw), g.over and theme.err or theme.dim, theme.bg)
+    if w - lw - 4 >= 6 then bar(lw + 4, y + 1, w - lw - 4, frac, col) end
+    rows[#rows + 1] = { y1 = y, y2 = y + 1, it = it }
+    y = y + 3
+  end
+end
+
+local function act(it)
+  local g = it.g
+  local opts, acts = {}, {}
+  if it.kind == "controller" then
+    opts[#opts + 1] = "Set the speed"; acts[#acts + 1] = "set"
+    opts[#opts + 1] = "Stop (0 RPM)"; acts[#acts + 1] = "stop"
+    opts[#opts + 1] = "Reverse"; acts[#acts + 1] = "rev"
+  end
+  opts[#opts + 1] = "Name it"; acts[#acts + 1] = "name"
+  local i = ui.choose(g.label, opts)
+  if not i then return end
+  local a = acts[i]
+  if a == "set" then
+    local v = tonumber(ui.prompt(g.label, "Speed in RPM, -256 to 256 (minus turns the other way):", tostring(g.target)) or "")
+    if v then local ok, err = cr.setSpeed(g, v); if not ok then ui.alert("Couldn't set it", tostring(err)) end end
+  elseif a == "stop" then cr.setSpeed(g, 0)
+  elseif a == "rev" then cr.setSpeed(g, -g.target)
+  elseif a == "name" then
+    local n = ui.prompt("Name", "What is it for? (for example: Mill line, Main shaft)", g.label)
+    if n then cr.rename(g.name, n) end
+  end
+end
+
+draw()
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "hollow_create" or e == "term_resize" then draw()
+  elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw()
+  elseif e == "mouse_click" then
+    for _, r in ipairs(rows) do
+      if y >= r.y1 and y <= r.y2 then act(r.it); break end
+    end
+    draw()
+  end
+end
+]] },
   { path = "hollow/apps/lua.lua", data = [[
 -- HollowOS Lua prompt. Type exit() to close.
 term.setBackgroundColor(colors.black)
@@ -7661,6 +7776,157 @@ while true do
   end
 end
 ]] },
+  { path = "hollow/apps/trains.lua", data = [[
+-- HollowOS Trains: Create train stations connected to this computer. Which train is at each
+-- station, arriving or on its way, its schedule, and a log of arrivals and departures.
+-- Tap a station to rename it or its train, or to send the train somewhere.
+local ui, theme = hollow.ui, hollow.theme
+local cr = hollow.create
+local btns, rows = {}, {}
+local page = "stations" -- or "log"
+local scroll = 0
+
+local function status(s)
+  if s.present then return "TRAIN HERE", colors.black, colors.lime end
+  if s.imminent then return "ARRIVING", colors.black, colors.yellow end
+  if s.enroute then return "ON ITS WAY", colors.black, colors.lightBlue end
+  return "EMPTY", theme.text, theme.panel
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  btns, rows = {}, {}
+  if not cr then ui.header("Trains"); ui.text(2, 3, "The Create service isn't running.", theme.err, theme.bg); return end
+  local list = cr.stations
+  if page == "log" then
+    ui.header("Trains", "arrivals and departures")
+    local per = h - 3
+    scroll = math.max(0, math.min(scroll, math.max(0, #cr.log - per)))
+    if #cr.log == 0 then ui.text(2, 3, "Nothing yet.", theme.dim, theme.bg) end
+    for i = 1, per do
+      local l = cr.log[i + scroll]
+      if not l then break end
+      ui.text(2, 2 + i, l.time, theme.dim, theme.bg)
+      ui.text(3 + #l.time, 2 + i, ui.trunc(l.station .. ": " .. l.text, w - #l.time - 3), theme.text, theme.bg)
+    end
+  else
+    ui.header("Trains", #list > 0 and (#list .. " station" .. (#list == 1 and "" or "s")) or nil)
+    if #list == 0 then
+      local text = "No train stations yet. Put a ComputerCraft computer (or a wired modem) against a Create Train Station: it shows up here, with the train that's there or on its way."
+      for i, l in ipairs(ui.wrap(text, w - 3)) do ui.text(2, 2 + i, l, theme.dim, theme.bg) end
+    end
+    local per = math.floor((h - 3) / 3)
+    scroll = math.max(0, math.min(scroll, math.max(0, #list - per)))
+    local y = 3
+    for i = scroll + 1, #list do
+      if y + 1 > h - 1 then break end
+      local s = list[i]
+      local st, fg, bg = status(s)
+      ui.fill(1, y, w, 1, theme.panel)
+      ui.text(2, y, ui.trunc(s.station, w - #st - 5), theme.text, theme.panel)
+      ui.text(w - #st - 1, y, " " .. st .. " ", fg, bg)
+      local line
+      if s.train then
+        line = s.train
+        if s.present and s.stops and #s.stops > 0 then line = line .. "  \26 " .. table.concat(s.stops, ", ") end
+        if s.present and not s.hasSchedule then line = line .. "  (no schedule)" end
+      elseif s.assembling then line = "Assembly mode"
+      else line = "Waiting for a train" end
+      ui.text(2, y + 1, ui.trunc(line, w - 2), s.train and theme.text or theme.dim, theme.bg)
+      rows[#rows + 1] = { y1 = y, y2 = y + 1, s = s }
+      y = y + 3
+    end
+  end
+  ui.fill(1, h, w, 1, theme.panel)
+  local items = {
+    { id = "stations", label = "Stations", bg = page == "stations" and theme.accent or theme.bg, fg = page == "stations" and theme.onAccent or theme.text },
+    { id = "log", label = "Log", bg = page == "log" and theme.accent or theme.bg, fg = page == "log" and theme.onAccent or theme.text },
+    { id = "arrivals", label = "Pop-ups: " .. (hollow.config.create.arrivals and "on" or "off"), bg = theme.bg, fg = theme.text },
+  }
+  btns = ui.buttonRow(2, h, items, w)
+end
+
+-- every station name HollowOS knows, for picking where to send a train
+local function knownStations(except)
+  local names, seen = {}, {}
+  for _, s in ipairs(cr.stations) do
+    if s.station ~= except and not seen[s.station] then seen[s.station] = true; names[#names + 1] = s.station end
+  end
+  for _, l in ipairs(cr.log) do
+    if l.station ~= except and not seen[l.station] then seen[l.station] = true; names[#names + 1] = l.station end
+  end
+  return names
+end
+
+local function sendMenu(s)
+  local route = {}
+  while true do
+    local opts = knownStations()
+    opts[#opts + 1] = "Type a station's name..."
+    local title = #route == 0 and "Send " .. (s.train or "the train") .. " to" or ("Then (" .. table.concat(route, ", ") .. ")")
+    if #route > 0 then opts[#opts + 1] = "That's all: go" end
+    local i = ui.choose(title, opts)
+    if not i then return end
+    local pick = opts[i]
+    if pick == "That's all: go" then break end
+    if pick == "Type a station's name..." then
+      pick = ui.prompt("Station", "The station's name, exactly as in Create:", "")
+      if not pick or pick == "" then return end
+    end
+    route[#route + 1] = pick
+  end
+  local how = ui.choose(table.concat(route, ", "), { "Once", "Over and over" })
+  if not how then return end
+  local ok, err = cr.sendTrain(s, route, 5, how == 2)
+  if ok then hollow.notify((s.train or "The train") .. " is off to " .. route[1], 4)
+  else ui.alert("Couldn't send it", tostring(err)) end
+end
+
+local function stationMenu(s)
+  local opts = {}
+  local acts = {}
+  if s.present then
+    opts[#opts + 1] = "Send " .. (s.train or "the train") .. " somewhere"; acts[#acts + 1] = "send"
+    opts[#opts + 1] = "Rename the train"; acts[#acts + 1] = "train"
+  end
+  opts[#opts + 1] = "Rename the station"; acts[#acts + 1] = "station"
+  if s.present and s.stops and #s.stops > 0 then
+    opts[#opts + 1] = "Its schedule: " .. table.concat(s.stops, ", ") .. (s.cyclic and " (repeats)" or ""); acts[#acts + 1] = "none"
+  end
+  local i = ui.choose(s.station, opts)
+  if not i then return end
+  local a = acts[i]
+  if a == "send" then sendMenu(s)
+  elseif a == "train" then
+    local n = ui.prompt("Rename train", "A new name for " .. (s.train or "the train") .. ":", s.train or "")
+    if n and n ~= "" then local ok, err = cr.renameTrain(s, n); if not ok then ui.alert("Couldn't rename it", tostring(err)) end end
+  elseif a == "station" then
+    local n = ui.prompt("Rename station", "A new name for this station:", s.station)
+    if n and n ~= "" then local ok, err = cr.renameStation(s, n); if not ok then ui.alert("Couldn't rename it", tostring(err)) end end
+  end
+end
+
+draw()
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "hollow_create" or e == "term_resize" then draw()
+  elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a); draw()
+  elseif e == "mouse_click" then
+    local id = ui.hitAny(btns, x, y)
+    if id == "stations" or id == "log" then page, scroll = id, 0
+    elseif id == "arrivals" then
+      hollow.config.create.arrivals = not hollow.config.create.arrivals
+      hollow.saveConfig()
+    elseif not id and page == "stations" then
+      for _, r in ipairs(rows) do
+        if y >= r.y1 and y <= r.y2 then stationMenu(r.s); break end
+      end
+    end
+    draw()
+  end
+end
+]] },
   { path = "hollow/apps/trash.lua", data = [[
 -- HollowOS Recycle Bin: put deleted files back, or delete them for good.
 local ui, theme = hollow.ui, hollow.theme
@@ -8360,6 +8626,20 @@ return M
 -- HollowOS changelog, newest first. Shown in the What's New app, and once after each update.
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
+  {
+    version = "1.42.0",
+    summary = "Create: a Trains app for train stations, and a Kinetics app for stress, speeds and speed controllers.",
+    added = {
+      { "Trains app", "Each Create Train Station with its train: here, arriving or on its way, and its schedule. Tap a station to send its train to one or more stops (once or over and over), or to rename the train or the station." },
+      { "Train log", "Every arrival and departure. Pop-ups (off to start with) tell you when a train arrives." },
+      { "Kinetics app", "Stressometers (stress used against capacity), Speedometers (RPM) and Rotation Speed Controllers. Set a controller's speed, stop it or reverse it, and give anything a name." },
+      { "Overstressed alert", "When a network is overstressed and its machines stop: an alert, the Kinetics board flashes, and the Base overview wakes its monitors." },
+      { "Boards", "A Train departures board, a Create kinetics board, and Trains and Kinetics tiles on the Base overview." },
+      { "Automate and chat", "Automate triggers for a train arriving and an overstressed network; !trains in chat." },
+    },
+    changed = {},
+    removed = {},
+  },
   {
     version = "1.41.0",
     summary = "Base announcements over speakers, monitors, chat and the network, in-game chat commands, and new Automate triggers and actions.",
@@ -12995,6 +13275,8 @@ end
 
 local WHEN = {
   fission_danger = "a fission meltdown is imminent",
+  train_arrives = "a train arrives at a station",
+  overstressed = "a Create network is overstressed",
   fission_scram = "the fission reactor is SCRAMmed",
   turbine_full = "a turbine's steam tank is full",
   camera_player = "a camera sees a player",
@@ -13100,6 +13382,14 @@ local function check(w)
     return okR and okT and not rain and not thunder
   elseif k == "time" then
     return (os.time() - w.value) % 24 < 0.25 -- a quarter of an in-game hour (about 12 seconds)
+  elseif k == "overstressed" then
+    return hollow.create ~= nil and hollow.create.overstressed() ~= nil
+  elseif k == "train_arrives" then
+    -- a train in the station that arrived in the last 15 seconds
+    for _, s in ipairs((hollow.create and hollow.create.stations) or {}) do
+      if s.present and s.arrivedAt and os.clock() - s.arrivedAt < 15 then return true end
+    end
+    return false
   elseif k == "fission_danger" then
     return hollow.fission ~= nil and hollow.fission.level == "danger"
   elseif k == "fission_scram" then
@@ -13845,6 +14135,7 @@ local HELP = {
   "power | reactors | scram",
   "lockdown [reason] | unlock",
   "find <item> - how many in storage",
+  "trains - where the trains are",
   "announce <words> - to the whole base",
   "alerts on|off - red alerts here in chat",
 }
@@ -13920,6 +14211,15 @@ local function run(player, line)
     if not (sec and sec.locked) then reply("There's no lockdown"); return end
     sec.unlock(player .. ", from chat")
     reply("Lockdown lifted")
+    log()
+  elseif cmd == "trains" then
+    local cr = hollow.create
+    if not cr or #cr.stations == 0 then reply("No train stations connected"); return end
+    for _, st in ipairs(cr.stations) do
+      local t = st.present and ("here: " .. (st.train or "a train")) or (st.imminent and ("arriving: " .. (st.train or "a train"))
+        or (st.enroute and ("on its way: " .. (st.train or "a train")) or "empty"))
+      reply(st.station .. ": " .. t)
+    end
     log()
   elseif cmd == "find" then
     local rs = hollow.storage
@@ -14206,6 +14506,189 @@ while true do
     timer = os.startTimer(POLL)
   elseif e == "hollow_colony_poll" or e == "peripheral" or e == "peripheral_detach" then
     refresh()
+  end
+end
+]] },
+  { path = "hollow/services/create.lua", data = [[
+-- HollowOS service: Create's ComputerCraft peripherals.
+--   Train Stations (Create_Station): which train is there, arriving or on its way, its schedule,
+--     and a log of arrivals and departures.
+--   Stressometers (Create_Stressometer): stress used and capacity; an alert when a network is
+--     overstressed (everything on it stops).
+--   Speedometers (Create_Speedometer): RPM.
+--   Rotation Speed Controllers (Create_RotationSpeedController): target RPM, which you can set.
+-- Names: HollowOS keeps its own name for each gauge and controller (Kinetics > Name); stations use
+-- their name in Create.
+
+local POLL = 1
+local cfg = hollow.config
+cfg.create = cfg.create or {}
+local cc = cfg.create
+cc.names = cc.names or {}          -- peripheral name -> name you gave it
+if cc.arrivals == nil then cc.arrivals = false end   -- pop up when a train arrives
+
+local cr = { stations = {}, stress = {}, speed = {}, controllers = {}, log = {} }
+hollow.create = cr
+
+local TYPES = {
+  Create_Station = "station", Create_Stressometer = "stress", Create_Speedometer = "speed",
+  Create_RotationSpeedController = "controller",
+}
+
+local function call(name, m, ...)
+  local ok, v = pcall(peripheral.call, name, m, ...)
+  if ok then return v end
+end
+
+local function log(text, kind)
+  if hollow.security then pcall(hollow.security.addLog, text, kind) end
+end
+
+function cr.label(name, fallback)
+  return cc.names[name] or fallback or name
+end
+function cr.rename(name, label)
+  cc.names[name] = (label and label ~= "") and label or nil
+  hollow.saveConfig()
+  os.queueEvent("hollow_create")
+end
+
+local function note(station, text)
+  table.insert(cr.log, 1, { time = textutils.formatTime(os.time(), false), day = os.day(), station = station, text = text })
+  while #cr.log > 60 do table.remove(cr.log) end
+end
+
+-- A schedule's stops, in plain words ("Station A", "Station B", ...)
+local function stops(schedule)
+  local out = {}
+  if type(schedule) ~= "table" or type(schedule.entries) ~= "table" then return out end
+  for _, e in ipairs(schedule.entries) do
+    local ins = e.instruction
+    if type(ins) == "table" then
+      local id, data = tostring(ins.id or ""), type(ins.data) == "table" and ins.data or {}
+      if id:find("destination") then out[#out + 1] = tostring(data.text or "?")
+      elseif id:find("rename") then out[#out + 1] = "(rename to " .. tostring(data.text or "?") .. ")"
+      elseif id:find("throttle") then out[#out + 1] = "(speed " .. tostring(data.value or "?") .. "%)" end
+    end
+  end
+  return out
+end
+cr.stops = stops
+
+local before = {}   -- station peripheral -> { present, train }
+local arrived = {}  -- station peripheral -> os.clock() of the last arrival
+local overNow = {}  -- stressometer -> overstressed
+local function refresh()
+  local st, ss, sp, ct = {}, {}, {}, {}
+  for _, n in ipairs(peripheral.getNames()) do
+    local kind = TYPES[peripheral.getType(n)]
+    if kind == "station" then
+      local s = { name = n, station = call(n, "getStationName") or n }
+      s.present = call(n, "isTrainPresent") == true
+      s.imminent = call(n, "isTrainImminent") == true
+      s.enroute = call(n, "isTrainEnroute") == true
+      s.assembling = call(n, "isInAssemblyMode") == true
+      if s.present or s.imminent or s.enroute then
+        s.train = call(n, "getTrainName")
+      end
+      if s.present then
+        s.hasSchedule = call(n, "hasSchedule") == true
+        if s.hasSchedule then
+          local sched = call(n, "getSchedule")
+          s.stops = stops(sched)
+          s.cyclic = type(sched) == "table" and sched.cyclic == true
+        end
+      end
+      -- arrivals and departures
+      local b = before[n]
+      if b then
+        if s.present and not b.present then
+          arrived[n] = os.clock()
+          note(s.station, (s.train or "A train") .. " arrived")
+          if cc.arrivals then hollow.notify((s.train or "A train") .. " arrived at " .. s.station, 4) end
+          os.queueEvent("hollow_train", "arrival", s.station, s.train)
+        elseif b.present and not s.present then
+          note(s.station, (b.train or "A train") .. " left")
+          os.queueEvent("hollow_train", "departure", s.station, b.train)
+        end
+      end
+      before[n] = { present = s.present, train = s.train }
+      s.arrivedAt = s.present and arrived[n] or nil
+      st[#st + 1] = s
+    elseif kind == "stress" then
+      local g = { name = n, label = cr.label(n, "Stressometer " .. (#ss + 1)) }
+      g.stress = tonumber(call(n, "getStress")) or 0
+      g.capacity = tonumber(call(n, "getStressCapacity")) or 0
+      g.over = g.capacity > 0 and g.stress > g.capacity
+      if g.over and not overNow[n] then
+        log(g.label .. ": OVERSTRESSED (" .. math.floor(g.stress) .. " of " .. math.floor(g.capacity) .. " SU): the machines on it have stopped", "alert")
+        hollow.notify(g.label .. " is overstressed", 6)
+      elseif overNow[n] and not g.over then
+        log(g.label .. ": back under capacity", "ok")
+      end
+      overNow[n] = g.over
+      ss[#ss + 1] = g
+    elseif kind == "speed" then
+      sp[#sp + 1] = { name = n, label = cr.label(n, "Speedometer " .. (#sp + 1)), rpm = tonumber(call(n, "getSpeed")) or 0 }
+    elseif kind == "controller" then
+      ct[#ct + 1] = { name = n, label = cr.label(n, "Speed controller " .. (#ct + 1)), target = tonumber(call(n, "getTargetSpeed")) or 0 }
+    end
+  end
+  table.sort(st, function(a, b) return a.station:lower() < b.station:lower() end)
+  cr.stations, cr.stress, cr.speed, cr.controllers = st, ss, sp, ct
+  os.queueEvent("hollow_create")
+end
+
+-- Controls ---------------------------------------------------------------------------------------
+-- RPM: -256 to 256
+function cr.setSpeed(c, rpm)
+  rpm = math.max(-256, math.min(256, math.floor(rpm)))
+  local ok, err = pcall(peripheral.call, c.name, "setTargetSpeed", rpm)
+  if ok then c.target = rpm; os.queueEvent("hollow_create") end
+  return ok, err
+end
+function cr.renameStation(s, name)
+  local ok, err = pcall(peripheral.call, s.name, "setStationName", name)
+  if ok then s.station = name; refresh() end
+  return ok, err
+end
+function cr.renameTrain(s, name)
+  local ok, err = pcall(peripheral.call, s.name, "setTrainName", name)
+  if ok then s.train = name; refresh() end
+  return ok, err
+end
+-- Gives the train at this station a new schedule: to each stop in turn, waiting `wait` seconds at
+-- each; around and around if cyclic.
+function cr.sendTrain(s, destinations, wait, cyclic)
+  local entries = {}
+  for _, d in ipairs(destinations) do
+    entries[#entries + 1] = {
+      instruction = { id = "create:destination", data = { text = d } },
+      conditions = { { { id = "create:delay", data = { value = wait or 5, time_unit = 1 } } } },
+    }
+  end
+  local ok, err = pcall(peripheral.call, s.name, "setSchedule", { cyclic = cyclic == true, entries = entries })
+  if ok then
+    note(s.station, (s.train or "The train") .. " sent to " .. table.concat(destinations, ", "))
+    refresh()
+  end
+  return ok, err
+end
+
+-- Counts, for the overview and Automate
+function cr.overstressed()
+  for _, g in ipairs(cr.stress) do if g.over then return g end end
+end
+
+refresh()
+local timer = os.startTimer(POLL)
+while true do
+  local e, a = os.pullEvent()
+  if e == "timer" and a == timer then
+    pcall(refresh)
+    timer = os.startTimer(POLL)
+  elseif e == "peripheral" or e == "peripheral_detach" or e == "train_arrival" or e == "train_departure" then
+    pcall(refresh)
   end
 end
 ]] },
@@ -14926,6 +15409,8 @@ local BOARDS = {
   { id = "fusion",   label = "Fusion reactor",   minW = 26, minH = 13 },
   { id = "fission",  label = "Fission reactor",  minW = 26, minH = 13 },
   { id = "reactors", label = "Reactors & turbines", minW = 26, minH = 8 },
+  { id = "trains",   label = "Train departures", minW = 26, minH = 8 },
+  { id = "kinetics", label = "Create kinetics",  minW = 26, minH = 8 },
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "power",    label = "Power",            minW = 24, minH = 10 },
@@ -15571,6 +16056,71 @@ local function drawReactors(w, h)
   end
 end
 
+-- Trains: a departure board, one station a line
+local function drawTrains(w, h)
+  local cr = hollow.create
+  title(w, "TRAINS", clock())
+  local list = cr and cr.stations or {}
+  if #list == 0 then
+    bigRow(3, w, "NO STATIONS", theme.text, theme.panel)
+    for i, l in ipairs(ui.wrap("Put a computer or wired modem against a Create Train Station.", w - 2)) do
+      if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end
+    end
+    return
+  end
+  local stW = math.max(8, math.floor((w - 4) * 0.4))
+  ui.text(2, 3, "STATION", theme.dim, theme.bg)
+  ui.text(stW + 3, 3, "TRAIN", theme.dim, theme.bg)
+  local y = 5
+  for _, s in ipairs(list) do
+    if y > h then break end
+    local st, fg, bg
+    if s.present then st, fg, bg = "HERE", colors.black, colors.lime
+    elseif s.imminent then st, fg, bg = "ARRIVING", colors.black, tick and colors.yellow or colors.orange
+    elseif s.enroute then st, fg, bg = "ON ITS WAY", colors.black, colors.lightBlue
+    else st, fg, bg = "-", theme.dim, theme.bg end
+    ui.text(2, y, ui.trunc(s.station:upper(), stW), theme.text, theme.bg)
+    ui.text(stW + 3, y, ui.trunc((s.train or ""):upper(), math.max(1, w - stW - #st - 6)), theme.moon, theme.bg)
+    ui.text(w - #st - 1, y, " " .. st .. " ", fg, bg)
+    y = y + 2
+  end
+end
+
+-- Kinetics: every stressometer as a big bar, then speeds
+local function drawKinetics(w, h)
+  local cr = hollow.create
+  local over = cr and cr.overstressed()
+  title(w, "KINETICS", over and "OVERSTRESSED" or clock())
+  if not cr or (#cr.stress + #cr.speed + #cr.controllers == 0) then
+    bigRow(3, w, "NOTHING CONNECTED", theme.text, theme.panel)
+    return
+  end
+  local y = 3
+  for _, g in ipairs(cr.stress) do
+    if y + 1 > h then break end
+    local f = g.capacity > 0 and g.stress / g.capacity or 0
+    local v = math.floor(g.stress) .. " / " .. math.floor(g.capacity) .. " SU"
+    ui.text(2, y, ui.trunc(g.label:upper(), w - #v - 4), g.over and theme.err or theme.text, theme.bg)
+    ui.text(w - #v, y, v, theme.text, theme.bg)
+    bar(2, y + 1, w - 2, f, g.over and (tick and theme.err or theme.bg) or (f > 0.8 and colors.orange or theme.ok))
+    y = y + 3
+  end
+  for _, g in ipairs(cr.speed) do
+    if y > h then break end
+    local v = math.floor(g.rpm + 0.5) .. " RPM"
+    ui.text(2, y, ui.trunc(g.label:upper(), w - #v - 4), theme.text, theme.bg)
+    ui.text(w - #v, y, v, colors.cyan, theme.bg)
+    y = y + 1
+  end
+  for _, g in ipairs(cr.controllers) do
+    if y > h then break end
+    local v = "SET " .. g.target .. " RPM"
+    ui.text(2, y, ui.trunc(g.label:upper(), w - #v - 4), theme.text, theme.bg)
+    ui.text(w - #v, y, v, colors.lightBlue, theme.bg)
+    y = y + 1
+  end
+end
+
 local maprender = dofile(hollow.root .. "/lib/maprender.lua")
 
 local function drawMap(w, h)
@@ -16096,6 +16646,23 @@ local function overviewTiles()
     elseif fi.scrammed then add("fission", "FISSION", "SCRAM", nil, colors.orange, colors.white)
     else add("fission", "FISSION", "OFF", nil, theme.panel, theme.text) end
   end
+  local cr = hollow.create
+  if cr and #cr.stations > 0 then
+    local here, coming = 0, 0
+    for _, s in ipairs(cr.stations) do
+      if s.present then here = here + 1 elseif s.imminent or s.enroute then coming = coming + 1 end
+    end
+    add("trains", "TRAINS", here .. " IN", coming > 0 and (coming .. " coming") or nil, theme.ok)
+  end
+  if cr and #cr.stress > 0 then
+    local g = cr.overstressed()
+    if g then add("kinetics", "KINETICS", "OVERSTRESSED", g.label, tick and theme.err or theme.bg, colors.white)
+    else
+      local used, cap = 0, 0
+      for _, x in ipairs(cr.stress) do used = used + x.stress; cap = cap + x.capacity end
+      add("kinetics", "KINETICS", cap > 0 and (math.floor(used / cap * 100 + 0.5) .. "%") or "OK", "stress used", theme.ok)
+    end
+  end
   local tbs = hollow.turbines
   if tbs and #tbs.list > 0 then
     local full = false
@@ -16199,7 +16766,7 @@ local function drawOverview(w, h, scr)
   end
 end
 
-local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, fission = drawFission, reactors = drawReactors, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, fission = drawFission, reactors = drawReactors, trains = drawTrains, kinetics = drawKinetics, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 
@@ -16289,6 +16856,7 @@ local function urgent()
   if col and (col.underRaid or col.underAttack) then return true end
   local fi = hollow.fission
   if fi and (fi.level == "danger" or fi.level == "lost") then return true end
+  if hollow.create and hollow.create.overstressed and hollow.create.overstressed() then return true end
   local rd = hollow.radar
   if rd and rd.counts and ((rd.counts.PLAYER or 0) > 0) and rd.radars and #rd.radars > 0 then return true end
   return false

@@ -49,6 +49,8 @@ end
 
 local WHEN = {
   fission_danger = "a fission meltdown is imminent",
+  train_arrives = "a train arrives at a station",
+  overstressed = "a Create network is overstressed",
   fission_scram = "the fission reactor is SCRAMmed",
   turbine_full = "a turbine's steam tank is full",
   camera_player = "a camera sees a player",
@@ -154,6 +156,14 @@ local function check(w)
     return okR and okT and not rain and not thunder
   elseif k == "time" then
     return (os.time() - w.value) % 24 < 0.25 -- a quarter of an in-game hour (about 12 seconds)
+  elseif k == "overstressed" then
+    return hollow.create ~= nil and hollow.create.overstressed() ~= nil
+  elseif k == "train_arrives" then
+    -- a train in the station that arrived in the last 15 seconds
+    for _, s in ipairs((hollow.create and hollow.create.stations) or {}) do
+      if s.present and s.arrivedAt and os.clock() - s.arrivedAt < 15 then return true end
+    end
+    return false
   elseif k == "fission_danger" then
     return hollow.fission ~= nil and hollow.fission.level == "danger"
   elseif k == "fission_scram" then

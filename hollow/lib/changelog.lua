@@ -2,6 +2,20 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.42.0",
+    summary = "Create: a Trains app for train stations, and a Kinetics app for stress, speeds and speed controllers.",
+    added = {
+      { "Trains app", "Each Create Train Station with its train: here, arriving or on its way, and its schedule. Tap a station to send its train to one or more stops (once or over and over), or to rename the train or the station." },
+      { "Train log", "Every arrival and departure. Pop-ups (off to start with) tell you when a train arrives." },
+      { "Kinetics app", "Stressometers (stress used against capacity), Speedometers (RPM) and Rotation Speed Controllers. Set a controller's speed, stop it or reverse it, and give anything a name." },
+      { "Overstressed alert", "When a network is overstressed and its machines stop: an alert, the Kinetics board flashes, and the Base overview wakes its monitors." },
+      { "Boards", "A Train departures board, a Create kinetics board, and Trains and Kinetics tiles on the Base overview." },
+      { "Automate and chat", "Automate triggers for a train arriving and an overstressed network; !trains in chat." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
     version = "1.41.0",
     summary = "Base announcements over speakers, monitors, chat and the network, in-game chat commands, and new Automate triggers and actions.",
     added = {

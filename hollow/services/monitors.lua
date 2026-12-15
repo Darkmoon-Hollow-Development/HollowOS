@@ -17,6 +17,8 @@ local BOARDS = {
   { id = "fusion",   label = "Fusion reactor",   minW = 26, minH = 13 },
   { id = "fission",  label = "Fission reactor",  minW = 26, minH = 13 },
   { id = "reactors", label = "Reactors & turbines", minW = 26, minH = 8 },
+  { id = "trains",   label = "Train departures", minW = 26, minH = 8 },
+  { id = "kinetics", label = "Create kinetics",  minW = 26, minH = 8 },
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "power",    label = "Power",            minW = 24, minH = 10 },
@@ -662,6 +664,71 @@ local function drawReactors(w, h)
   end
 end
 
+-- Trains: a departure board, one station a line
+local function drawTrains(w, h)
+  local cr = hollow.create
+  title(w, "TRAINS", clock())
+  local list = cr and cr.stations or {}
+  if #list == 0 then
+    bigRow(3, w, "NO STATIONS", theme.text, theme.panel)
+    for i, l in ipairs(ui.wrap("Put a computer or wired modem against a Create Train Station.", w - 2)) do
+      if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end
+    end
+    return
+  end
+  local stW = math.max(8, math.floor((w - 4) * 0.4))
+  ui.text(2, 3, "STATION", theme.dim, theme.bg)
+  ui.text(stW + 3, 3, "TRAIN", theme.dim, theme.bg)
+  local y = 5
+  for _, s in ipairs(list) do
+    if y > h then break end
+    local st, fg, bg
+    if s.present then st, fg, bg = "HERE", colors.black, colors.lime
+    elseif s.imminent then st, fg, bg = "ARRIVING", colors.black, tick and colors.yellow or colors.orange
+    elseif s.enroute then st, fg, bg = "ON ITS WAY", colors.black, colors.lightBlue
+    else st, fg, bg = "-", theme.dim, theme.bg end
+    ui.text(2, y, ui.trunc(s.station:upper(), stW), theme.text, theme.bg)
+    ui.text(stW + 3, y, ui.trunc((s.train or ""):upper(), math.max(1, w - stW - #st - 6)), theme.moon, theme.bg)
+    ui.text(w - #st - 1, y, " " .. st .. " ", fg, bg)
+    y = y + 2
+  end
+end
+
+-- Kinetics: every stressometer as a big bar, then speeds
+local function drawKinetics(w, h)
+  local cr = hollow.create
+  local over = cr and cr.overstressed()
+  title(w, "KINETICS", over and "OVERSTRESSED" or clock())
+  if not cr or (#cr.stress + #cr.speed + #cr.controllers == 0) then
+    bigRow(3, w, "NOTHING CONNECTED", theme.text, theme.panel)
+    return
+  end
+  local y = 3
+  for _, g in ipairs(cr.stress) do
+    if y + 1 > h then break end
+    local f = g.capacity > 0 and g.stress / g.capacity or 0
+    local v = math.floor(g.stress) .. " / " .. math.floor(g.capacity) .. " SU"
+    ui.text(2, y, ui.trunc(g.label:upper(), w - #v - 4), g.over and theme.err or theme.text, theme.bg)
+    ui.text(w - #v, y, v, theme.text, theme.bg)
+    bar(2, y + 1, w - 2, f, g.over and (tick and theme.err or theme.bg) or (f > 0.8 and colors.orange or theme.ok))
+    y = y + 3
+  end
+  for _, g in ipairs(cr.speed) do
+    if y > h then break end
+    local v = math.floor(g.rpm + 0.5) .. " RPM"
+    ui.text(2, y, ui.trunc(g.label:upper(), w - #v - 4), theme.text, theme.bg)
+    ui.text(w - #v, y, v, colors.cyan, theme.bg)
+    y = y + 1
+  end
+  for _, g in ipairs(cr.controllers) do
+    if y > h then break end
+    local v = "SET " .. g.target .. " RPM"
+    ui.text(2, y, ui.trunc(g.label:upper(), w - #v - 4), theme.text, theme.bg)
+    ui.text(w - #v, y, v, colors.lightBlue, theme.bg)
+    y = y + 1
+  end
+end
+
 local maprender = dofile(hollow.root .. "/lib/maprender.lua")
 
 local function drawMap(w, h)
@@ -1187,6 +1254,23 @@ local function overviewTiles()
     elseif fi.scrammed then add("fission", "FISSION", "SCRAM", nil, colors.orange, colors.white)
     else add("fission", "FISSION", "OFF", nil, theme.panel, theme.text) end
   end
+  local cr = hollow.create
+  if cr and #cr.stations > 0 then
+    local here, coming = 0, 0
+    for _, s in ipairs(cr.stations) do
+      if s.present then here = here + 1 elseif s.imminent or s.enroute then coming = coming + 1 end
+    end
+    add("trains", "TRAINS", here .. " IN", coming > 0 and (coming .. " coming") or nil, theme.ok)
+  end
+  if cr and #cr.stress > 0 then
+    local g = cr.overstressed()
+    if g then add("kinetics", "KINETICS", "OVERSTRESSED", g.label, tick and theme.err or theme.bg, colors.white)
+    else
+      local used, cap = 0, 0
+      for _, x in ipairs(cr.stress) do used = used + x.stress; cap = cap + x.capacity end
+      add("kinetics", "KINETICS", cap > 0 and (math.floor(used / cap * 100 + 0.5) .. "%") or "OK", "stress used", theme.ok)
+    end
+  end
   local tbs = hollow.turbines
   if tbs and #tbs.list > 0 then
     local full = false
@@ -1290,7 +1374,7 @@ local function drawOverview(w, h, scr)
   end
 end
 
-local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, fission = drawFission, reactors = drawReactors, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, fission = drawFission, reactors = drawReactors, trains = drawTrains, kinetics = drawKinetics, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 
@@ -1380,6 +1464,7 @@ local function urgent()
   if col and (col.underRaid or col.underAttack) then return true end
   local fi = hollow.fission
   if fi and (fi.level == "danger" or fi.level == "lost") then return true end
+  if hollow.create and hollow.create.overstressed and hollow.create.overstressed() then return true end
   local rd = hollow.radar
   if rd and rd.counts and ((rd.counts.PLAYER or 0) > 0) and rd.radars and #rd.radars > 0 then return true end
   return false

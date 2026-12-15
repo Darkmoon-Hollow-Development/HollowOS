@@ -126,6 +126,7 @@ local HELP = {
   "power | reactors | scram",
   "lockdown [reason] | unlock",
   "find <item> - how many in storage",
+  "trains - where the trains are",
   "announce <words> - to the whole base",
   "alerts on|off - red alerts here in chat",
 }
@@ -201,6 +202,15 @@ local function run(player, line)
     if not (sec and sec.locked) then reply("There's no lockdown"); return end
     sec.unlock(player .. ", from chat")
     reply("Lockdown lifted")
+    log()
+  elseif cmd == "trains" then
+    local cr = hollow.create
+    if not cr or #cr.stations == 0 then reply("No train stations connected"); return end
+    for _, st in ipairs(cr.stations) do
+      local t = st.present and ("here: " .. (st.train or "a train")) or (st.imminent and ("arriving: " .. (st.train or "a train"))
+        or (st.enroute and ("on its way: " .. (st.train or "a train")) or "empty"))
+      reply(st.station .. ": " .. t)
+    end
     log()
   elseif cmd == "find" then
     local rs = hollow.storage

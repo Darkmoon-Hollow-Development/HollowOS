@@ -39,6 +39,8 @@ end
 local WHENS = {
   { kind = "gate_incoming", label = "An incoming wormhole" },
   { kind = "fission_danger", label = "A fission meltdown is imminent" },
+  { kind = "train_arrives", label = "A train arrives at a station (Create)" },
+  { kind = "overstressed", label = "A Create network is overstressed" },
   { kind = "fission_scram", label = "The fission reactor is SCRAMmed" },
   { kind = "turbine_full", label = "A turbine's steam tank is full" },
   { kind = "camera_player", label = "A camera sees a stranger" },

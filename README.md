@@ -110,6 +110,8 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Fission | Your Mekanism Fission Reactor: temperature, damage, coolant, heated coolant, fuel, waste and burn rate, Start and SCRAM, auto-SCRAM safety rules, and a MELTDOWN IMMINENT alarm. |
 | Reactors | Every fusion reactor, fission reactor and Mekanism Industrial Turbine on one screen, with the total power they make and SCRAM all. Tap one to open its own app. |
 | Turbines | Your Mekanism Industrial Turbines, one at a time in detail: power, steam flow, steam tank, energy buffer, build, tips, and what to do with extra steam. |
+| Trains | Create Train Stations: which train is at each station, arriving or on its way, its schedule, arrivals and departures. Send a train somewhere, rename trains and stations. |
+| Kinetics | Create Stressometers, Speedometers and Rotation Speed Controllers: stress against capacity (with an OVERSTRESSED alert), RPM, and setting speeds. |
 | Power | Every battery, energy cell and Mekanism induction matrix the computer can see: totals, charge or drain in FE/t, and time until full or empty. **Graph** shows the last hour: stored % and power in/out. |
 | Automate | "When this, do that" rules for redstone, lockdowns and alerts, and intruder alerts from a Player Detector. |
 | Hollywood | Movie-style hacker screens: split panes of scrolling code, hex dumps, htop, the Matrix, logs, graphs and a radar. Great on a big monitor. |
@@ -483,6 +485,23 @@ Replies only go to the player who asked, and anyone else's commands are ignored 
 | `!find <item>` | how many are in storage |
 | `!announce <words>` | an announcement to the whole base |
 | `!alerts on` / `off` | red alerts sent to you in chat (on for the owner by default) |
+
+## Create: trains and kinetics
+
+Put a computer (or a wired modem) against a Create block that talks to ComputerCraft.
+
+**Trains** (Train Station): each station shows its train and whether it's here, arriving or on
+its way, plus the train's schedule. Tap a station to send its train somewhere (pick one or more
+stops, once or over and over: it waits 5 seconds at each), or rename the train or the station.
+**Log** lists arrivals and departures; **Pop-ups** tells you when a train arrives.
+
+**Kinetics**: Stressometers show the stress used against capacity. When a network is
+**overstressed** (everything on it stops) you get an alert, the Kinetics board flashes and the
+Base overview wakes its monitors. Speedometers show RPM. Tap a Rotation Speed Controller to set its
+speed, stop it or reverse it. Tap anything to give it a name (like "Mill line").
+
+**Also:** the **Train departures** and **Create kinetics** monitor boards, tiles on the Base
+overview, `!trains` in chat, and Automate triggers for a train arriving and an overstressed network.
 
 ## Reactors and turbines (Mekanism)
 
