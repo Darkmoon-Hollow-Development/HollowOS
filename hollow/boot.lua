@@ -2,7 +2,7 @@
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.43.0"
+local VERSION = "1.44.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -411,6 +411,9 @@ local apps = {
   { id = "colony",    name = "Colony",    icon = "MC", bg = colors.orange,    fg = colors.white },
   { id = "map",       name = "Map",       icon = "N+", bg = colors.gray,      fg = colors.yellow },
   { id = "stargate",  name = "Stargate",  icon = "()", bg = colors.lightBlue, fg = colors.black },
+  { id = "dhd",       name = "DHD",       icon = "\7\7", bg = colors.red,      fg = colors.white },
+  { id = "gatebook",  name = "Gate Book", icon = "GB", bg = colors.blue,      fg = colors.white },
+  { id = "gatemap",   name = "Gate Network", icon = "GN", bg = colors.cyan,   fg = colors.black },
   { id = "security",  name = "Security",  icon = "!!", bg = colors.yellow,    fg = colors.black },
   { id = "storage",   name = "Storage",   icon = "RS", bg = colors.brown,     fg = colors.white },
   { id = "fusion",    name = "Fusion",    icon = "Fu", bg = colors.cyan,      fg = colors.black },

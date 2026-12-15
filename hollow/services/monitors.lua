@@ -18,6 +18,7 @@ local BOARDS = {
   { id = "fission",  label = "Fission reactor",  minW = 26, minH = 13 },
   { id = "reactors", label = "Reactors & turbines", minW = 26, minH = 8 },
   { id = "trains",   label = "Train departures", minW = 26, minH = 8 },
+  { id = "gatemap",  label = "Gate network map", minW = 30, minH = 10 },
   { id = "kinetics", label = "Create kinetics",  minW = 26, minH = 8 },
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
@@ -729,6 +730,18 @@ local function drawKinetics(w, h)
   end
 end
 
+-- The Stargate network as a map
+local gateMap = nil
+local function drawGateMap(w, h)
+  gateMap = gateMap or dofile(hollow.root .. "/lib/gatemap.lua")(hollow)
+  title(w, "GATE NETWORK", clock())
+  if not hollow.sgc or not hollow.sgc.state then
+    bigRow(3, w, "NO GATE LINK", theme.text, theme.panel)
+    return
+  end
+  gateMap.draw(1, 2, w, h - 1, tick)
+end
+
 local maprender = dofile(hollow.root .. "/lib/maprender.lua")
 
 local function drawMap(w, h)
@@ -1385,7 +1398,7 @@ local function drawOverview(w, h, scr)
   end
 end
 
-local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, fission = drawFission, reactors = drawReactors, trains = drawTrains, kinetics = drawKinetics, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, fission = drawFission, reactors = drawReactors, trains = drawTrains, kinetics = drawKinetics, gatemap = drawGateMap, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 

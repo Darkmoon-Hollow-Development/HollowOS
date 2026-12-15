@@ -81,10 +81,26 @@ local function fail(msg)
 end
 
 -- Apps call this. cmd: "dial" (with name), "iris", "close", "abort", "status".
-function link.send(cmd, name)
-  queue[#queue + 1] = { cmd = cmd, name = name, tries = 0 }
+-- extra: more fields for the message (symbols, label)
+function link.send(cmd, name, extra)
+  queue[#queue + 1] = { cmd = cmd, name = name, extra = extra, tries = 0 }
   os.queueEvent("hollow_sgc_wake")
 end
+
+-- The Milky Way glyphs, in the order HollowOS's DHD shows them (the point of origin is added by
+-- the dialing computer)
+link.GLYPHS = {
+  "Andromeda", "Aquarius", "Aries", "Auriga", "Bootes", "Cancer", "Canis Minor", "Capricornus", "Centaurus",
+  "Cetus", "Corona Australis", "Crater", "Equuleus", "Eridanus", "Gemini", "Hydra", "Leo", "Leo Minor", "Libra",
+  "Lynx", "Microscopium", "Monoceros", "Norma", "Orion", "Pegasus", "Perseus", "Pisces", "Piscis Austrinus",
+  "Sagittarius", "Scorpius", "Sculptor", "Scutum", "Serpens Caput", "Sextans", "Taurus", "Triangulum", "Virgo",
+}
+
+-- Needs the SGC dialing computer (not a Dial Server), updated to know these commands.
+function link.canBook() return link.kind == "sgc" end
+function link.dialSymbols(symbols, label) link.send("dial", nil, { symbols = symbols, label = label }) end
+function link.addAddress(name, symbols) link.send("add", name, { symbols = symbols }) end
+function link.fetchBook() link.send("book") end
 
 function link.connected() return link.state ~= nil and link.err == nil end
 
@@ -125,6 +141,7 @@ local function request(allowLookup)
     item = { cmd = "list" } -- dialserver has no names in its status: ask for the list now and then
   end
   local msg = { cmd = item.cmd, name = item.name }
+  for k, v in pairs(item.extra or {}) do msg[k] = v end
   if link.kind == "dialserver" then msg.pin = cfg.sgcCode else msg.code = cfg.sgcCode end
   rednet.send(link.server, msg, KINDS[link.kind].protocol)
   link.stats.sent = link.stats.sent + 1
@@ -189,6 +206,11 @@ end
 local function accept(newState)
   local before = link.state
   pcall(trackHistory, before, newState)
+  -- the gate we dialled, kept while its wormhole is open (for the Gate Network map)
+  if type(newState) == "table" then
+    if newState.dialing then link.lastTarget = newState.dialing
+    elseif not newState.open then link.lastTarget = nil end
+  end
   link.state = newState
   link.err = nil
   changed()
@@ -233,7 +255,25 @@ local function onReply(b, late)
       else hollow.notify("Gate: " .. tostring(b.err), 4) end
     end
   else
-    if b.ok then accept(b.state)
+    if cmd == "book" then
+      if b.ok and type(b.book) == "table" then
+        link.book, link.bookAt, link.bookOld, link.bookAsked = b.book, os.clock(), nil, nil
+        link.home = { symbols = b.home, name = b.homeName, dim = b.homeDim, x = b.homeX, z = b.homeZ }
+        if hollow.net and hollow.net.shareBook then pcall(hollow.net.shareBook, b.book, link.home) end
+      elseif b.ok then
+        link.bookOld = true -- an older SGC program that doesn't send its book
+      end
+      os.queueEvent("hollow_sgc_book")
+    end
+    if cmd == "add" and b.ok then
+      hollow.notify("Added to the gate's address book", 3)
+      link.send("book")
+    end
+    if not b.ok and b.err ~= "WRONG CODE" and b.err ~= "REMOTE OFF ON THIS COMPUTER" and cmd ~= "status" then
+      -- a command it turned down (a bad address, one that's already in the book): say so, the link is fine
+      hollow.notify("Gate: " .. tostring(b.err):lower(), 5)
+      if b.state then accept(b.state) end
+    elseif b.ok then accept(b.state)
     else
       fail(b.err == "WRONG CODE" and "Wrong remote code"
         or b.err == "REMOTE OFF ON THIS COMPUTER" and "Remote is off on the dialing computer (press K on it)"
@@ -272,6 +312,14 @@ pollTimer = os.startTimer(0)
 while true do
   local e, a, b, c = os.pullEvent()
   if e == "timer" and a == pollTimer then
+    -- the address book, now and then (for the Gate Book, the map, and your other bases)
+    if link.kind == "sgc" and link.state and not link.bookOld and (not link.bookAt or os.clock() - link.bookAt > 300)
+        and not link.bookAsked then
+      link.bookAsked = os.clock()
+      link.fetchBook()
+    elseif link.bookAsked and os.clock() - link.bookAsked > 60 then
+      link.bookAsked = nil
+    end
     request(true)
     pollTimer = os.startTimer(POLL)
   elseif e == "hollow_sgc_wake" then

@@ -35,6 +35,39 @@ function link.names()
   for _, n in ipairs(rest) do favs[#favs + 1] = n end
   return favs
 end
+-- the address book with glyphs and worlds, for the DHD, Gate Book and Gate Network map
+local GLYPHS = {
+  "Andromeda", "Aquarius", "Aries", "Auriga", "Bootes", "Cancer", "Canis Minor", "Capricornus", "Centaurus",
+  "Cetus", "Corona Australis", "Crater", "Equuleus", "Eridanus", "Gemini", "Hydra", "Leo", "Leo Minor", "Libra",
+  "Lynx", "Microscopium", "Monoceros", "Norma", "Orion", "Pegasus", "Perseus", "Pisces", "Piscis Austrinus",
+  "Sagittarius", "Scorpius", "Sculptor", "Scutum", "Serpens Caput", "Sextans", "Taurus", "Triangulum", "Virgo",
+}
+link.GLYPHS = GLYPHS
+link.kind = "sgc"
+local function makeBook()
+  local book = {}
+  for i, n in ipairs(NAMES) do
+    local sym = {}
+    for k = 1, 6 do sym[k] = GLYPHS[(i * 7 + k * 5) % #GLYPHS + 1] end
+    local dim = (i <= 3) and "minecraft:overworld" or ("demo:" .. n:lower():gsub("[^%w]+", "_"))
+    book[#book + 1] = { name = n, symbols = sym, dim = dim, x = (i * 397) % 4000 - 2000, z = (i * 811) % 4000 - 2000 }
+  end
+  return book
+end
+link.book = makeBook()
+link.home = { name = "Earth (SGC)", dim = "minecraft:overworld", x = 0, z = 0 }
+function link.canBook() return true end
+function link.fetchBook() os.queueEvent("hollow_sgc_book") end
+function link.addAddress(name, symbols)
+  NAMES[#NAMES + 1] = name
+  link.book[#link.book + 1] = { name = name, symbols = symbols, dim = "demo:" .. name:lower():gsub("[^%w]+", "_") }
+  hollow.notify("Added to the gate's address book", 3)
+  os.queueEvent("hollow_sgc_book")
+end
+function link.dialSymbols(symbols, label)
+  link.send("dial", label or "DHD")
+end
+
 function link.connected() return true end
 function link.title() return "Demo Stargate" end
 function link.diagnostics() return "demo: no real gate" end
@@ -74,6 +107,7 @@ local function close(why)
     note(g.status == "INCOMING" and "Incoming wormhole closed" or "Wormhole closed", "info")
   end
   g.status, g.target, g.locked, g.until_ = "IDLE", nil, 0, nil
+  link.lastTarget = nil
   if why then note(why, "info") end
 end
 
@@ -83,6 +117,7 @@ function link.send(cmd, name)
   if cmd == "dial" and name then
     if g.status ~= "IDLE" then hollow.notify("Gate: busy", 3); return end
     g.status, g.target, g.locked, g.nextLock = "DIALING", name, 0, os.clock() + 1
+    link.lastTarget = name
     note("Dialing out: " .. name, "dial")
   elseif cmd == "abort" then
     if g.status == "DIALING" then close("Dialing stopped") end

@@ -2,6 +2,20 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.44.0",
+    summary = "Stargate extras: a DHD to dial glyph by glyph, a Gate Book shared between your bases, and a Gate Network map.",
+    added = {
+      { "DHD", "Press 6 to 8 glyphs and DIAL; the point of origin is added for you. An address that's in the book shows its name as you type. Save adds it to the gate's address book." },
+      { "Gate Book", "Every address in your gate's book with its glyphs, world and place. Your other bases' books are shared over the network: dial their addresses straight away, or add them to your gate's book." },
+      { "Gate Network", "A map of every gate around yours: starred ones yellow, ones in your world cyan, and the live connection glowing red. Tap a gate to dial it. Also a Gate network map monitor board." },
+    },
+    changed = {
+      { "Gate errors", "When the dialing computer turns a command down (a bad address, one already in the book), HollowOS says why instead of showing the gate as disconnected." },
+      { "SGC program", "These need the updated SGC dialing program (run its installer again): it now takes dialing by glyphs, sends its address book, and takes new addresses." },
+    },
+    removed = {},
+  },
+  {
     version = "1.43.0",
     summary = "More Mekanism: Boilers, SPS and Digital Miner apps.",
     added = {

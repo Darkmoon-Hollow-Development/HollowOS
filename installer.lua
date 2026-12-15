@@ -1,16 +1,16 @@
--- HollowOS 1.43.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.44.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.43.0"
+local VERSION = "1.44.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.43.0"
+local VERSION = "1.44.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -419,6 +419,9 @@ local apps = {
   { id = "colony",    name = "Colony",    icon = "MC", bg = colors.orange,    fg = colors.white },
   { id = "map",       name = "Map",       icon = "N+", bg = colors.gray,      fg = colors.yellow },
   { id = "stargate",  name = "Stargate",  icon = "()", bg = colors.lightBlue, fg = colors.black },
+  { id = "dhd",       name = "DHD",       icon = "\7\7", bg = colors.red,      fg = colors.white },
+  { id = "gatebook",  name = "Gate Book", icon = "GB", bg = colors.blue,      fg = colors.white },
+  { id = "gatemap",   name = "Gate Network", icon = "GN", bg = colors.cyan,   fg = colors.black },
   { id = "security",  name = "Security",  icon = "!!", bg = colors.yellow,    fg = colors.black },
   { id = "storage",   name = "Storage",   icon = "RS", bg = colors.brown,     fg = colors.white },
   { id = "fusion",    name = "Fusion",    icon = "Fu", bg = colors.cyan,      fg = colors.black },
@@ -3120,6 +3123,146 @@ while true do
   end
 end
 ]] },
+  { path = "hollow/apps/dhd.lua", data = [[
+-- HollowOS DHD: dial the Stargate glyph by glyph, like a Dial Home Device. Press 6, 7 or 8
+-- glyphs (the point of origin is added for you), then DIAL. Save puts the address in the gate's
+-- address book; Book fills in an address from it. Needs the SGC dialing computer.
+local ui, theme = hollow.ui, hollow.theme
+local sgc = hollow.sgc
+local GLYPHS = sgc and sgc.GLYPHS or {}
+local addr = {}
+local btns, keys_ = {}, {}
+
+local function used(g) for _, x in ipairs(addr) do if x == g then return true end end end
+
+-- the book entry with this address, if there is one
+local function bookName()
+  for _, e in ipairs((sgc and sgc.book) or {}) do
+    if type(e.symbols) == "table" and #e.symbols == #addr then
+      local same = true
+      for i = 1, #addr do if tostring(e.symbols[i]):lower() ~= addr[i]:lower() then same = false end end
+      if same then return e.name end
+    end
+  end
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  btns, keys_ = {}, {}
+  local s = sgc and sgc.state
+  local sub
+  if s and s.dialing then sub = "dialing " .. s.dialing .. " " .. (s.locked or 0) .. "/" .. (s.total or "?")
+  elseif s and s.open then sub = "wormhole open"
+  elseif s and s.incoming then sub = "INCOMING" end
+  ui.header("DHD", sub, s and s.incoming and theme.err or nil)
+  if not sgc or not sgc.state then
+    ui.text(2, 3, "Not connected to the gate.", theme.err, theme.bg)
+    for i, l in ipairs(ui.wrap("Link the Stargate app to your SGC dialing computer first (its remote code).", w - 3)) do ui.text(2, 4 + i, l, theme.dim, theme.bg) end
+    return
+  end
+  if not sgc.canBook() then
+    for i, l in ipairs(ui.wrap("The DHD needs the SGC dialing computer. A Dial Server can only dial addresses by name: use the Stargate app.", w - 3)) do ui.text(2, 2 + i, l, theme.dim, theme.bg) end
+    return
+  end
+
+  -- the address so far: a box for each chevron
+  local boxW = math.max(3, math.floor((w - 1) / 8))
+  for i = 1, 8 do
+    local x = 1 + (i - 1) * boxW
+    local g = addr[i]
+    local bg = g and theme.accent or theme.panel
+    ui.fill(x + 1, 2, boxW - 1, 1, bg)
+    ui.text(x + 1, 2, g and ui.trunc(g, boxW - 1) or ui.trunc(tostring(i), boxW - 1), g and theme.onAccent or theme.dim, bg)
+  end
+  local name = #addr >= 6 and bookName()
+  ui.text(2, 3, ui.trunc(#addr == 0 and "Press the glyphs of an address" or (name and ("= " .. name) or (#addr .. " glyphs" .. (#addr < 6 and " (6 to 8)" or ""))), w - 2), name and theme.ok or theme.dim, theme.bg)
+
+  -- the glyphs, in columns
+  local top, bottom = 5, h - 2
+  local rows = bottom - top + 1
+  local cols = math.max(1, math.ceil(#GLYPHS / rows))
+  local cw = math.floor((w - 1) / cols)
+  local per = math.ceil(#GLYPHS / cols)
+  for i, g in ipairs(GLYPHS) do
+    local c, r = math.floor((i - 1) / per), (i - 1) % per
+    local x, y = 2 + c * cw, top + r
+    local taken = used(g)
+    local label = ui.trunc(g, cw - 1)
+    ui.text(x, y, label, taken and theme.dim or theme.text, taken and theme.bg or theme.panel)
+    if not taken then keys_[#keys_ + 1] = { x1 = x, x2 = x + #label - 1, y = y, g = g } end
+  end
+
+  ui.fill(1, h, w, 1, theme.panel)
+  local busy = s.dialing or s.open or s.incoming
+  local items = {
+    { id = "dial", label = "DIAL", bg = (#addr >= 6 and not busy) and theme.err or theme.bg, fg = (#addr >= 6 and not busy) and colors.white or theme.dim },
+    { id = "back", label = "\27", bg = theme.bg, fg = theme.text },
+    { id = "clear", label = "Clear", bg = theme.bg, fg = theme.text },
+    { id = "save", label = "Save", bg = theme.bg, fg = #addr >= 6 and theme.text or theme.dim },
+    { id = "book", label = "Book", bg = theme.bg, fg = theme.text },
+  }
+  if busy then items[#items + 1] = { id = "close", label = s.dialing and "Stop" or "Close", bg = theme.bg, fg = theme.text } end
+  btns = ui.buttonRow(2, h, items, w)
+end
+
+local function act(id)
+  local s = sgc and sgc.state
+  if id == "back" then table.remove(addr)
+  elseif id == "clear" then addr = {}
+  elseif id == "dial" then
+    if #addr < 6 then hollow.notify("An address needs 6 to 8 glyphs", 3); return end
+    if s and (s.dialing or s.open or s.incoming) then hollow.notify("The gate is busy", 3); return end
+    if hollow.security and hollow.security.locked then hollow.notify("Can't dial in a lockdown", 3); return end
+    local copy = {}
+    for i, g in ipairs(addr) do copy[i] = g end
+    sgc.dialSymbols(copy, bookName() or "DHD")
+    hollow.notify("Dialing " .. (bookName() or table.concat(copy, " ")), 3)
+  elseif id == "close" then sgc.send(s and s.dialing and "abort" or "close")
+  elseif id == "save" then
+    if #addr < 6 then return end
+    local n = ui.prompt("Save address", "A name for it in the gate's address book:", "")
+    if n and n ~= "" then
+      local copy = {}
+      for i, g in ipairs(addr) do copy[i] = g end
+      sgc.addAddress(n, copy)
+    end
+  elseif id == "book" then
+    local list = sgc.book or {}
+    if #list == 0 then sgc.fetchBook(); hollow.notify("Getting the address book...", 3); return end
+    local opts = {}
+    for i, e in ipairs(list) do opts[i] = e.name end
+    local i = ui.choose("Fill in", opts)
+    if i and type(list[i].symbols) == "table" then
+      addr = {}
+      for k, g in ipairs(list[i].symbols) do addr[k] = tostring(g) end
+    end
+  end
+end
+
+if sgc and sgc.canBook() and not sgc.book then sgc.fetchBook() end
+draw()
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "hollow_sgc" or e == "hollow_sgc_book" or e == "term_resize" then draw()
+  elseif e == "mouse_click" then
+    local id = ui.hitAny(btns, x, y)
+    if id then act(id)
+    else
+      for _, k in ipairs(keys_) do
+        if y == k.y and x >= k.x1 and x <= k.x2 then
+          if #addr < 8 then addr[#addr + 1] = k.g else hollow.notify("8 glyphs at most", 2) end
+          break
+        end
+      end
+    end
+    draw()
+  elseif e == "key" then
+    if a == keys.backspace then table.remove(addr); draw()
+    elseif a == keys.enter then act("dial"); draw() end
+  end
+end
+]] },
   { path = "hollow/apps/editor.lua", data = [[
 -- HollowOS Editor: pick a file, then edit it with the built-in editor.
 local ui, theme = hollow.ui, hollow.theme
@@ -3638,6 +3781,204 @@ while true do
   elseif e == "mouse_click" then
     local id = ui.hitAny(btns, x, y)
     if id then act(id); draw() end
+  end
+end
+]] },
+  { path = "hollow/apps/gatebook.lua", data = [[
+-- HollowOS Gate Book: every Stargate address, with its glyphs, world and place. Your gate's own
+-- address book, plus the ones your other bases share (HollowOS computers with the same network
+-- code). Tap one to dial it, see its glyphs, star it, or copy another base's address into yours.
+local ui, theme = hollow.ui, hollow.theme
+local sgc = hollow.sgc
+local net = hollow.net
+local rows, btns = {}, {}
+local scroll, filter = 0, "all"
+
+local function shortDim(d)
+  if not d then return nil end
+  return (tostring(d):gsub("^.*:", ""):gsub("_", " "))
+end
+local function key(symbols)
+  if type(symbols) ~= "table" then return "" end
+  local t = {}
+  for i = 1, math.min(6, #symbols) do t[i] = tostring(symbols[i]):lower() end
+  return table.concat(t, ",")
+end
+
+-- { name, symbols, dim, x, z, mine = true | from = "Base label" }
+local function collect()
+  local out, have = {}, {}
+  for _, e in ipairs((sgc and sgc.book) or {}) do
+    out[#out + 1] = { name = e.name, symbols = e.symbols, dim = e.dim, x = e.x, z = e.z, mine = true }
+    have[key(e.symbols)] = true
+  end
+  for _, b in pairs((net and net.gatebooks) or {}) do
+    for _, e in ipairs(b.book or {}) do
+      local k = key(e.symbols)
+      if not have[k] then
+        have[k] = true
+        out[#out + 1] = { name = e.name, symbols = e.symbols, dim = e.dim, x = e.x, z = e.z, from = b.label }
+      end
+    end
+  end
+  table.sort(out, function(a, b)
+    local fa, fb = sgc and sgc.isFav(a.name), sgc and sgc.isFav(b.name)
+    if fa ~= fb then return fa end
+    return a.name:lower() < b.name:lower()
+  end)
+  local shown = {}
+  for _, e in ipairs(out) do
+    if filter == "all" or (filter == "mine" and e.mine) or (filter == "shared" and e.from) then shown[#shown + 1] = e end
+  end
+  return shown, out
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  rows, btns = {}, {}
+  local list, all = collect()
+  ui.header("Gate Book", #all > 0 and (#all .. " addresses") or nil)
+  if not sgc or not sgc.state then
+    ui.text(2, 3, "Not connected to the gate.", theme.err, theme.bg)
+  elseif not sgc.canBook() then
+    for i, l in ipairs(ui.wrap("The Gate Book needs the SGC dialing computer: a Dial Server only sends names.", w - 3)) do ui.text(2, 2 + i, l, theme.dim, theme.bg) end
+  elseif sgc.bookOld then
+    for i, l in ipairs(ui.wrap("Your dialing computer's SGC program is too old to send its address book. Update it (run its installer again).", w - 3)) do ui.text(2, 2 + i, l, theme.dim, theme.bg) end
+  elseif #list == 0 then
+    ui.text(2, 3, sgc.book and "No addresses here." or "Getting the address book...", theme.dim, theme.bg)
+  end
+  local per = h - 3
+  scroll = math.max(0, math.min(scroll, math.max(0, #list - per)))
+  for i = 1, per do
+    local e = list[i + scroll]
+    if not e then break end
+    local y = 2 + i
+    local fav = sgc and sgc.isFav(e.name)
+    local right = e.from and ("from " .. e.from) or (shortDim(e.dim) or "")
+    ui.text(2, y, fav and "*" or " ", colors.yellow, theme.bg)
+    ui.text(4, y, ui.trunc(e.name, w - #right - 6), e.from and colors.lightBlue or theme.text, theme.bg)
+    ui.text(w - #right, y, right, theme.dim, theme.bg)
+    rows[#rows + 1] = { y = y, e = e }
+  end
+  ui.fill(1, h, w, 1, theme.panel)
+  local function tab(id, label) return { id = id, label = label, bg = filter == id and theme.accent or theme.bg, fg = filter == id and theme.onAccent or theme.text } end
+  btns = ui.buttonRow(2, h, { tab("all", "All"), tab("mine", "This gate"), tab("shared", "Other bases"), { id = "refresh", label = "Refresh", bg = theme.bg, fg = theme.text } }, w)
+end
+
+local function open(e)
+  local glyphs = type(e.symbols) == "table" and table.concat(e.symbols, ", ") or "?"
+  local opts, acts = {}, {}
+  opts[#opts + 1] = "Dial " .. e.name; acts[#acts + 1] = "dial"
+  if e.from then opts[#opts + 1] = "Add to this gate's book"; acts[#acts + 1] = "add" end
+  if e.mine then opts[#opts + 1] = (sgc.isFav(e.name) and "Unstar" or "Star (keep at the top)"); acts[#acts + 1] = "fav" end
+  opts[#opts + 1] = "Glyphs: " .. glyphs; acts[#acts + 1] = "glyphs"
+  local where = shortDim(e.dim)
+  if where then
+    opts[#opts + 1] = "In " .. where .. (e.x and (" at X " .. e.x .. ", Z " .. e.z) or ""); acts[#acts + 1] = "none"
+  end
+  local i = ui.choose(e.name, opts)
+  if not i then return end
+  local a = acts[i]
+  if a == "dial" then
+    local s = sgc.state
+    if s and (s.dialing or s.open or s.incoming) then ui.alert("The gate is busy", "Close the wormhole first."); return end
+    if hollow.security and hollow.security.locked then ui.alert("Lockdown", "Can't dial in a lockdown."); return end
+    if e.mine then sgc.send("dial", e.name) else sgc.dialSymbols(e.symbols, e.name) end
+    hollow.notify("Dialing " .. e.name, 3)
+  elseif a == "add" then sgc.addAddress(e.name, e.symbols)
+  elseif a == "fav" then sgc.toggleFav(e.name)
+  elseif a == "glyphs" then ui.alert(e.name, glyphs .. "\n\n(then the point of origin)")
+  end
+end
+
+if sgc and sgc.canBook() then sgc.fetchBook() end
+draw()
+while true do
+  local ev, a, x, y = os.pullEvent()
+  if ev == "hollow_sgc_book" or ev == "hollow_gatebooks" or ev == "term_resize" then draw()
+  elseif ev == "mouse_scroll" then scroll = math.max(0, scroll + a); draw()
+  elseif ev == "mouse_click" then
+    local id = ui.hitAny(btns, x, y)
+    if id == "refresh" then if sgc and sgc.canBook() then sgc.fetchBook() end
+    elseif id then filter, scroll = id, 0
+    else
+      for _, r in ipairs(rows) do if r.y == y then open(r.e); break end end
+    end
+    draw()
+  end
+end
+]] },
+  { path = "hollow/apps/gatemap.lua", data = [[
+-- HollowOS Gate Network: a map of every gate in the address book around yours. Starred gates are
+-- yellow, gates in your own world cyan; the one being dialled or connected glows red. Tap a gate
+-- to dial it.
+local ui, theme = hollow.ui, hollow.theme
+local sgc = hollow.sgc
+local gm = dofile(hollow.root .. "/lib/gatemap.lua")(hollow)
+local taps, btns = {}, {}
+local tick = false
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  btns = {}
+  local n = #gm.entries()
+  ui.header("Gate Network", n > 0 and (n .. " gates") or nil)
+  if not sgc or not sgc.state then
+    ui.text(2, 3, "Not connected to the gate.", theme.err, theme.bg)
+    taps = {}
+    return
+  end
+  taps = gm.draw(1, 2, w, h - 2, tick)
+  ui.fill(1, h, w, 1, theme.panel)
+  local key = "\7 starred  \7 your world  \7 live"
+  if w >= #key + 12 then
+    ui.text(w - #key, h, "\7", colors.yellow, theme.panel); ui.text(w - #key + 2, h, "starred", theme.dim, theme.panel)
+    ui.text(w - #key + 11, h, "\7", colors.cyan, theme.panel); ui.text(w - #key + 13, h, "your world", theme.dim, theme.panel)
+    ui.text(w - 5, h, "\7", theme.err, theme.panel); ui.text(w - 3, h, "live", theme.dim, theme.panel)
+  end
+  local s = sgc.state
+  if s.dialing or s.open then
+    btns = ui.buttonRow(2, h, { { id = "close", label = s.dialing and "Stop" or "Close gate", bg = theme.err, fg = colors.white } }, w)
+  end
+end
+
+local function open(e)
+  local opts = { "Dial " .. e.name }
+  local glyphs = type(e.symbols) == "table" and table.concat(e.symbols, ", ") or nil
+  if glyphs then opts[#opts + 1] = "Glyphs: " .. glyphs end
+  if e.dim then opts[#opts + 1] = "In " .. gm.shortDim(e.dim) .. (e.x and (" at X " .. e.x .. ", Z " .. e.z) or "") end
+  local i = ui.choose(e.name, opts)
+  if i == 1 then
+    local s = sgc.state
+    if s.dialing or s.open or s.incoming then ui.alert("The gate is busy", "Close the wormhole first."); return end
+    if hollow.security and hollow.security.locked then ui.alert("Lockdown", "Can't dial in a lockdown."); return end
+    sgc.send("dial", e.name)
+    hollow.notify("Dialing " .. e.name, 3)
+  end
+end
+
+if sgc and sgc.canBook() and not sgc.book then sgc.fetchBook() end
+draw()
+local timer = os.startTimer(0.5)
+while true do
+  local ev, a, x, y = os.pullEvent()
+  if ev == "hollow_sgc" or ev == "hollow_sgc_book" or ev == "term_resize" then draw()
+  elseif ev == "timer" and a == timer then
+    tick = not tick
+    local s = sgc and sgc.state
+    if s and (s.dialing or s.open or s.incoming) then draw() end
+    timer = os.startTimer(0.5)
+  elseif ev == "mouse_click" then
+    local id = ui.hitAny(btns, x, y)
+    if id == "close" then sgc.send(sgc.state.dialing and "abort" or "close")
+    else
+      for _, t in ipairs(taps) do
+        if y == t.y and x >= t.x1 and x <= t.x2 then open(t.entry); break end
+      end
+    end
+    draw()
   end
 end
 ]] },
@@ -8816,6 +9157,20 @@ return M
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.44.0",
+    summary = "Stargate extras: a DHD to dial glyph by glyph, a Gate Book shared between your bases, and a Gate Network map.",
+    added = {
+      { "DHD", "Press 6 to 8 glyphs and DIAL; the point of origin is added for you. An address that's in the book shows its name as you type. Save adds it to the gate's address book." },
+      { "Gate Book", "Every address in your gate's book with its glyphs, world and place. Your other bases' books are shared over the network: dial their addresses straight away, or add them to your gate's book." },
+      { "Gate Network", "A map of every gate around yours: starred ones yellow, ones in your world cyan, and the live connection glowing red. Tap a gate to dial it. Also a Gate network map monitor board." },
+    },
+    changed = {
+      { "Gate errors", "When the dialing computer turns a command down (a bad address, one already in the book), HollowOS says why instead of showing the gate as disconnected." },
+      { "SGC program", "These need the updated SGC dialing program (run its installer again): it now takes dialing by glyphs, sends its address book, and takes new addresses." },
+    },
+    removed = {},
+  },
+  {
     version = "1.43.0",
     summary = "More Mekanism: Boilers, SPS and Digital Miner apps.",
     added = {
@@ -9644,6 +9999,130 @@ function D.totals()
 end
 
 return D
+]] },
+  { path = "hollow/lib/gatemap.lua", data = [[
+-- HollowOS: draws the Stargate network as a map. Your gate in the middle, every address in the
+-- book around it, a dotted line to each; the gate being dialled or connected glows red.
+-- Used as dofile(".../gatemap.lua")(hollow).draw(x, y, w, h, tick) -> taps { {x1, x2, y, entry} }
+return function(hollow)
+  local ui, theme = hollow.ui, hollow.theme
+  local M = {}
+
+  local function line(x0, y0, x1, y1, fg, bg)
+    local dx, dy = math.abs(x1 - x0), -math.abs(y1 - y0)
+    local sx, sy = x0 < x1 and 1 or -1, y0 < y1 and 1 or -1
+    local err = dx + dy
+    local n = 0
+    while true do
+      if n % 2 == 0 then
+        term.setCursorPos(x0, y0)
+        term.setTextColour(fg); term.setBackgroundColour(bg)
+        term.write("\183")
+      end
+      n = n + 1
+      if x0 == x1 and y0 == y1 then break end
+      local e2 = 2 * err
+      if e2 >= dy then err = err + dy; x0 = x0 + sx end
+      if e2 <= dx then err = err + dx; y0 = y0 + sy end
+    end
+  end
+
+  local function shortDim(d)
+    if not d then return nil end
+    d = tostring(d):gsub("^.*:", ""):gsub("_", " ")
+    return d
+  end
+  M.shortDim = shortDim
+
+  -- the gate being dialled or connected to, by name
+  function M.active()
+    local sgc = hollow.sgc
+    local s = sgc and sgc.state
+    if not s then return nil end
+    if s.dialing then return s.dialing, "dialing" end
+    if s.open and sgc.lastTarget then return sgc.lastTarget, "open" end
+    return nil
+  end
+
+  -- The entries to show: the gate's own book (or, without one, the names it sends)
+  function M.entries()
+    local sgc = hollow.sgc
+    if not sgc then return {} end
+    if sgc.book then return sgc.book end
+    local out = {}
+    for _, n in ipairs((sgc.state and sgc.state.names) or {}) do out[#out + 1] = { name = n } end
+    return out
+  end
+
+  function M.draw(x0, y0, w, h, tick, maxNodes)
+    local taps = {}
+    local list = M.entries()
+    local sgc = hollow.sgc
+    local home = sgc and sgc.home
+    local s = sgc and sgc.state
+    ui.fill(x0, y0, w, h, theme.bg)
+    if #list == 0 then
+      ui.center(y0 + math.floor(h / 2), "No addresses yet", theme.dim, theme.bg)
+      return taps
+    end
+    -- favourites first, then the rest, as many as fit
+    local fav, rest = {}, {}
+    for _, e in ipairs(list) do
+      if sgc.isFav and sgc.isFav(e.name) then fav[#fav + 1] = e else rest[#rest + 1] = e end
+    end
+    local nodes = {}
+    for _, e in ipairs(fav) do nodes[#nodes + 1] = e end
+    for _, e in ipairs(rest) do nodes[#nodes + 1] = e end
+    local cap = maxNodes or math.max(4, math.min(24, math.floor((w + h) / 3)))
+    local hidden = math.max(0, #nodes - cap)
+    while #nodes > cap do table.remove(nodes) end
+
+    local cx, cy = x0 + math.floor(w / 2), y0 + math.floor(h / 2)
+    local rx, ry = math.max(4, math.floor(w / 2) - 10), math.max(2, math.floor(h / 2) - 1)
+    local act, how = M.active()
+    local pos = {}
+    for i, e in ipairs(nodes) do
+      local a = (i - 1) / #nodes * math.pi * 2 - math.pi / 2
+      pos[i] = { x = cx + math.floor(math.cos(a) * rx + 0.5), y = cy + math.floor(math.sin(a) * ry + 0.5) }
+    end
+    -- lines first, so the names sit on top
+    for i, e in ipairs(nodes) do
+      local live = act and e.name == act
+      local col = live and (tick and theme.err or colors.orange) or theme.dim
+      if live or w >= 30 then line(cx, cy, pos[i].x, pos[i].y, col, theme.bg) end
+    end
+    -- the gates
+    for i, e in ipairs(nodes) do
+      local p = pos[i]
+      local live = act and e.name == act
+      local sameWorld = home and home.dim and e.dim == home.dim
+      local fg = live and colors.white or ((sgc.isFav and sgc.isFav(e.name)) and colors.yellow or (sameWorld and colors.cyan or theme.text))
+      local bg = live and (tick and theme.err or colors.orange) or theme.bg
+      local label = e.name
+      local room = p.x >= cx and (x0 + w - p.x - 1) or (p.x - x0 - 1)
+      label = ui.trunc(label, math.max(3, math.min(14, room)))
+      ui.text(p.x, p.y, "\7", live and colors.white or fg, bg)
+      local lx = p.x >= cx and p.x + 2 or p.x - #label - 1
+      lx = math.max(x0, math.min(x0 + w - #label, lx))
+      ui.text(lx, p.y, label, fg, bg)
+      taps[#taps + 1] = { x1 = math.min(lx, p.x), x2 = math.max(lx + #label - 1, p.x), y = p.y, entry = e }
+    end
+    -- home
+    local homeLabel = " " .. ((home and home.name) or "HOME") .. " "
+    local inc = s and s.incoming
+    ui.text(cx - math.floor(#homeLabel / 2), cy, homeLabel, colors.white, inc and (tick and theme.err or theme.bg) or theme.accent)
+    if hidden > 0 then ui.text(x0, y0 + h - 1, "+" .. hidden .. " more", theme.dim, theme.bg) end
+    if act and h >= 6 then
+      local t = (how == "dialing" and "DIALING " or "CONNECTED TO ") .. act:upper()
+      ui.text(x0 + w - #t, y0, t, theme.err, theme.bg)
+    elseif inc and h >= 6 then
+      ui.text(x0 + w - 18, y0, "INCOMING WORMHOLE", theme.err, theme.bg)
+    end
+    return taps
+  end
+
+  return M
+end
 ]] },
   { path = "hollow/lib/html.lua", data = [[
 -- HollowOS HTML renderer: turns a web page into lines of coloured text with clickable links.
@@ -15896,6 +16375,7 @@ local BOARDS = {
   { id = "fission",  label = "Fission reactor",  minW = 26, minH = 13 },
   { id = "reactors", label = "Reactors & turbines", minW = 26, minH = 8 },
   { id = "trains",   label = "Train departures", minW = 26, minH = 8 },
+  { id = "gatemap",  label = "Gate network map", minW = 30, minH = 10 },
   { id = "kinetics", label = "Create kinetics",  minW = 26, minH = 8 },
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
@@ -16607,6 +17087,18 @@ local function drawKinetics(w, h)
   end
 end
 
+-- The Stargate network as a map
+local gateMap = nil
+local function drawGateMap(w, h)
+  gateMap = gateMap or dofile(hollow.root .. "/lib/gatemap.lua")(hollow)
+  title(w, "GATE NETWORK", clock())
+  if not hollow.sgc or not hollow.sgc.state then
+    bigRow(3, w, "NO GATE LINK", theme.text, theme.panel)
+    return
+  end
+  gateMap.draw(1, 2, w, h - 1, tick)
+end
+
 local maprender = dofile(hollow.root .. "/lib/maprender.lua")
 
 local function drawMap(w, h)
@@ -17263,7 +17755,7 @@ local function drawOverview(w, h, scr)
   end
 end
 
-local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, fission = drawFission, reactors = drawReactors, trains = drawTrains, kinetics = drawKinetics, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, fission = drawFission, reactors = drawReactors, trains = drawTrains, kinetics = drawKinetics, gatemap = drawGateMap, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 
@@ -17822,6 +18314,12 @@ function net.message(to, text, toLabel)
   return m
 end
 
+-- Stargate address books, shared between your bases: [computer id] = { label, book, at }
+net.gatebooks = {}
+function net.shareBook(book, home)
+  return send(nil, { type = "gatebook", book = book, home = home, label = label() })
+end
+
 -- An announcement for every HollowOS computer on the network
 function net.announce(text) return send(nil, { type = "announce", text = text, label = label() }) end
 
@@ -17890,6 +18388,9 @@ local function onMessage(id, m)
       if m.args.accent then hollow.setAccent(m.args.accent) end
       if m.args.scheme then hollow.setScheme(m.args.scheme) end
     end
+  elseif m.type == "gatebook" and type(m.book) == "table" then
+    net.gatebooks[id] = { label = tostring(m.label or ("Computer #" .. id)), book = m.book, home = m.home, at = os.clock() }
+    os.queueEvent("hollow_gatebooks")
   elseif m.type == "announce" and type(m.text) == "string" then
     if hollow.announce and not hollow.config.noRemoteAnnounce then hollow.announce(m.text:sub(1, 200), { remote = true, from = m.label }) end
   elseif m.type == "msg" and type(m.text) == "string" then
@@ -18639,10 +19140,26 @@ local function fail(msg)
 end
 
 -- Apps call this. cmd: "dial" (with name), "iris", "close", "abort", "status".
-function link.send(cmd, name)
-  queue[#queue + 1] = { cmd = cmd, name = name, tries = 0 }
+-- extra: more fields for the message (symbols, label)
+function link.send(cmd, name, extra)
+  queue[#queue + 1] = { cmd = cmd, name = name, extra = extra, tries = 0 }
   os.queueEvent("hollow_sgc_wake")
 end
+
+-- The Milky Way glyphs, in the order HollowOS's DHD shows them (the point of origin is added by
+-- the dialing computer)
+link.GLYPHS = {
+  "Andromeda", "Aquarius", "Aries", "Auriga", "Bootes", "Cancer", "Canis Minor", "Capricornus", "Centaurus",
+  "Cetus", "Corona Australis", "Crater", "Equuleus", "Eridanus", "Gemini", "Hydra", "Leo", "Leo Minor", "Libra",
+  "Lynx", "Microscopium", "Monoceros", "Norma", "Orion", "Pegasus", "Perseus", "Pisces", "Piscis Austrinus",
+  "Sagittarius", "Scorpius", "Sculptor", "Scutum", "Serpens Caput", "Sextans", "Taurus", "Triangulum", "Virgo",
+}
+
+-- Needs the SGC dialing computer (not a Dial Server), updated to know these commands.
+function link.canBook() return link.kind == "sgc" end
+function link.dialSymbols(symbols, label) link.send("dial", nil, { symbols = symbols, label = label }) end
+function link.addAddress(name, symbols) link.send("add", name, { symbols = symbols }) end
+function link.fetchBook() link.send("book") end
 
 function link.connected() return link.state ~= nil and link.err == nil end
 
@@ -18683,6 +19200,7 @@ local function request(allowLookup)
     item = { cmd = "list" } -- dialserver has no names in its status: ask for the list now and then
   end
   local msg = { cmd = item.cmd, name = item.name }
+  for k, v in pairs(item.extra or {}) do msg[k] = v end
   if link.kind == "dialserver" then msg.pin = cfg.sgcCode else msg.code = cfg.sgcCode end
   rednet.send(link.server, msg, KINDS[link.kind].protocol)
   link.stats.sent = link.stats.sent + 1
@@ -18747,6 +19265,11 @@ end
 local function accept(newState)
   local before = link.state
   pcall(trackHistory, before, newState)
+  -- the gate we dialled, kept while its wormhole is open (for the Gate Network map)
+  if type(newState) == "table" then
+    if newState.dialing then link.lastTarget = newState.dialing
+    elseif not newState.open then link.lastTarget = nil end
+  end
   link.state = newState
   link.err = nil
   changed()
@@ -18791,7 +19314,25 @@ local function onReply(b, late)
       else hollow.notify("Gate: " .. tostring(b.err), 4) end
     end
   else
-    if b.ok then accept(b.state)
+    if cmd == "book" then
+      if b.ok and type(b.book) == "table" then
+        link.book, link.bookAt, link.bookOld, link.bookAsked = b.book, os.clock(), nil, nil
+        link.home = { symbols = b.home, name = b.homeName, dim = b.homeDim, x = b.homeX, z = b.homeZ }
+        if hollow.net and hollow.net.shareBook then pcall(hollow.net.shareBook, b.book, link.home) end
+      elseif b.ok then
+        link.bookOld = true -- an older SGC program that doesn't send its book
+      end
+      os.queueEvent("hollow_sgc_book")
+    end
+    if cmd == "add" and b.ok then
+      hollow.notify("Added to the gate's address book", 3)
+      link.send("book")
+    end
+    if not b.ok and b.err ~= "WRONG CODE" and b.err ~= "REMOTE OFF ON THIS COMPUTER" and cmd ~= "status" then
+      -- a command it turned down (a bad address, one that's already in the book): say so, the link is fine
+      hollow.notify("Gate: " .. tostring(b.err):lower(), 5)
+      if b.state then accept(b.state) end
+    elseif b.ok then accept(b.state)
     else
       fail(b.err == "WRONG CODE" and "Wrong remote code"
         or b.err == "REMOTE OFF ON THIS COMPUTER" and "Remote is off on the dialing computer (press K on it)"
@@ -18830,6 +19371,14 @@ pollTimer = os.startTimer(0)
 while true do
   local e, a, b, c = os.pullEvent()
   if e == "timer" and a == pollTimer then
+    -- the address book, now and then (for the Gate Book, the map, and your other bases)
+    if link.kind == "sgc" and link.state and not link.bookOld and (not link.bookAt or os.clock() - link.bookAt > 300)
+        and not link.bookAsked then
+      link.bookAsked = os.clock()
+      link.fetchBook()
+    elseif link.bookAsked and os.clock() - link.bookAsked > 60 then
+      link.bookAsked = nil
+    end
     request(true)
     pollTimer = os.startTimer(POLL)
   elseif e == "hollow_sgc_wake" then

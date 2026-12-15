@@ -104,6 +104,9 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Colony | Your MineColonies colony: happiness, citizens, huts, work orders and requests, with requests filled from Refined Storage. **Send all** sends everything in stock and asks the network to craft the rest (also on the Colony monitor board). |
 | Map | A live top-down map: players (with a Player Detector), waypoints and other HollowOS computers, with distances and directions. |
 | Stargate | Remote control for your Stargate Command dialing computer (`sgc.lua`): gate status, iris, power, address book, Dial, Iris, Close, Stop, and a **Log** of recent gate activity. Star addresses with **\*** (or F) to keep them at the top, on the Stargate board and the pocket remote too. |
+| DHD | Dial the Stargate glyph by glyph, like a Dial Home Device, and save new addresses to the gate's address book. |
+| Gate Book | Every address with its glyphs, world and place: your gate's book plus the ones your other bases share. Dial, star, or copy another base's address into yours. |
+| Gate Network | A map of every gate around yours, with the live connection glowing. Tap a gate to dial it. |
 | Security | Base lockdown over redstone: sensors, lockdown outputs, auto-lock on incoming wormholes, siren, and a log. |
 | Storage | Your Refined Storage (RS Bridge) or Applied Energistics 2 (ME Bridge) network: search, export, craft, and a watch list with low-stock alerts. Watched items can **auto-craft** back up to their minimum. |
 | Fusion | Your Mekanism Fusion Reactor: status, output, plasma and casing temperature, fuel and coolant, injection rate, SCRAM, and auto-SCRAM safety. |
@@ -488,6 +491,22 @@ Replies only go to the player who asked, and anyone else's commands are ignored 
 | `!find <item>` | how many are in storage |
 | `!announce <words>` | an announcement to the whole base |
 | `!alerts on` / `off` | red alerts sent to you in chat (on for the owner by default) |
+
+## Stargate extras: DHD, Gate Book and Gate Network
+
+These need the **SGC dialing computer** (the Darkmoon Hollow SGC program, updated: run its
+installer again), linked in the Stargate app. A Dial Server only dials addresses by name.
+
+- **DHD**: press 6, 7 or 8 glyphs (the point of origin is added for you) and **DIAL**. If the
+  address is in the book, its name shows as you type. **Save** adds it to the gate's address book,
+  **Book** fills one in, and the arrow takes back the last glyph.
+- **Gate Book**: the gate's whole address book with each address's glyphs, world and place.
+  HollowOS computers with the same network code share their gates' books, so addresses from your
+  other bases show too (in blue, "from ..."): dial them straight away, or **Add to this gate's
+  book**. Star an address to keep it at the top.
+- **Gate Network**: your gate in the middle and every address around it; starred gates are
+  yellow, gates in your own world cyan, and the one being dialled or connected glows red. Tap one
+  to dial it. Also a **Gate network map** monitor board.
 
 ## Create: trains and kinetics
 
