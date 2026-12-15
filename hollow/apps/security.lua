@@ -109,8 +109,11 @@ local function drawList(w, h, list, describe)
     local bg = isSel and theme.accent or ((i % 2 == 0) and theme.bg or theme.panel)
     local fg = isSel and theme.onAccent or theme.text
     ui.fill(1, y, w, 1, bg)
-    ui.text(2, y, ui.trunc(item.name, math.floor(w / 2) - 2), fg, bg)
-    local d = describe(item, i)
+    -- the wiring on the right (shortened if it has to be), the name in what's left
+    local wire, flags = describe(item, i)
+    flags = flags or ""
+    local d = ui.trunc(wire, math.max(6, math.floor(w * 0.55) - #flags)) .. flags
+    ui.text(2, y, ui.trunc(item.name, math.max(4, w - #d - 4)), fg, bg)
     ui.text(w - #d, y, d, isSel and fg or theme.dim, bg)
     rows[i] = { x = 1, y = y, w = w, h = 1 }
   end
@@ -122,7 +125,7 @@ local function drawSensors(w, h)
     for i, l in ipairs(lines) do ui.text(2, 3 + i, l, theme.dim, theme.bg) end
   end
   drawList(w, h, sc().sensors, function(s, i)
-    return sec.label(s) .. (s.autolock and "  locks" or "") .. (sec.active[i] and "  ON " or "     ")
+    return sec.label(s), (s.autolock and "  locks" or "") .. (sec.active[i] and "  ON " or "     ")
   end)
   ui.fill(1, h, w, 1, theme.panel)
   local items = { { id = "add", label = "Add" } }
@@ -139,7 +142,7 @@ local function drawOutputs(w, h)
     for i, l in ipairs(lines) do ui.text(2, 3 + i, l, theme.dim, theme.bg) end
   end
   drawList(w, h, sc().outputs, function(o)
-    return sec.label(o) .. (o.mode == "off" and "  off in lockdown" or "  on in lockdown")
+    return sec.label(o), (o.mode == "off" and "  off in lockdown" or "  on in lockdown")
   end)
   ui.fill(1, h, w, 1, theme.panel)
   local items = { { id = "add", label = "Add" } }
@@ -202,11 +205,7 @@ end
 local function draw()
   local w, h = term.getSize()
   ui.clear(theme.bg)
-  ui.header("Security", sec.locked and "LOCKDOWN" or "secure")
-  if sec.locked then
-    local t = "LOCKDOWN"
-    ui.text(w - #t, 1, t, theme.err, theme.panel)
-  end
+  ui.header("Security", sec.locked and "LOCKDOWN" or "secure", sec.locked and theme.err or nil)
   drawTabs(w)
   btns, rows = {}, {}
   if page == "status" then drawStatus(w, h)

@@ -96,6 +96,43 @@ if not cfg.demo.welcomed then
   hollow.notify("Welcome to the HollowOS Demo. The Stargate, storage, power, radar, colony and cameras here are pretend, so you can try everything.", 12)
 end
 
+-- Security: pretend sensors and outputs, set up once ---------------------------------------------
+local SENSORS = {
+  { name = "Front door keypad", source = "redstone_relay_0", side = "front", autolock = false },
+  { name = "Corridor motion sensor", source = "redstone_relay_0", side = "left", autolock = false },
+  { name = "Gate room laser", source = "redstone_relay_0", side = "right", autolock = true },
+  { name = "Vault laser grid", source = "redstone_relay_1", side = "top", autolock = true },
+  { name = "Vault door retinal scanner", source = "redstone_relay_1", side = "front", autolock = false },
+}
+local OUTPUTS = {
+  { name = "Alarm lights", source = "redstone_relay_0", side = "top", mode = "on" },
+  { name = "Blast doors", source = "redstone_relay_0", side = "bottom", mode = "on" },
+  { name = "Front door", source = "redstone_relay_0", side = "back", mode = "off" },
+  { name = "Vault seal", source = "redstone_relay_1", side = "bottom", mode = "on" },
+}
+cfg.security = cfg.security or {}
+if not cfg.demo.security then
+  cfg.demo.security = true
+  local sc = cfg.security
+  sc.sensors, sc.outputs = sc.sensors or {}, sc.outputs or {}
+  for _, s in ipairs(SENSORS) do sc.sensors[#sc.sensors + 1] = s end
+  for _, o in ipairs(OUTPUTS) do sc.outputs[#sc.outputs + 1] = o end
+  -- a demo lockdown from an incoming wormhole ends when the wormhole closes
+  sc.autoUnlockClosed = true
+  hollow.saveConfig()
+  if hollow.security and hollow.security.reload then pcall(hollow.security.reload) end
+end
+
+-- Sensors go off now and then: mostly people coming and going, sometimes an intruder that locks
+-- the base down. A demo lockdown lifts itself after a minute if nobody lifts it first.
+local ROUTINE = { { "redstone_relay_0", "front" }, { "redstone_relay_0", "left" }, { "redstone_relay_1", "front" } }
+local INTRUDER = {
+  { "redstone_relay_1", "top", "Vault laser grid" }, { "redstone_relay_0", "right", "Gate room laser" },
+}
+local LIFT_AFTER = 60
+local liftAt = nil
+local function trip(name, side, seconds) if demo.trip then demo.trip(name, side, seconds) end end
+
 -- Someone walks past a camera now and then --------------------------------------------------------
 local WHO = {
   { "Front gate", "player", "Alex", 14 }, { "Front gate", "hostile", "Zombie", 22 }, { "Vault", "player", "Steve", 4 },
@@ -104,6 +141,9 @@ local WHO = {
 local CAMS = { ["Front gate"] = "hollow_camera_0", ["Gate room"] = "hollow_camera_1", ["Vault"] = "hollow_camera_2" }
 local i = 0
 local timer = os.startTimer(100)
+local sensorTimer = os.startTimer(45)
+local lockTimer = os.startTimer(240 + math.random(0, 180))
+local liftTimer = os.startTimer(5)
 while true do
   local e, a = os.pullEvent()
   if e == "timer" and a == timer then
@@ -111,5 +151,26 @@ while true do
     local w = WHO[i]
     os.queueEvent("camera_motion", CAMS[w[1]], w[1], w[2], w[3], w[4])
     timer = os.startTimer(110 + math.random(0, 60))
+  elseif e == "timer" and a == sensorTimer then
+    local r = ROUTINE[math.random(1, #ROUTINE)]
+    trip(r[1], r[2], 3)
+    sensorTimer = os.startTimer(60 + math.random(0, 60))
+  elseif (e == "timer" and a == lockTimer) or e == "hollow_demo_lockdown" then
+    -- a random lockdown: an intruder sets off a laser (it locks down by itself, as set up above).
+    -- (os.queueEvent("hollow_demo_lockdown") starts one straight away, for testing.)
+    local sec = hollow.security
+    if sec and not sec.locked then
+      local r = INTRUDER[math.random(1, #INTRUDER)]
+      trip(r[1], r[2], 4)
+      liftAt = os.clock() + LIFT_AFTER
+    end
+    if e == "timer" then lockTimer = os.startTimer(360 + math.random(0, 300)) end
+  elseif e == "timer" and a == liftTimer then
+    local sec = hollow.security
+    if liftAt and os.clock() >= liftAt then
+      liftAt = nil
+      if sec and sec.locked then pcall(sec.unlock, "demo: all clear") end
+    end
+    liftTimer = os.startTimer(5)
   end
 end

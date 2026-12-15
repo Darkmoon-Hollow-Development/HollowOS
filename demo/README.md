@@ -29,6 +29,7 @@ It updates itself from this repo after that. To run the real HollowOS instead, i
 | **Colony** | Moonhaven: nine citizens with jobs, buildings, work orders and requests. |
 | **Cameras** | Front gate, Gate room and Vault. They turn and zoom, and someone walks past every couple of minutes. |
 | **Map** | An island around the base, with players walking about. |
+| **Security** | Five sensors (keypad, motion sensor, lasers, retinal scanner) and four outputs on Redstone Relays. People set off sensors every minute or two, and every 6 to 11 minutes an intruder trips a laser and the base locks down. A demo lockdown lifts itself after a minute. |
 | **Weather** | An environment detector, for the World app. |
 
 Nothing pretend touches the world: the demo only changes numbers in `hollow/demo/devices.lua`.

@@ -1,16 +1,16 @@
--- HollowOS 1.37.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.37.1 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.37.0"
+local VERSION = "1.37.1"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.37.0"
+local VERSION = "1.37.1"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -2760,11 +2760,8 @@ local function draw()
     for i, l in ipairs(help) do ui.text(2, 4 + i, l, theme.dim, theme.bg) end
     return
   end
-  ui.header(col.name or "Colony", (col.underRaid or col.underAttack) and "UNDER ATTACK" or (col.style or ""))
-  if col.underRaid or col.underAttack then
-    local t = "UNDER ATTACK"
-    ui.text(w - #t, 1, t, theme.err, theme.panel)
-  end
+  local attack = col.underRaid or col.underAttack
+  ui.header(col.name or "Colony", attack and "UNDER ATTACK" or (col.style or ""), attack and theme.err or nil)
   drawTabs(w)
   if page == "overview" then drawOverview(w, h)
   elseif page == "citizens" then drawCitizens(w, h)
@@ -5726,8 +5723,11 @@ local function drawList(w, h, list, describe)
     local bg = isSel and theme.accent or ((i % 2 == 0) and theme.bg or theme.panel)
     local fg = isSel and theme.onAccent or theme.text
     ui.fill(1, y, w, 1, bg)
-    ui.text(2, y, ui.trunc(item.name, math.floor(w / 2) - 2), fg, bg)
-    local d = describe(item, i)
+    -- the wiring on the right (shortened if it has to be), the name in what's left
+    local wire, flags = describe(item, i)
+    flags = flags or ""
+    local d = ui.trunc(wire, math.max(6, math.floor(w * 0.55) - #flags)) .. flags
+    ui.text(2, y, ui.trunc(item.name, math.max(4, w - #d - 4)), fg, bg)
     ui.text(w - #d, y, d, isSel and fg or theme.dim, bg)
     rows[i] = { x = 1, y = y, w = w, h = 1 }
   end
@@ -5739,7 +5739,7 @@ local function drawSensors(w, h)
     for i, l in ipairs(lines) do ui.text(2, 3 + i, l, theme.dim, theme.bg) end
   end
   drawList(w, h, sc().sensors, function(s, i)
-    return sec.label(s) .. (s.autolock and "  locks" or "") .. (sec.active[i] and "  ON " or "     ")
+    return sec.label(s), (s.autolock and "  locks" or "") .. (sec.active[i] and "  ON " or "     ")
   end)
   ui.fill(1, h, w, 1, theme.panel)
   local items = { { id = "add", label = "Add" } }
@@ -5756,7 +5756,7 @@ local function drawOutputs(w, h)
     for i, l in ipairs(lines) do ui.text(2, 3 + i, l, theme.dim, theme.bg) end
   end
   drawList(w, h, sc().outputs, function(o)
-    return sec.label(o) .. (o.mode == "off" and "  off in lockdown" or "  on in lockdown")
+    return sec.label(o), (o.mode == "off" and "  off in lockdown" or "  on in lockdown")
   end)
   ui.fill(1, h, w, 1, theme.panel)
   local items = { { id = "add", label = "Add" } }
@@ -5819,11 +5819,7 @@ end
 local function draw()
   local w, h = term.getSize()
   ui.clear(theme.bg)
-  ui.header("Security", sec.locked and "LOCKDOWN" or "secure")
-  if sec.locked then
-    local t = "LOCKDOWN"
-    ui.text(w - #t, 1, t, theme.err, theme.panel)
-  end
+  ui.header("Security", sec.locked and "LOCKDOWN" or "secure", sec.locked and theme.err or nil)
   drawTabs(w)
   btns, rows = {}, {}
   if page == "status" then drawStatus(w, h)
@@ -7679,6 +7675,16 @@ return M
 -- HollowOS changelog, newest first. Shown in the What's New app, and once after each update.
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
+  {
+    version = "1.37.1",
+    summary = "Security and Colony show their warnings properly in the title bar, and Security's lists keep the important part visible.",
+    added = {},
+    changed = {
+      { "LOCKDOWN in the title bar", "Security's red LOCKDOWN (and Colony's UNDER ATTACK) no longer covers the window's buttons or shows twice." },
+      { "Sensor and output lists", "Long names no longer run into the wiring. When space is short, the wiring is shortened, so 'locks' and 'ON' always show." },
+    },
+    removed = {},
+  },
   {
     version = "1.37.0",
     summary = "Camera Screens: show a camera's real in-game picture, not pixels, on the Hollow Cameras mod's screen blocks, and choose what each screen shows.",
@@ -10532,7 +10538,7 @@ end
 
 -- App header ----------------------------------------------------------------
 
-function ui.header(title, sub)
+function ui.header(title, sub, subFg)
   local w = term.getSize()
   ui.fill(1, 1, w, 1, theme.panel)
   ui.text(1, 1, " ", nil, theme.accent)
@@ -10548,7 +10554,7 @@ function ui.header(title, sub)
     local room = w - (#title + 5) - ctl
     if room > 3 then
       local s = ui.trunc(sub, room)
-      ui.text(w - #s - ctl, 1, s, theme.dim, theme.panel)
+      ui.text(w - #s - ctl, 1, s, subFg or theme.dim, theme.panel)
     end
   end
 end

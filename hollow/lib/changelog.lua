@@ -2,6 +2,16 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.37.1",
+    summary = "Security and Colony show their warnings properly in the title bar, and Security's lists keep the important part visible.",
+    added = {},
+    changed = {
+      { "LOCKDOWN in the title bar", "Security's red LOCKDOWN (and Colony's UNDER ATTACK) no longer covers the window's buttons or shows twice." },
+      { "Sensor and output lists", "Long names no longer run into the wiring. When space is short, the wiring is shortened, so 'locks' and 'ON' always show." },
+    },
+    removed = {},
+  },
+  {
     version = "1.37.0",
     summary = "Camera Screens: show a camera's real in-game picture, not pixels, on the Hollow Cameras mod's screen blocks, and choose what each screen shows.",
     added = {

@@ -333,6 +333,37 @@ camera("hollow_camera_0", "Front gate", "outside")
 camera("hollow_camera_1", "Gate room", "gate")
 camera("hollow_camera_2", "Vault", "vault")
 
+-- Security: Redstone Relays with SecurityCraft-style sensors and outputs ----------------------------
+-- demo.trip(relay, side, seconds) turns a sensor's input on for a while (the Demo service does it).
+local relayIn, relayOut = {}, {}
+local function relay(name)
+  relayIn[name], relayOut[name] = {}, {}
+  local function on(side) local u = relayIn[name][side]; return u ~= nil and now() < u end
+  add(name, { "redstone_relay" }, {
+    getInput = function(side) return on(side) end,
+    getAnalogInput = function(side) return on(side) and 15 or 0 end,
+    getAnalogueInput = function(side) return on(side) and 15 or 0 end,
+    getOutput = function(side) return relayOut[name][side] == true end,
+    setOutput = function(side, v) relayOut[name][side] = v and true or false end,
+    getAnalogOutput = function(side) return relayOut[name][side] and 15 or 0 end,
+    setAnalogOutput = function(side, v) relayOut[name][side] = (tonumber(v) or 0) > 0 end,
+    getBundledInput = function() return 0 end, getBundledOutput = function() return 0 end,
+    setBundledOutput = function() end, testBundledInput = function() return false end,
+  })
+end
+relay("redstone_relay_0")   -- the front of the base
+relay("redstone_relay_1")   -- the vault
+function demo.trip(name, side, seconds)
+  if relayIn[name] then relayIn[name][side] = now() + (seconds or 3) end
+end
+demo.relayOut = relayOut
+
+-- A speaker, so the lockdown siren has something to play on (it makes no sound here)
+add("speaker_0", { "speaker" }, {
+  playNote = function() return true end, playSound = function() return true end,
+  playAudio = function() return true end, stop = function() end,
+})
+
 -- The peripheral API, with the pretend devices added -----------------------------------------------
 local function nameOf(p)
   if type(p) == "table" then local mt = getmetatable(p); return mt and mt.name end

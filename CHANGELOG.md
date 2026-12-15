@@ -6,6 +6,27 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.37.1
+
+### Summary
+
+Security and Colony show their warnings properly in the title bar, and Security's lists keep the important part visible.
+
+### Added
+
+- Nothing.
+
+### Changed
+
+- **LOCKDOWN in the title bar**
+  - Security's red LOCKDOWN (and Colony's UNDER ATTACK) no longer covers the window's buttons or shows twice.
+- **Sensor and output lists**
+  - Long names no longer run into the wiring. When space is short, the wiring is shortened, so 'locks' and 'ON' always show.
+
+### Removed
+
+- Nothing.
+
 ## 1.37.0
 
 ### Summary

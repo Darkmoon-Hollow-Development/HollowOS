@@ -1,6 +1,21 @@
 -- HollowOS Demo's changelog, newest first. Shown in Changes (What's New).
 return {
   {
+    version = "1.1.0",
+    summary = "Pretend security sensors, and random lockdowns: now and then an intruder sets off a laser and the base locks down.",
+    added = {
+      { "Pretend sensors", "Five sensors on two Redstone Relays: Front door keypad, Corridor motion sensor, Gate room laser, Vault laser grid and Vault door retinal scanner. The keypad, motion sensor and scanner go off every minute or two as people come and go." },
+      { "Pretend outputs", "Alarm lights, Blast doors, Front door and Vault seal switch when the base locks down." },
+      { "Random lockdowns", "Every 6 to 11 minutes an intruder trips the Gate room laser or the Vault laser grid, which locks the base down with the siren. A demo lockdown lifts itself after a minute if you don't lift it first." },
+      { "Siren", "A pretend speaker, so lockdowns play the siren (silently)." },
+    },
+    changed = {
+      { "Incoming wormholes", "A lockdown from an incoming wormhole ends when the wormhole closes." },
+      { "HollowOS 1.37.1", "Includes the Security and Colony title bar fixes." },
+    },
+    removed = {},
+  },
+  {
     version = "1.0.0",
     summary = "HollowOS Demo: all of HollowOS, with a pretend Stargate, storage, power, fusion reactor, radar, colony, cameras and land, so every app has something to show without any mods.",
     added = {

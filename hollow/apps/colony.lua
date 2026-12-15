@@ -186,11 +186,8 @@ local function draw()
     for i, l in ipairs(help) do ui.text(2, 4 + i, l, theme.dim, theme.bg) end
     return
   end
-  ui.header(col.name or "Colony", (col.underRaid or col.underAttack) and "UNDER ATTACK" or (col.style or ""))
-  if col.underRaid or col.underAttack then
-    local t = "UNDER ATTACK"
-    ui.text(w - #t, 1, t, theme.err, theme.panel)
-  end
+  local attack = col.underRaid or col.underAttack
+  ui.header(col.name or "Colony", attack and "UNDER ATTACK" or (col.style or ""), attack and theme.err or nil)
   drawTabs(w)
   if page == "overview" then drawOverview(w, h)
   elseif page == "citizens" then drawCitizens(w, h)
