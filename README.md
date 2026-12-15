@@ -419,6 +419,9 @@ The Cameras app shows the security cameras from the Hollow Cameras mod (peripher
 - **From a pocket:** give the base computer and the pocket the same share code (Network), and the
   base's cameras show up in the pocket's Cameras app, with alerts.
 - **Monitors:** choose the **Cameras** board for a wall of camera pictures.
+- **Camera Screens (real pictures):** a ComputerCraft screen can only show coloured characters, so
+  the pictures above are pixelated. The mod's **Camera Screen** block draws a camera's real in-game
+  view. **Screens** (in the grid) or **Screen** (watching a camera) chooses what each screen shows.
 
 ## Radar (Create: Radars)
 
