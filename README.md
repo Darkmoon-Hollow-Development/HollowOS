@@ -110,6 +110,9 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Fission | Your Mekanism Fission Reactor: temperature, damage, coolant, heated coolant, fuel, waste and burn rate, Start and SCRAM, auto-SCRAM safety rules, and a MELTDOWN IMMINENT alarm. |
 | Reactors | Every fusion reactor, fission reactor and Mekanism Industrial Turbine on one screen, with the total power they make and SCRAM all. Tap one to open its own app. |
 | Turbines | Your Mekanism Industrial Turbines, one at a time in detail: power, steam flow, steam tank, energy buffer, build, tips, and what to do with extra steam. |
+| Boilers | Mekanism Thermoelectric Boilers: steam made, temperature, water, steam and coolant tanks, with a warning when the water runs low. |
+| SPS | Mekanism Supercritical Phase Shifters: polonium in, antimatter out, rate, and when the tank is full. |
+| Digital Miner | Mekanism Digital Miners: blocks left, power, area; start, stop, reset, and change the radius, height range and silk touch. |
 | Trains | Create Train Stations: which train is at each station, arriving or on its way, its schedule, arrivals and departures. Send a train somewhere, rename trains and stations. |
 | Kinetics | Create Stressometers, Speedometers and Rotation Speed Controllers: stress against capacity (with an OVERSTRESSED alert), RPM, and setting speeds. |
 | Power | Every battery, energy cell and Mekanism induction matrix the computer can see: totals, charge or drain in FE/t, and time until full or empty. **Graph** shows the last hour: stored % and power in/out. |
@@ -502,6 +505,23 @@ speed, stop it or reverse it. Tap anything to give it a name (like "Mill line").
 
 **Also:** the **Train departures** and **Create kinetics** monitor boards, tiles on the Base
 overview, `!trains` in chat, and Automate triggers for a train arriving and an overstressed network.
+
+## More Mekanism: boilers, SPS and Digital Miners
+
+Each has its own app; with more than one, the arrows (or scrolling) switch between them, and
+tapping the name renames one.
+
+- **Boilers** (connect a Boiler Valve): steam made against the most it can make, temperature,
+  and the water, steam and coolant tanks. It warns when the water is nearly gone (it stops making
+  steam) or the steam tank is full, and says why it isn't boiling. Boilers also appear in
+  **Reactors** with your reactors and turbines.
+- **SPS** (connect an SPS Port): antimatter made a tick, polonium and antimatter tanks, and how
+  long until the antimatter tank is full.
+- **Digital Miner**: blocks left to mine, power, its area; **Start**, **Stop**, **Reset** and
+  **Area** (radius, lowest and highest Y, silk touch: stop it first). You get a pop-up when it
+  finishes.
+- Base overview tiles for miners and the SPS; Automate triggers for a finished miner and a boiler
+  low on water.
 
 ## Reactors and turbines (Mekanism)
 

@@ -35,6 +35,7 @@ end
 local function call(m, ...)
   local ok, v = pcall(peripheral.call, fr.name, m, ...)
   if ok then return v end
+  return nil
 end
 
 local function log(text, kind)

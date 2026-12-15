@@ -87,7 +87,7 @@ local function poll()
   local now = os.clock()
   local players = nil
   for _, r in ipairs(radars) do
-    local function call(m, ...) local ok, v = pcall(peripheral.call, r.name, m, ...); if ok then return v end end
+    local function call(m, ...) local ok, v = pcall(peripheral.call, r.name, m, ...); if ok then return v end; return nil end
     r.range = tonumber(call("getRange")) or 0
     r.pos = call("getPosition")
     if r.bearing then

@@ -2,7 +2,7 @@
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.42.0"
+local VERSION = "1.43.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -417,6 +417,9 @@ local apps = {
   { id = "fission",   name = "Fission",   icon = "Fi", bg = colors.lime,      fg = colors.black },
   { id = "reactors",  name = "Reactors",  icon = "Rx", bg = colors.orange,    fg = colors.black },
   { id = "turbines",  name = "Turbines",  icon = "Tb", bg = colors.lightBlue, fg = colors.black },
+  { id = "boilers",   name = "Boilers",   icon = "Bo", bg = colors.cyan,      fg = colors.black },
+  { id = "sps",       name = "SPS",       icon = "Sp", bg = colors.magenta,   fg = colors.black },
+  { id = "miner",     name = "Digital Miner", icon = "Dm", bg = colors.gray,  fg = colors.white },
   { id = "trains",    name = "Trains",    icon = "Tr", bg = colors.brown,     fg = colors.white },
   { id = "kinetics",  name = "Kinetics",  icon = "Ki", bg = colors.yellow,    fg = colors.black },
   { id = "power",     name = "Power",     icon = "+-", bg = colors.red,       fg = colors.yellow },
@@ -606,6 +609,7 @@ local function main()
       { title = "Fusion", path = svc .. "fusion.lua" },
       { title = "Fission", path = svc .. "fission.lua" },
       { title = "Turbines", path = svc .. "turbines.lua" },
+      { title = "Mekanism", path = svc .. "mekanism.lua" },
       { title = "Create", path = svc .. "create.lua" },
       { title = "Monitor boards", path = svc .. "monitors.lua" },
       { title = "Map", path = svc .. "map.lua" },

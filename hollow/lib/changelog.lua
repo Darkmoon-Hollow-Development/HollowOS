@@ -2,6 +2,23 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.43.0",
+    summary = "More Mekanism: Boilers, SPS and Digital Miner apps.",
+    added = {
+      { "Boilers app", "Thermoelectric Boilers: steam made against the most it can make, temperature, and the water, steam and coolant tanks. Warns when the water is nearly gone or the steam tank is full, and says why it isn't boiling." },
+      { "SPS app", "Supercritical Phase Shifters: antimatter made a tick, the polonium and antimatter tanks, and how long until it's full." },
+      { "Digital Miner app", "Blocks left, power and area. Start, stop and reset it, and change its radius, height range and silk touch. A pop-up when it finishes." },
+      { "Boilers in Reactors", "Reactors shows your boilers with your reactors and turbines." },
+      { "Automate", "Triggers for a Digital Miner finishing and a boiler running low on water." },
+      { "Overview tiles", "Digital Miners and the SPS on the Base overview." },
+    },
+    changed = {
+      { "Missing readings", "If a reactor, turbine, radar or Create part doesn't have one of the readings HollowOS asks for (different mod versions differ), its service carries on without it instead of stopping." },
+      { "Power app", "Boilers, SPS ports and Digital Miners aren't counted as batteries." },
+    },
+    removed = {},
+  },
+  {
     version = "1.42.0",
     summary = "Create: a Trains app for train stations, and a Kinetics app for stress, speeds and speed controllers.",
     added = {

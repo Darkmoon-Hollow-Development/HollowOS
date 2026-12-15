@@ -77,6 +77,22 @@ local function collect()
     end
     out[#out + 1] = c
   end
+  for _, b in ipairs((hollow.mek and hollow.mek.boilers) or {}) do
+    local c = { kind = "boiler", title = b.label, open = "boilers", openArg = b.name, lines = {} }
+    if not b.formed then
+      c.status, c.fg, c.bg = "NOT FORMED", theme.text, theme.panel
+      c.lines[1] = { "Finish building it: the valve can't see a whole boiler", theme.dim }
+    else
+      if b.boil > 0 and b.water < 0.1 then c.status, c.fg, c.bg = "WATER LOW", colors.white, theme.err
+      elseif b.steam > 0.95 then c.status, c.fg, c.bg = "STEAM FULL", colors.white, colors.orange
+      elseif b.boil > 0 then c.status, c.fg, c.bg = "BOILING", colors.black, colors.lightBlue
+      else c.status, c.fg, c.bg = "IDLE", theme.text, theme.panel end
+      c.lines[1] = { short(b.boil) .. " of " .. short(b.maxBoil) .. " mB/t steam   " .. math.floor(b.temp) .. " K", b.boil > 0 and theme.ok or theme.text }
+      c.lines[2] = { "Water " .. pct(b.water) .. "   steam " .. pct(b.steam), b.water < 0.1 and theme.err or theme.dim }
+      c.bar = { b.maxBoil > 0 and b.boil / b.maxBoil or 0, colors.cyan, "boiling" }
+    end
+    out[#out + 1] = c
+  end
   local tb = hollow.turbines
   for _, t in ipairs(tb and tb.list or {}) do
     local c = { kind = "turbine", title = t.label, turbine = t, lines = {} }
@@ -109,7 +125,7 @@ local function draw()
   for _, c in ipairs(list) do total = total + (c.output or 0) end
   ui.header("Reactors", #list > 0 and (short(total) .. " FE/t") or nil)
   if #list == 0 then
-    local text = "No reactors or turbines yet. Connect a Fusion Reactor Logic Adapter, a Fission Reactor Logic Adapter or a Turbine Valve to this computer: touching it, or through wired modems (right-click each modem so it turns red)."
+    local text = "No reactors or turbines yet. Connect a Fusion Reactor Logic Adapter, a Fission Reactor Logic Adapter, a Turbine Valve or a Boiler Valve to this computer: touching it, or through wired modems (right-click each modem so it turns red)."
     for i, l in ipairs(ui.wrap(text, w - 3)) do ui.text(2, 2 + i, l, theme.dim, theme.bg) end
     return
   end
@@ -179,7 +195,7 @@ draw()
 local timer = os.startTimer(0.5)
 while true do
   local e, a, x, y = os.pullEvent()
-  if e == "hollow_fusion" or e == "hollow_fission" or e == "hollow_turbines" or e == "term_resize" then draw()
+  if e == "hollow_fusion" or e == "hollow_fission" or e == "hollow_turbines" or e == "hollow_mek" or e == "term_resize" then draw()
   elseif e == "timer" and a == timer then
     flash = not flash
     if hollow.fission and hollow.fission.level == "danger" then draw() end
@@ -191,7 +207,7 @@ while true do
     else
       for _, c in ipairs(cards) do
         if y >= c.y1 and y <= c.y2 then
-          if c.card.open then hollow.open(c.card.open)
+          if c.card.open then hollow.open(c.card.open, c.card.openArg)
           elseif c.card.turbine then hollow.open("turbines", c.card.turbine.name) end
           draw()
           break

@@ -41,6 +41,8 @@ local WHENS = {
   { kind = "fission_danger", label = "A fission meltdown is imminent" },
   { kind = "train_arrives", label = "A train arrives at a station (Create)" },
   { kind = "overstressed", label = "A Create network is overstressed" },
+  { kind = "miner_done", label = "A Digital Miner has finished" },
+  { kind = "boiler_dry", label = "A boiler is low on water" },
   { kind = "fission_scram", label = "The fission reactor is SCRAMmed" },
   { kind = "turbine_full", label = "A turbine's steam tank is full" },
   { kind = "camera_player", label = "A camera sees a stranger" },

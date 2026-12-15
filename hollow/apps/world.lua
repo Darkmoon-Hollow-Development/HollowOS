@@ -10,6 +10,7 @@ end
 local function call(n, m, ...)
   local ok, v = pcall(peripheral.call, n, m, ...)
   if ok then return v end
+  return nil
 end
 
 local function pretty(id)

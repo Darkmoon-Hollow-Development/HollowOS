@@ -1147,7 +1147,7 @@ local function worldData()
     if peripheral.getType(n) == "environmentDetector" then d = n; break end
   end
   if not d then worldCache.data = nil; return nil end
-  local function call(m) local ok, v = pcall(peripheral.call, d, m); if ok then return v end end
+  local function call(m) local ok, v = pcall(peripheral.call, d, m); if ok then return v end; return nil end
   worldCache.data = {
     rain = call("isRaining"), thunder = call("isThunder"),
     moonId = call("getMoonId"), moonName = call("getMoonName"),
@@ -1253,6 +1253,17 @@ local function overviewTiles()
     elseif fi.active then add("fission", "FISSION", "ACTIVE", math.floor(fi.temp) .. " K", fi.level == "warn" and colors.orange or theme.ok)
     elseif fi.scrammed then add("fission", "FISSION", "SCRAM", nil, colors.orange, colors.white)
     else add("fission", "FISSION", "OFF", nil, theme.panel, theme.text) end
+  end
+  local mek = hollow.mek
+  if mek and #mek.miners > 0 then
+    local on, left = 0, 0
+    for _, m in ipairs(mek.miners) do if m.running then on = on + 1 end; left = left + m.toMine end
+    add(nil, #mek.miners == 1 and "MINER" or "MINERS", on > 0 and "MINING" or "STOPPED", left .. " blocks left", on > 0 and theme.ok or theme.panel, on > 0 and nil or theme.text)
+  end
+  if mek and #mek.sps > 0 then
+    local rate = 0
+    for _, x in ipairs(mek.sps) do if x.formed then rate = rate + x.rate end end
+    add(nil, "SPS", rate > 0 and "RUNNING" or "IDLE", string.format("%.3f mB/t", rate), rate > 0 and colors.magenta or theme.panel, rate > 0 and colors.black or theme.text)
   end
   local cr = hollow.create
   if cr and #cr.stations > 0 then

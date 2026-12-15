@@ -26,6 +26,7 @@ local TYPES = {
 local function call(name, m, ...)
   local ok, v = pcall(peripheral.call, name, m, ...)
   if ok then return v end
+  return nil
 end
 
 local function log(text, kind)

@@ -1,16 +1,16 @@
--- HollowOS 1.42.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.43.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.42.0"
+local VERSION = "1.43.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.42.0"
+local VERSION = "1.43.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -425,6 +425,9 @@ local apps = {
   { id = "fission",   name = "Fission",   icon = "Fi", bg = colors.lime,      fg = colors.black },
   { id = "reactors",  name = "Reactors",  icon = "Rx", bg = colors.orange,    fg = colors.black },
   { id = "turbines",  name = "Turbines",  icon = "Tb", bg = colors.lightBlue, fg = colors.black },
+  { id = "boilers",   name = "Boilers",   icon = "Bo", bg = colors.cyan,      fg = colors.black },
+  { id = "sps",       name = "SPS",       icon = "Sp", bg = colors.magenta,   fg = colors.black },
+  { id = "miner",     name = "Digital Miner", icon = "Dm", bg = colors.gray,  fg = colors.white },
   { id = "trains",    name = "Trains",    icon = "Tr", bg = colors.brown,     fg = colors.white },
   { id = "kinetics",  name = "Kinetics",  icon = "Ki", bg = colors.yellow,    fg = colors.black },
   { id = "power",     name = "Power",     icon = "+-", bg = colors.red,       fg = colors.yellow },
@@ -614,6 +617,7 @@ local function main()
       { title = "Fusion", path = svc .. "fusion.lua" },
       { title = "Fission", path = svc .. "fission.lua" },
       { title = "Turbines", path = svc .. "turbines.lua" },
+      { title = "Mekanism", path = svc .. "mekanism.lua" },
       { title = "Create", path = svc .. "create.lua" },
       { title = "Monitor boards", path = svc .. "monitors.lua" },
       { title = "Map", path = svc .. "map.lua" },
@@ -960,6 +964,8 @@ local WHENS = {
   { kind = "fission_danger", label = "A fission meltdown is imminent" },
   { kind = "train_arrives", label = "A train arrives at a station (Create)" },
   { kind = "overstressed", label = "A Create network is overstressed" },
+  { kind = "miner_done", label = "A Digital Miner has finished" },
+  { kind = "boiler_dry", label = "A boiler is low on water" },
   { kind = "fission_scram", label = "The fission reactor is SCRAMmed" },
   { kind = "turbine_full", label = "A turbine's steam tank is full" },
   { kind = "camera_player", label = "A camera sees a stranger" },
@@ -1439,6 +1445,54 @@ while true do
   end
 end
 ]=] },
+  { path = "hollow/apps/boilers.lua", data = [[
+-- HollowOS Boilers: Mekanism Thermoelectric Boilers. Temperature, how much water it's boiling
+-- (and the most it can), and its water, steam and coolant tanks. Tap the name to rename it.
+local mk = hollow.mek
+local theme = hollow.theme
+local function pct(f) return math.floor((f or 0) * 100 + 0.5) .. "%" end
+local function short(n)
+  n = n or 0
+  if n >= 1e6 then return string.format("%.2fM", n / 1e6) end
+  if n >= 1e4 then return string.format("%.1fk", n / 1e3) end
+  return tostring(math.floor(n + 0.5))
+end
+
+dofile(hollow.root .. "/lib/devview.lua")(hollow)({
+  title = "Boilers", event = "hollow_mek",
+  empty = "No boilers yet. Put a Boiler Valve in a Thermoelectric Boiler's wall and connect it to this computer: touching it, or through wired modems (right-click each modem so it turns red).",
+  list = function() return mk and mk.boilers or {} end,
+  status = function(b)
+    if not b.formed then return "NOT FORMED", theme.text, theme.panel end
+    if b.boil > 0 and b.water < 0.1 then return "WATER LOW", colors.white, theme.err end
+    if b.steam > 0.95 then return "STEAM FULL", colors.white, colors.orange end
+    if b.boil > 0 then return "BOILING", colors.black, colors.lightBlue end
+    return "IDLE", theme.text, theme.panel
+  end,
+  rows = function(b)
+    if not b.formed then return { { text = "Finish building it: the valve can't see a whole boiler." } } end
+    local r = {
+      { "Boiling", short(b.boil) .. " / " .. short(b.maxBoil) .. " mB/t", b.maxBoil > 0 and b.boil / b.maxBoil or 0, colors.cyan },
+      { "Temperature", math.floor(b.temp) .. " K", math.min(1, b.temp / 2000), b.temp > 1500 and colors.orange or theme.ok },
+      { "Water", pct(b.water), b.water, b.water < 0.1 and theme.err or colors.blue },
+      { "Steam", pct(b.steam), b.steam, b.steam > 0.95 and colors.orange or colors.lightGray },
+    }
+    if b.heated then r[#r + 1] = { "Hot coolant", pct(b.heated), b.heated, colors.red } end
+    if b.cooled then r[#r + 1] = { "Coolant out", pct(b.cooled), b.cooled, colors.lightBlue } end
+    r[#r + 1] = { "" }
+    local more = {}
+    if b.superheaters then more[#more + 1] = b.superheaters .. " superheating elements" end
+    if b.capacity then more[#more + 1] = "can boil " .. short(b.capacity) .. " mB/t" end
+    if #more > 0 then r[#r + 1] = { text = table.concat(more, ", ") } end
+    if b.boil > 0 and b.water < 0.1 then r[#r + 1] = { text = "It's running out of water: pump more in, or it stops making steam.", colour = colors.orange }
+    elseif b.steam > 0.95 then r[#r + 1] = { text = "The steam has nowhere to go: connect a turbine, or take steam out.", colour = colors.orange }
+    elseif b.formed and b.boil == 0 and b.temp < 373 then r[#r + 1] = { text = "Too cold to boil: it needs heat (a fission reactor's hot coolant, or resistive heaters).", colour = colors.orange } end
+    return r
+  end,
+  act = function() end,
+  rename = function(b, n) mk.rename(b.name, n) end,
+}, ...)
+]] },
   { path = "hollow/apps/browser.lua", data = [[
 -- HollowOS Browser: a text-mode web browser.
 -- Pages come in through ComputerCraft's http API, so what it can reach depends on the
@@ -4919,6 +4973,85 @@ while true do
   end
 end
 ]] },
+  { path = "hollow/apps/miner.lua", data = [[
+-- HollowOS Digital Miner: Mekanism Digital Miners. Running or not, blocks left to mine, the area it
+-- mines, power; start, stop, reset, and change its radius, height range and silk touch.
+local ui, theme = hollow.ui, hollow.theme
+local mk = hollow.mek
+local function pct(f) return math.floor((f or 0) * 100 + 0.5) .. "%" end
+
+dofile(hollow.root .. "/lib/devview.lua")(hollow)({
+  title = "Digital Miner", event = "hollow_mek",
+  empty = "No Digital Miners yet. Connect one to this computer: touching it, or through wired modems (right-click each modem so it turns red).",
+  list = function() return mk and mk.miners or {} end,
+  status = function(m)
+    if m.running then return "MINING", colors.black, colors.lime end
+    if m.toMine == 0 and m.state and tostring(m.state):upper():find("FINISH") then return "FINISHED", colors.black, colors.lightBlue end
+    return "STOPPED", theme.text, theme.panel
+  end,
+  rows = function(m)
+    local r = {
+      { "Blocks left", tostring(m.toMine), nil },
+      { "Power", pct(m.energy), m.energy, m.energy < 0.1 and theme.err or colors.yellow },
+    }
+    if m.usage then r[#r + 1] = { "Uses", math.floor(m.usage + 0.5) .. " FE/t", nil } end
+    if m.radius then r[#r + 1] = { "Radius", m.radius .. " blocks (" .. (m.radius * 2 + 1) .. " wide)", nil } end
+    if m.minY and m.maxY then r[#r + 1] = { "Height", "Y " .. m.minY .. " to " .. m.maxY, nil } end
+    if m.silk ~= nil then r[#r + 1] = { "Silk touch", m.silk and "on" or "off", nil } end
+    if m.state then r[#r + 1] = { "State", (tostring(m.state):lower():gsub("_", " ")), nil } end
+    if not m.running and m.toMine == 0 then
+      r[#r + 1] = { "" }
+      r[#r + 1] = { text = "Nothing left to mine with its filters. Reset it to search again, or change its area or filters." }
+    end
+    return r
+  end,
+  buttons = function(m)
+    local b = {}
+    if m.running then b[#b + 1] = { id = "stop", label = "Stop", bg = theme.err, fg = colors.white }
+    else b[#b + 1] = { id = "start", label = "Start", bg = theme.ok, fg = colors.black } end
+    b[#b + 1] = { id = "reset", label = "Reset", bg = theme.bg, fg = theme.text }
+    b[#b + 1] = { id = "area", label = "Area", bg = theme.bg, fg = theme.text }
+    return b
+  end,
+  act = function(id, m)
+    local function try(method, ...)
+      local ok, err = mk.minerDo(m, method, ...)
+      if not ok then ui.alert(m.label, "Couldn't do that: " .. tostring(err)) end
+      return ok
+    end
+    if id == "start" then try("start")
+    elseif id == "stop" then try("stop")
+    elseif id == "reset" then
+      if ui.confirm("Reset", "Stop " .. m.label .. " and search its area again?", "Reset") then try("reset") end
+    elseif id == "area" then
+      while true do
+        local i = ui.choose(m.label, {
+          "Radius: " .. tostring(m.radius),
+          "Lowest Y: " .. tostring(m.minY),
+          "Highest Y: " .. tostring(m.maxY),
+          "Silk touch: " .. (m.silk and "on" or "off"),
+        })
+        if not i then return end
+        if m.running then ui.alert(m.label, "Stop it first: the area can't change while it's mining."); return end
+        if i == 4 then
+          if try("setSilkTouch", not m.silk) then m.silk = not m.silk end
+        else
+          local what = ({ "Radius (blocks around the miner)", "Lowest Y to mine", "Highest Y to mine" })[i]
+          local cur = ({ m.radius, m.minY, m.maxY })[i]
+          local v = tonumber(ui.prompt(m.label, what .. ":", tostring(cur or "")) or "")
+          if v then
+            local method = ({ "setRadius", "setMinY", "setMaxY" })[i]
+            if try(method, math.floor(v)) then
+              if i == 1 then m.radius = math.floor(v) elseif i == 2 then m.minY = math.floor(v) else m.maxY = math.floor(v) end
+            end
+          end
+        end
+      end
+    end
+  end,
+  rename = function(m, n) mk.rename(m.name, n) end,
+}, ...)
+]] },
   { path = "hollow/apps/monitors.lua", data = [[
 -- HollowOS Monitors: pick what each attached monitor shows.
 local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
@@ -6102,6 +6235,22 @@ local function collect()
     end
     out[#out + 1] = c
   end
+  for _, b in ipairs((hollow.mek and hollow.mek.boilers) or {}) do
+    local c = { kind = "boiler", title = b.label, open = "boilers", openArg = b.name, lines = {} }
+    if not b.formed then
+      c.status, c.fg, c.bg = "NOT FORMED", theme.text, theme.panel
+      c.lines[1] = { "Finish building it: the valve can't see a whole boiler", theme.dim }
+    else
+      if b.boil > 0 and b.water < 0.1 then c.status, c.fg, c.bg = "WATER LOW", colors.white, theme.err
+      elseif b.steam > 0.95 then c.status, c.fg, c.bg = "STEAM FULL", colors.white, colors.orange
+      elseif b.boil > 0 then c.status, c.fg, c.bg = "BOILING", colors.black, colors.lightBlue
+      else c.status, c.fg, c.bg = "IDLE", theme.text, theme.panel end
+      c.lines[1] = { short(b.boil) .. " of " .. short(b.maxBoil) .. " mB/t steam   " .. math.floor(b.temp) .. " K", b.boil > 0 and theme.ok or theme.text }
+      c.lines[2] = { "Water " .. pct(b.water) .. "   steam " .. pct(b.steam), b.water < 0.1 and theme.err or theme.dim }
+      c.bar = { b.maxBoil > 0 and b.boil / b.maxBoil or 0, colors.cyan, "boiling" }
+    end
+    out[#out + 1] = c
+  end
   local tb = hollow.turbines
   for _, t in ipairs(tb and tb.list or {}) do
     local c = { kind = "turbine", title = t.label, turbine = t, lines = {} }
@@ -6134,7 +6283,7 @@ local function draw()
   for _, c in ipairs(list) do total = total + (c.output or 0) end
   ui.header("Reactors", #list > 0 and (short(total) .. " FE/t") or nil)
   if #list == 0 then
-    local text = "No reactors or turbines yet. Connect a Fusion Reactor Logic Adapter, a Fission Reactor Logic Adapter or a Turbine Valve to this computer: touching it, or through wired modems (right-click each modem so it turns red)."
+    local text = "No reactors or turbines yet. Connect a Fusion Reactor Logic Adapter, a Fission Reactor Logic Adapter, a Turbine Valve or a Boiler Valve to this computer: touching it, or through wired modems (right-click each modem so it turns red)."
     for i, l in ipairs(ui.wrap(text, w - 3)) do ui.text(2, 2 + i, l, theme.dim, theme.bg) end
     return
   end
@@ -6204,7 +6353,7 @@ draw()
 local timer = os.startTimer(0.5)
 while true do
   local e, a, x, y = os.pullEvent()
-  if e == "hollow_fusion" or e == "hollow_fission" or e == "hollow_turbines" or e == "term_resize" then draw()
+  if e == "hollow_fusion" or e == "hollow_fission" or e == "hollow_turbines" or e == "hollow_mek" or e == "term_resize" then draw()
   elseif e == "timer" and a == timer then
     flash = not flash
     if hollow.fission and hollow.fission.level == "danger" then draw() end
@@ -6216,7 +6365,7 @@ while true do
     else
       for _, c in ipairs(cards) do
         if y >= c.y1 and y <= c.y2 then
-          if c.card.open then hollow.open(c.card.open)
+          if c.card.open then hollow.open(c.card.open, c.card.openArg)
           elseif c.card.turbine then hollow.open("turbines", c.card.turbine.name) end
           draw()
           break
@@ -6973,6 +7122,45 @@ while true do
   elseif e == "term_resize" or e == "hollow_update" then draw()
   end
 end
+]] },
+  { path = "hollow/apps/sps.lua", data = [[
+-- HollowOS SPS: Mekanism Supercritical Phase Shifters. Polonium in, antimatter out, and how fast.
+local mk = hollow.mek
+local theme = hollow.theme
+local function pct(f) return math.floor((f or 0) * 100 + 0.5) .. "%" end
+
+dofile(hollow.root .. "/lib/devview.lua")(hollow)({
+  title = "SPS", event = "hollow_mek",
+  empty = "No SPS yet. Put an SPS Port in a Supercritical Phase Shifter's wall and connect it to this computer: touching it, or through wired modems (right-click each modem so it turns red).",
+  list = function() return mk and mk.sps or {} end,
+  status = function(s)
+    if not s.formed then return "NOT FORMED", theme.text, theme.panel end
+    if s.output > 0.95 then return "FULL", colors.white, colors.orange end
+    if s.rate > 0 then return "RUNNING", colors.black, colors.magenta end
+    if s.input < 0.01 then return "NO POLONIUM", theme.text, theme.panel end
+    return "IDLE", theme.text, theme.panel
+  end,
+  rows = function(s)
+    if not s.formed then return { { text = "Finish building it: the port can't see a whole SPS." } } end
+    local r = {
+      { "Making", string.format("%.3f mB/t", s.rate), nil },
+      { "Polonium", pct(s.input), s.input, colors.lime },
+      { "Antimatter", pct(s.output), s.output, colors.magenta },
+    }
+    if s.antimatter then r[#r + 1] = { "Stored", string.format("%.1f mB", s.antimatter), nil } end
+    if s.rate > 0 and s.antimatter and s.outputCap and s.outputCap > s.antimatter then
+      local secs = (s.outputCap - s.antimatter) / s.rate / 20
+      r[#r + 1] = { "Full in", secs > 3600 and string.format("%.1f h", secs / 3600) or (math.floor(secs / 60) .. " min"), nil }
+    end
+    r[#r + 1] = { "" }
+    if s.coils then r[#r + 1] = { text = s.coils .. " supercharged coils" } end
+    if s.rate == 0 and s.input > 0.01 then r[#r + 1] = { text = "It has polonium but isn't running: it needs a lot of power through its coils.", colour = colors.orange } end
+    if s.input < 0.01 then r[#r + 1] = { text = "Out of polonium: feed it from your fission reactor's waste (through a Thermal Evaporation Plant and isotopic centrifuge).", colour = colors.orange } end
+    return r
+  end,
+  act = function() end,
+  rename = function(s, n) mk.rename(s.name, n) end,
+}, ...)
 ]] },
   { path = "hollow/apps/stargate.lua", data = [[
 -- HollowOS Stargate: remote control for the Stargate Command dialing computer (sgc.lua).
@@ -8441,6 +8629,7 @@ end
 local function call(n, m, ...)
   local ok, v = pcall(peripheral.call, n, m, ...)
   if ok then return v end
+  return nil
 end
 
 local function pretty(id)
@@ -8626,6 +8815,23 @@ return M
 -- HollowOS changelog, newest first. Shown in the What's New app, and once after each update.
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
+  {
+    version = "1.43.0",
+    summary = "More Mekanism: Boilers, SPS and Digital Miner apps.",
+    added = {
+      { "Boilers app", "Thermoelectric Boilers: steam made against the most it can make, temperature, and the water, steam and coolant tanks. Warns when the water is nearly gone or the steam tank is full, and says why it isn't boiling." },
+      { "SPS app", "Supercritical Phase Shifters: antimatter made a tick, the polonium and antimatter tanks, and how long until it's full." },
+      { "Digital Miner app", "Blocks left, power and area. Start, stop and reset it, and change its radius, height range and silk touch. A pop-up when it finishes." },
+      { "Boilers in Reactors", "Reactors shows your boilers with your reactors and turbines." },
+      { "Automate", "Triggers for a Digital Miner finishing and a boiler running low on water." },
+      { "Overview tiles", "Digital Miners and the SPS on the Base overview." },
+    },
+    changed = {
+      { "Missing readings", "If a reactor, turbine, radar or Create part doesn't have one of the readings HollowOS asks for (different mod versions differ), its service carries on without it instead of stopping." },
+      { "Power app", "Boilers, SPS ports and Digital Miners aren't counted as batteries." },
+    },
+    removed = {},
+  },
   {
     version = "1.42.0",
     summary = "Create: a Trains app for train stations, and a Kinetics app for stress, speeds and speed controllers.",
@@ -9272,6 +9478,100 @@ return {
     removed = {},
   },
 }
+]] },
+  { path = "hollow/lib/devview.lua", data = [[
+-- HollowOS: the layout shared by the one-machine-at-a-time apps (Boilers, SPS, Digital Miner).
+-- spec = {
+--   title, event (redraw on it), empty (text when there's nothing),
+--   list = function() return { ... } end,          -- the machines; each has .label and .name
+--   status = function(x) return text, fg, bg end,
+--   rows = function(x) return { { label, value, frac, colour } or { text = "...", colour = c } } end,
+--   buttons = function(x) return { { id, label, bg, fg } } end,
+--   act = function(id, x) end,                     -- a button; return nothing
+--   rename = function(x, name) end,                -- optional: tapping the name renames it
+-- }
+-- Used as dofile(".../devview.lua")(hollow)(spec, ...)
+return function(hollow) local ui, theme = hollow.ui, hollow.theme
+return function(spec, startName)
+  local index, btns = 1, {}
+  if type(startName) == "string" then
+    for i, x in ipairs(spec.list()) do if x.name == startName then index = i end end
+  end
+
+  local function bar(x, y, w, frac, col)
+    frac = math.max(0, math.min(1, frac or 0))
+    ui.fill(x, y, w, 1, theme.panel)
+    ui.fill(x, y, math.floor(w * frac + 0.5), 1, col)
+  end
+
+  local function draw()
+    local w, h = term.getSize()
+    ui.clear(theme.bg)
+    btns = {}
+    local list = spec.list()
+    if #list == 0 then
+      ui.header(spec.title)
+      for i, l in ipairs(ui.wrap(spec.empty, w - 3)) do ui.text(2, 2 + i, l, theme.dim, theme.bg) end
+      return
+    end
+    index = math.max(1, math.min(index, #list))
+    local x = list[index]
+    ui.header(spec.title, #list > 1 and (index .. " of " .. #list) or nil)
+    local st, fg, bg = spec.status(x)
+    ui.fill(1, 2, w, 1, bg)
+    ui.text(2, 2, ui.trunc(x.label, w - #st - 4), fg, bg)
+    ui.text(w - #st, 2, st, fg, bg)
+    local y = 4
+    local labelW = 12
+    for _, r in ipairs(spec.rows(x)) do
+      if y > h - 2 then break end
+      if r.text then
+        for _, l in ipairs(ui.wrap(r.text, w - 3)) do
+          if y <= h - 2 then ui.text(2, y, l, r.colour or theme.dim, theme.bg); y = y + 1 end
+        end
+      elseif r[1] == "" then
+        y = y + 1
+      else
+        local value = tostring(r[2])
+        ui.text(2, y, r[1], theme.dim, theme.bg)
+        local bw = w - labelW - #value - 4
+        if r[3] and bw >= 4 then bar(labelW + 2, y, bw, r[3], r[4] or theme.ok) end
+        ui.text(w - #value, y, value, theme.text, theme.bg)
+        y = y + 1
+      end
+    end
+    ui.fill(1, h, w, 1, theme.panel)
+    local items = {}
+    if #list > 1 then
+      items[#items + 1] = { id = "_prev", label = "\17", bg = theme.bg, fg = theme.text }
+      items[#items + 1] = { id = "_next", label = "\16", bg = theme.bg, fg = theme.text }
+    end
+    for _, b in ipairs(spec.buttons and spec.buttons(x) or {}) do items[#items + 1] = b end
+    if #items > 0 then btns = ui.buttonRow(2, h, items, w) end
+  end
+
+  draw()
+  while true do
+    local e, a, mx, my = os.pullEvent()
+    if e == spec.event or e == "term_resize" then draw()
+    elseif e == "mouse_click" then
+      local list = spec.list()
+      local id = ui.hitAny(btns, mx, my)
+      if id == "_prev" then index = index - 1; if index < 1 then index = #list end
+      elseif id == "_next" then index = index % math.max(1, #list) + 1
+      elseif id and list[index] then spec.act(id, list[index])
+      elseif my == 2 and list[index] and spec.rename then
+        local n = ui.prompt("Name", "A name for " .. list[index].label .. ":", list[index].label)
+        if n then spec.rename(list[index], n) end
+      end
+      draw()
+    elseif e == "mouse_scroll" then
+      local n = #spec.list()
+      if n > 1 then index = (index - 1 + (a > 0 and 1 or -1)) % n + 1; draw() end
+    end
+  end
+end
+end
 ]] },
   { path = "hollow/lib/disks.lua", data = [[
 -- HollowOS disks: floppy disks in attached Disk Drives become extra storage.
@@ -13276,6 +13576,8 @@ end
 local WHEN = {
   fission_danger = "a fission meltdown is imminent",
   train_arrives = "a train arrives at a station",
+  miner_done = "a Digital Miner has finished",
+  boiler_dry = "a boiler is low on water",
   overstressed = "a Create network is overstressed",
   fission_scram = "the fission reactor is SCRAMmed",
   turbine_full = "a turbine's steam tank is full",
@@ -13382,6 +13684,16 @@ local function check(w)
     return okR and okT and not rain and not thunder
   elseif k == "time" then
     return (os.time() - w.value) % 24 < 0.25 -- a quarter of an in-game hour (about 12 seconds)
+  elseif k == "miner_done" then
+    for _, m in ipairs((hollow.mek and hollow.mek.miners) or {}) do
+      if not m.running and m.toMine == 0 then return true end
+    end
+    return false
+  elseif k == "boiler_dry" then
+    for _, b in ipairs((hollow.mek and hollow.mek.boilers) or {}) do
+      if b.formed and b.boil > 0 and b.water < 0.1 then return true end
+    end
+    return false
   elseif k == "overstressed" then
     return hollow.create ~= nil and hollow.create.overstressed() ~= nil
   elseif k == "train_arrives" then
@@ -14538,6 +14850,7 @@ local TYPES = {
 local function call(name, m, ...)
   local ok, v = pcall(peripheral.call, name, m, ...)
   if ok then return v end
+  return nil
 end
 
 local function log(text, kind)
@@ -14819,6 +15132,7 @@ end
 local function call(m, ...)
   local ok, v = pcall(peripheral.call, fi.name, m, ...)
   if ok then return v end
+  return nil
 end
 
 local function log(text, kind)
@@ -15035,6 +15349,7 @@ end
 local function call(m, ...)
   local ok, v = pcall(peripheral.call, fr.name, m, ...)
   if ok then return v end
+  return nil
 end
 
 local function log(text, kind)
@@ -15386,6 +15701,177 @@ while true do
   elseif e == "playerJoin" or e == "playerLeave" or e == "playerChangedDimension"
       or e == "peripheral" or e == "peripheral_detach" then
     last.players = -100
+  end
+end
+]] },
+  { path = "hollow/services/mekanism.lua", data = [[
+-- HollowOS service: more Mekanism multiblocks and machines.
+--   Thermoelectric Boilers (boilerValve): temperature, boil rate, water, steam and coolant tanks.
+--   Supercritical Phase Shifters (spsPort): polonium in, antimatter out, process rate.
+--   Digital Miners (digitalMiner): running or not, blocks left to mine, radius and height range,
+--     energy; start, stop and reset.
+-- Several valves or ports on one multiblock count once. Anything a version of Mekanism doesn't
+-- have is just left out.
+
+local POLL = 1
+local J_PER_FE = 2.5
+local cfg = hollow.config
+cfg.mek = cfg.mek or {}
+local mc = cfg.mek
+mc.names = mc.names or {}   -- peripheral name -> name you gave it
+
+local mk = { boilers = {}, sps = {}, miners = {} }
+hollow.mek = mk
+
+local function call(name, m, ...)
+  local ok, v = pcall(peripheral.call, name, m, ...)
+  if ok then return v end
+  return nil
+end
+local function num(name, m, ...) local v = call(name, m, ...); return tonumber(v) end
+
+local function log(text, kind)
+  if hollow.security then pcall(hollow.security.addLog, text, kind) end
+end
+local warned = {}
+local function warnOnce(key, cond, text, kind)
+  if cond and not warned[key] then
+    warned[key] = true
+    hollow.notify(text, 5)
+    log(text, kind or "info")
+  elseif not cond then
+    warned[key] = nil
+  end
+end
+
+function mk.rename(name, label)
+  mc.names[name] = (label and label ~= "") and label or nil
+  hollow.saveConfig()
+  os.queueEvent("hollow_mek")
+end
+
+local function names(ty)
+  local out = {}
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == ty then out[#out + 1] = n end
+  end
+  table.sort(out)
+  return out
+end
+
+-- give each one a name: what you called it, or "Boiler 2"
+local function label(list, base)
+  for i, x in ipairs(list) do
+    x.label = mc.names[x.name] or (#list == 1 and base or (base .. " " .. i))
+  end
+end
+
+local function boilers()
+  local out, seen = {}, {}
+  for _, n in ipairs(names("boilerValve")) do
+    local b = { name = n, formed = call(n, "isFormed") ~= false }
+    if b.formed then
+      b.temp = num(n, "getTemperature") or 0
+      b.boil = num(n, "getBoilRate") or 0
+      b.maxBoil = num(n, "getMaxBoilRate") or 0
+      b.capacity = num(n, "getBoilCapacity")
+      b.water = num(n, "getWaterFilledPercentage") or 0
+      b.steam = num(n, "getSteamFilledPercentage") or 0
+      b.heated = num(n, "getHeatedCoolantFilledPercentage")
+      b.cooled = num(n, "getCooledCoolantFilledPercentage")
+      b.superheaters = num(n, "getSuperheaters")
+      b.loss = num(n, "getEnvironmentalLoss")
+      local key = table.concat({ tostring(call(n, "getLength")), tostring(call(n, "getHeight")), tostring(b.superheaters), string.format("%.3f", b.temp) }, "/")
+      if seen[key] then b = nil else seen[key] = true end
+    end
+    if b then out[#out + 1] = b end
+  end
+  label(out, "Boiler")
+  for _, b in ipairs(out) do
+    if b.formed then
+      warnOnce(b.name .. "water", b.boil > 0 and b.water < 0.1, b.label .. ": water nearly gone (" .. math.floor(b.water * 100) .. "%), it will stop making steam", "alert")
+      warnOnce(b.name .. "steam", b.steam > 0.95, b.label .. ": steam tank full, nothing is taking the steam", "info")
+    end
+  end
+  return out
+end
+
+local function sps()
+  local out, seen = {}, {}
+  for _, n in ipairs(names("spsPort")) do
+    local s = { name = n, formed = call(n, "isFormed") ~= false }
+    if s.formed then
+      s.rate = num(n, "getProcessRate") or 0
+      s.input = num(n, "getInputFilledPercentage") or 0
+      s.output = num(n, "getOutputFilledPercentage") or 0
+      local o = call(n, "getOutput")
+      s.antimatter = type(o) == "table" and tonumber(o.amount) or nil
+      s.outputCap = num(n, "getOutputCapacity")
+      s.coils = num(n, "getCoils")
+      local key = table.concat({ tostring(s.coils), string.format("%.4f", s.input), string.format("%.4f", s.output) }, "/")
+      if seen[key] then s = nil else seen[key] = true end
+    end
+    if s then out[#out + 1] = s end
+  end
+  label(out, "SPS")
+  for _, s in ipairs(out) do
+    if s.formed then
+      warnOnce(s.name .. "in", s.input < 0.01 and s.rate == 0, s.label .. ": out of polonium", "info")
+      warnOnce(s.name .. "out", s.output > 0.95, s.label .. ": antimatter tank full", "info")
+    end
+  end
+  return out
+end
+
+local wasRunning = {}
+local function miners()
+  local out = {}
+  for _, n in ipairs(names("digitalMiner")) do
+    local m = { name = n }
+    m.running = call(n, "isRunning") == true
+    m.toMine = num(n, "getToMine") or 0
+    m.radius = num(n, "getRadius")
+    m.minY, m.maxY = num(n, "getMinY"), num(n, "getMaxY")
+    m.energy = num(n, "getEnergyFilledPercentage") or 0
+    m.usage = num(n, "getEnergyUsage")
+    if m.usage then m.usage = m.usage / J_PER_FE end
+    m.silk = call(n, "getSilkTouch")
+    m.state = call(n, "getState")
+    out[#out + 1] = m
+  end
+  label(out, "Digital Miner")
+  for _, m in ipairs(out) do
+    if wasRunning[m.name] and not m.running and m.toMine == 0 then
+      hollow.notify(m.label .. " has finished mining", 6)
+      log(m.label .. " has finished mining", "ok")
+    end
+    warnOnce(m.name .. "power", m.running and m.energy < 0.05, m.label .. ": out of power", "info")
+    wasRunning[m.name] = m.running
+  end
+  return out
+end
+
+-- Digital Miner controls (start, stop, reset, setRadius, setMinY, setMaxY, setSilkTouch)
+function mk.minerDo(m, method, ...)
+  local ok, err = pcall(peripheral.call, m.name, method, ...)
+  os.queueEvent("hollow_mek_poll")
+  return ok, err
+end
+
+local function refresh()
+  mk.boilers, mk.sps, mk.miners = boilers(), sps(), miners()
+  os.queueEvent("hollow_mek")
+end
+
+refresh()
+local timer = os.startTimer(POLL)
+while true do
+  local e, a = os.pullEvent()
+  if e == "timer" and a == timer then
+    pcall(refresh)
+    timer = os.startTimer(POLL)
+  elseif e == "peripheral" or e == "peripheral_detach" or e == "hollow_mek_poll" then
+    pcall(refresh)
   end
 end
 ]] },
@@ -16539,7 +17025,7 @@ local function worldData()
     if peripheral.getType(n) == "environmentDetector" then d = n; break end
   end
   if not d then worldCache.data = nil; return nil end
-  local function call(m) local ok, v = pcall(peripheral.call, d, m); if ok then return v end end
+  local function call(m) local ok, v = pcall(peripheral.call, d, m); if ok then return v end; return nil end
   worldCache.data = {
     rain = call("isRaining"), thunder = call("isThunder"),
     moonId = call("getMoonId"), moonName = call("getMoonName"),
@@ -16645,6 +17131,17 @@ local function overviewTiles()
     elseif fi.active then add("fission", "FISSION", "ACTIVE", math.floor(fi.temp) .. " K", fi.level == "warn" and colors.orange or theme.ok)
     elseif fi.scrammed then add("fission", "FISSION", "SCRAM", nil, colors.orange, colors.white)
     else add("fission", "FISSION", "OFF", nil, theme.panel, theme.text) end
+  end
+  local mek = hollow.mek
+  if mek and #mek.miners > 0 then
+    local on, left = 0, 0
+    for _, m in ipairs(mek.miners) do if m.running then on = on + 1 end; left = left + m.toMine end
+    add(nil, #mek.miners == 1 and "MINER" or "MINERS", on > 0 and "MINING" or "STOPPED", left .. " blocks left", on > 0 and theme.ok or theme.panel, on > 0 and nil or theme.text)
+  end
+  if mek and #mek.sps > 0 then
+    local rate = 0
+    for _, x in ipairs(mek.sps) do if x.formed then rate = rate + x.rate end end
+    add(nil, "SPS", rate > 0 and "RUNNING" or "IDLE", string.format("%.3f mB/t", rate), rate > 0 and colors.magenta or theme.panel, rate > 0 and colors.black or theme.text)
   end
   local cr = hollow.create
   if cr and #cr.stations > 0 then
@@ -17462,7 +17959,7 @@ end
 
 local POLL = 2
 local J_PER_FE = 2.5
-local SKIP = { fusionReactorLogicAdapter = true, fusionReactorPort = true, fissionReactorLogicAdapter = true, fissionReactorPort = true, turbineValve = true, rsBridge = true, rs_bridge = true }
+local SKIP = { fusionReactorLogicAdapter = true, fusionReactorPort = true, fissionReactorLogicAdapter = true, fissionReactorPort = true, turbineValve = true, boilerValve = true, spsPort = true, digitalMiner = true, rsBridge = true, rs_bridge = true }
 
 local pw = {
   devices = {},   -- sorted list: { name, type, stored, capacity, rate (FE/t), input, output }
@@ -17711,7 +18208,7 @@ local function poll()
   local now = os.clock()
   local players = nil
   for _, r in ipairs(radars) do
-    local function call(m, ...) local ok, v = pcall(peripheral.call, r.name, m, ...); if ok then return v end end
+    local function call(m, ...) local ok, v = pcall(peripheral.call, r.name, m, ...); if ok then return v end; return nil end
     r.range = tonumber(call("getRange")) or 0
     r.pos = call("getPosition")
     if r.bearing then
@@ -18764,6 +19261,7 @@ end
 local function call(name, m, ...)
   local ok, v = pcall(peripheral.call, name, m, ...)
   if ok then return v end
+  return nil
 end
 
 local labels = {}  -- valve name -> "Turbine 1", ... (stable while they stay connected)

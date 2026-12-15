@@ -50,6 +50,8 @@ end
 local WHEN = {
   fission_danger = "a fission meltdown is imminent",
   train_arrives = "a train arrives at a station",
+  miner_done = "a Digital Miner has finished",
+  boiler_dry = "a boiler is low on water",
   overstressed = "a Create network is overstressed",
   fission_scram = "the fission reactor is SCRAMmed",
   turbine_full = "a turbine's steam tank is full",
@@ -156,6 +158,16 @@ local function check(w)
     return okR and okT and not rain and not thunder
   elseif k == "time" then
     return (os.time() - w.value) % 24 < 0.25 -- a quarter of an in-game hour (about 12 seconds)
+  elseif k == "miner_done" then
+    for _, m in ipairs((hollow.mek and hollow.mek.miners) or {}) do
+      if not m.running and m.toMine == 0 then return true end
+    end
+    return false
+  elseif k == "boiler_dry" then
+    for _, b in ipairs((hollow.mek and hollow.mek.boilers) or {}) do
+      if b.formed and b.boil > 0 and b.water < 0.1 then return true end
+    end
+    return false
   elseif k == "overstressed" then
     return hollow.create ~= nil and hollow.create.overstressed() ~= nil
   elseif k == "train_arrives" then

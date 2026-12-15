@@ -27,6 +27,7 @@ end
 local function call(name, m, ...)
   local ok, v = pcall(peripheral.call, name, m, ...)
   if ok then return v end
+  return nil
 end
 
 local labels = {}  -- valve name -> "Turbine 1", ... (stable while they stay connected)
