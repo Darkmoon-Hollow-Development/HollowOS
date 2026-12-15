@@ -293,6 +293,16 @@ The top shows the total stored, the net rate in FE/t and how long until it's ful
 that is each storage with its own bar and rate. When everything drops below 10% and is still
 draining, HollowOS raises an alert. There's a **Power** monitor board too.
 
+## Demo (try it without the mods)
+
+[HollowOS Demo](https://github.com/Darkmoon-Hollow-Development/HollowOS-Demo) is HollowOS with a
+pretend Stargate, storage, power, fusion reactor, radar, colony, cameras and land built in, so every
+app has something to show on any Advanced Computer, even in a fresh world or CraftOS-PC:
+
+`wget run https://raw.githubusercontent.com/Darkmoon-Hollow-Development/HollowOS-Demo/main/installer.lua`
+
+It's built from this repo by `demo/make_demo.py` (the pretend devices are in `demo/`).
+
 ## Pocket computer (Advanced Ender Pocket Computer)
 
 ![Base app on a pocket computer](docs/preview-pocket.png)
