@@ -40,6 +40,12 @@ local identifyUntil = 0
 local mb = { boards = BOARDS }
 hollow.monitorBoards = mb
 
+-- An announcement banner across every board, for a few seconds (hollow.announce uses it)
+function mb.banner(text, seconds, colour)
+  mb.bannerNow = { text = tostring(text), untilT = os.clock() + (seconds or 12), colour = colour }
+  os.queueEvent("hollow_monitors_redraw")
+end
+
 local function remoteKey(id, mon) return "remote:" .. id .. ":" .. mon end
 
 function mb.list()
@@ -1419,6 +1425,21 @@ local function render(board, name, w, h, scr)
     if not sub then scr.override = nil end
     local ok, err = pcall(DRAW[sub or board] or DRAW.base, w, h, scr)
     if not ok then ui.text(1, 1, ui.trunc(tostring(err), w), theme.err, theme.bg) end
+    local bn = mb.bannerNow
+    if bn and os.clock() < bn.untilT then
+      -- the announcement, centred over the board, flashing its edge
+      local lines = ui.wrap(bn.text, math.max(4, w - 4))
+      local bh = math.min(h, #lines + 2)
+      local by = math.max(1, math.floor((h - bh) / 2) + 1)
+      local edge = (math.floor(os.clock() * 2) % 2 == 0) and (bn.colour or theme.err) or theme.bg
+      ui.fill(1, by, w, bh, edge)
+      ui.fill(2, by, math.max(1, w - 2), bh, bn.colour or theme.err)
+      for i, l in ipairs(lines) do
+        if i <= bh - 2 then ui.center(by + i, l, colors.white, bn.colour or theme.err) end
+      end
+    elseif bn then
+      mb.bannerNow = nil
+    end
     if sub then
       scr.hits = scr.hits or {}
       local b = " \17 BACK "

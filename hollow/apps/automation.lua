@@ -38,6 +38,11 @@ end
 
 local WHENS = {
   { kind = "gate_incoming", label = "An incoming wormhole" },
+  { kind = "fission_danger", label = "A fission meltdown is imminent" },
+  { kind = "fission_scram", label = "The fission reactor is SCRAMmed" },
+  { kind = "turbine_full", label = "A turbine's steam tank is full" },
+  { kind = "camera_player", label = "A camera sees a stranger" },
+  { kind = "camera_hostile", label = "A camera sees a hostile mob" },
   { kind = "gate_open", label = "Any wormhole is open" },
   { kind = "lockdown", label = "The base is locked down" },
   { kind = "intruder", label = "An intruder is near" },
@@ -64,6 +69,10 @@ local ACTS = {
   { kind = "lock", label = "Lock the base down" },
   { kind = "craft", label = "Autocraft an item in RS" },
   { kind = "dial", label = "Dial a gate" },
+  { kind = "announce", label = "Make an announcement" },
+  { kind = "scram", label = "SCRAM the reactors" },
+  { kind = "iris", label = "Close the iris" },
+  { kind = "close_gate", label = "Close the wormhole" },
 }
 
 -- Find an item in Refined Storage by part of its name.
@@ -152,6 +161,10 @@ local function addRule()
     local k = ui.choose("Dial which gate?", opts)
     if not k then return end
     act.name = names[k]
+  elseif act.kind == "announce" then
+    local t = ui.prompt("Announcement", "What should it announce?", "")
+    if not t or t == "" then return end
+    act.text = t
   elseif act.kind == "alert" then
     local t = ui.prompt("Alert", "What should the alert say?", "")
     if not t or t == "" then return end

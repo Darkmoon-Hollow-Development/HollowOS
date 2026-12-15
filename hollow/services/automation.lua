@@ -48,6 +48,11 @@ end
 -- Words ------------------------------------------------------------------------------
 
 local WHEN = {
+  fission_danger = "a fission meltdown is imminent",
+  fission_scram = "the fission reactor is SCRAMmed",
+  turbine_full = "a turbine's steam tank is full",
+  camera_player = "a camera sees a player",
+  camera_hostile = "a camera sees a hostile mob",
   gate_open = "a wormhole is open",
   gate_incoming = "a wormhole is incoming",
   lockdown = "the base is locked down",
@@ -87,6 +92,10 @@ function auto.describeAct(a)
   if a.kind == "lock" then return "lock down" end
   if a.kind == "craft" then return "craft " .. a.count .. " " .. tostring(a.label or a.item) end
   if a.kind == "dial" then return "dial " .. tostring(a.name) end
+  if a.kind == "announce" then return "announce \"" .. tostring(a.text) .. "\"" end
+  if a.kind == "scram" then return "SCRAM the reactors" end
+  if a.kind == "iris" then return "close the iris" end
+  if a.kind == "close_gate" then return "close the wormhole" end
   return a.kind
 end
 function auto.describe(r) return "When " .. auto.describeWhen(r.when) .. ": " .. auto.describeAct(r.act) end
@@ -145,6 +154,24 @@ local function check(w)
     return okR and okT and not rain and not thunder
   elseif k == "time" then
     return (os.time() - w.value) % 24 < 0.25 -- a quarter of an in-game hour (about 12 seconds)
+  elseif k == "fission_danger" then
+    return hollow.fission ~= nil and hollow.fission.level == "danger"
+  elseif k == "fission_scram" then
+    local fi = hollow.fission
+    return fi ~= nil and fi.scrammed == true and not fi.active
+  elseif k == "turbine_full" then
+    for _, t in ipairs((hollow.turbines and hollow.turbines.list) or {}) do
+      if t.formed and t.steam > 0.95 then return true end
+    end
+    return false
+  elseif k == "camera_player" or k == "camera_hostile" then
+    -- something seen in the last 15 seconds
+    local want = k == "camera_player" and "player" or "hostile"
+    for _, l in ipairs((hollow.cameras and hollow.cameras.log) or {}) do
+      if l.at and os.clock() - l.at > 15 then break end
+      if l.at and l.kind == want and not (want == "player" and auto.isTrusted(l.who)) then return true end
+    end
+    return false
   elseif k == "item_below" then
     local rs = hollow.storage
     if not rs or rs.err or not rs.byName then return false end
@@ -174,6 +201,20 @@ local function fire(r)
       hollow.sgc.send("dial", a.name)
       log("Automation: dialling " .. tostring(a.name), "info")
     end
+  elseif a.kind == "announce" then
+    if hollow.announce then hollow.announce(a.text) end
+  elseif a.kind == "scram" then
+    local why = "Automation: " .. auto.describeWhen(r.when)
+    if hollow.fission and hollow.fission.active then hollow.fission.scram(why) end
+    if hollow.fusion and hollow.fusion.injection and hollow.fusion.injection > 0 then hollow.fusion.scram(why) end
+  elseif a.kind == "iris" then
+    local s = hollow.sgc and hollow.sgc.state
+    if s and not tostring(s.iris or ""):find("CLOS") then
+      hollow.sgc.send("iris")
+      log("Automation: closing the iris", "info")
+    end
+  elseif a.kind == "close_gate" then
+    if hollow.sgc then hollow.sgc.send("close"); log("Automation: closing the wormhole", "info") end
   elseif a.kind == "lock" then
     if hollow.security and not hollow.security.locked then
       hollow.security.lock("Automation: " .. auto.describeWhen(r.when))

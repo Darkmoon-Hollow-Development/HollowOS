@@ -2,6 +2,20 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.41.0",
+    summary = "Base announcements over speakers, monitors, chat and the network, in-game chat commands, and new Automate triggers and actions.",
+    added = {
+      { "Announce", "A new app for base announcements: type one, or pick a ready-made one (offworld activation, SG team to the gate room, all clear...). It plays a PA chime on every speaker, puts a banner across every monitor board, posts it in Minecraft chat and sends it to your other HollowOS computers. Where chooses where they go." },
+      { "Automatic announcements", "An incoming wormhole (\"Unscheduled offworld activation\"), a lockdown and its all clear, a meltdown warning and a colony raid are announced by themselves. Automatic turns each one on or off." },
+      { "Chat commands", "With an Advanced Peripherals Chat Box, you and your trusted players can type commands in Minecraft chat: !status, !gate, !dial Abydos, !close, !iris, !power, !reactors, !scram, !lockdown, !unlock, !find iron, !announce and !help. Start with $ instead of ! to hide the command from everyone else. Replies only go to whoever asked; anyone else's commands are ignored and logged." },
+      { "Alerts in chat", "Red alerts (lockdowns, meltdowns, raids, intruders) go to you privately in Minecraft chat. Trusted players turn them on with !alerts on." },
+      { "New Automate triggers", "A fission meltdown is imminent, the fission reactor is SCRAMmed, a turbine's steam tank is full, a camera sees a stranger, a camera sees a hostile mob." },
+      { "New Automate actions", "Make an announcement, SCRAM the reactors, close the iris, close the wormhole." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
     version = "1.40.0",
     summary = "Turbines gets its own app, like Fusion and Fission; Reactors still shows them all together.",
     added = {

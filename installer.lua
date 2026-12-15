@@ -1,16 +1,16 @@
--- HollowOS 1.40.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.41.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.40.0"
+local VERSION = "1.41.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.40.0"
+local VERSION = "1.41.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -447,6 +447,7 @@ local apps = {
   { id = "notes",     name = "Notes",     icon = "N:", bg = colors.white,     fg = colors.purple },
   { id = "whatsnew",  name = "Changes",   icon = "*!", bg = colors.magenta, fg = colors.white },
   { id = "alerts",    name = "Alerts",    icon = "\4", bg = colors.yellow,    fg = colors.black },
+  { id = "announce",  name = "Announce",  icon = "PA", bg = colors.purple,    fg = colors.white },
   { id = "calendar",  name = "Calendar",  icon = "31", bg = colors.red,       fg = colors.white },
   { id = "quests",    name = "Quests",    icon = "!?", bg = colors.orange,    fg = colors.black },
   { id = "messages",  name = "Messages",  icon = "@>", bg = colors.cyan,      fg = colors.black },
@@ -621,6 +622,8 @@ local function main()
       { title = "Network", path = svc .. "network.lua" },
       { title = "Timers", path = svc .. "timers.lua" },
       { title = "Sounds", path = svc .. "sounds.lua" },
+      { title = "Announce", path = svc .. "announce.lua" },
+      { title = "Chat Box", path = svc .. "chatbox.lua" },
       { title = "Radar", path = svc .. "radar.lua" },
       { title = "Cameras", path = svc .. "cameras.lua" },
       { title = "Quests", path = svc .. "quests.lua" },
@@ -776,6 +779,140 @@ while true do
   end
 end
 ]] },
+  { path = "hollow/apps/announce.lua", data = [[
+-- HollowOS Announce: make base announcements (speakers, monitor banners, Minecraft chat and your
+-- other HollowOS computers), choose which ones happen by themselves, and set up chat commands.
+local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
+local an = hollow.announcements
+local cb = hollow.chatbox
+local btns, rows = {}, {}
+
+local PRESETS = {
+  "Unscheduled offworld activation",
+  "All personnel to the gate room",
+  "SG team, report to the gate room",
+  "Security lockdown in effect",
+  "All clear",
+  "Meal is served in the mess hall",
+  "Server restart in 5 minutes",
+}
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  btns, rows = {}, {}
+  ui.header("Announce")
+  if not an then ui.text(2, 3, "The announce service isn't running.", theme.err, theme.bg); return end
+  local ac = cfg.announce
+  -- where announcements go
+  local where = {}
+  if ac.speakers then where[#where + 1] = "speakers" end
+  if ac.screens then where[#where + 1] = "monitors" end
+  if ac.chat then where[#where + 1] = "chat" end
+  if ac.network then where[#where + 1] = "other computers" end
+  ui.text(2, 3, ui.trunc("Goes to: " .. (#where > 0 and table.concat(where, ", ") or "this screen only"), w - 2), theme.dim, theme.bg)
+  -- chat box status
+  local chat
+  if not cb then chat = "Chat: the chat service isn't running"
+  elseif not cb.present() then chat = "Chat: no Chat Box connected (Advanced Peripherals)"
+  elseif not cfg.chat.enabled then chat = "Chat: off"
+  else chat = "Chat: commands with " .. cfg.chat.prefix .. " or $ (" .. cfg.chat.prefix .. "help)" .. (cb.lastError and ("  " .. cb.lastError) or "") end
+  ui.text(2, 4, ui.trunc(chat, w - 2), cb and cb.lastError and theme.err or theme.dim, theme.bg)
+
+  -- the latest announcements
+  ui.text(2, 6, "Recent", theme.moon, theme.bg)
+  local y = 7
+  if #an.history == 0 then ui.text(2, y, "None yet.", theme.dim, theme.bg); y = y + 1 end
+  for _, a in ipairs(an.history) do
+    if y > h - 2 then break end
+    ui.text(2, y, a.time, theme.dim, theme.bg)
+    ui.text(3 + #a.time, y, ui.trunc((a.from and (a.from .. ": ") or "") .. a.text, w - #a.time - 3), theme.text, theme.bg)
+    y = y + 1
+  end
+
+  ui.fill(1, h, w, 1, theme.panel)
+  local items = {
+    { id = "say", label = "Announce", bg = theme.accent, fg = theme.onAccent },
+    { id = "preset", label = "Ready-made", bg = theme.bg, fg = theme.text },
+    { id = "auto", label = "Automatic", bg = theme.bg, fg = theme.text },
+    { id = "where", label = "Where", bg = theme.bg, fg = theme.text },
+    { id = "chat", label = "Chat", bg = theme.bg, fg = theme.text },
+  }
+  if w < 40 then items[3].label = "Auto" end
+  btns = ui.buttonRow(2, h, items, w)
+end
+
+local function toggles(title, list)
+  while true do
+    local opts = {}
+    for i, t in ipairs(list) do opts[i] = t.label .. ": " .. (t.get() and "on" or "off") end
+    local i = ui.choose(title, opts)
+    if not i then return end
+    list[i].set(not list[i].get())
+    hollow.saveConfig()
+  end
+end
+
+local function act(id)
+  local ac = cfg.announce
+  if id == "say" then
+    local text = ui.prompt("Announce", "What to say to the whole base:", "")
+    if text and text ~= "" then hollow.announce(text) end
+  elseif id == "preset" then
+    local i = ui.choose("Announce", PRESETS)
+    if i then hollow.announce(PRESETS[i]) end
+  elseif id == "auto" then
+    local list = {}
+    for _, a in ipairs(an.AUTO) do
+      list[#list + 1] = { label = a.label, get = function() return ac.auto[a.id] end, set = function(v) ac.auto[a.id] = v end }
+    end
+    toggles("Announce by itself", list)
+  elseif id == "where" then
+    toggles("Announcements go to", {
+      { label = "Speakers (the chime)", get = function() return ac.speakers end, set = function(v) ac.speakers = v end },
+      { label = "Monitors (a banner)", get = function() return ac.screens end, set = function(v) ac.screens = v end },
+      { label = "Minecraft chat", get = function() return ac.chat end, set = function(v) ac.chat = v end },
+      { label = "Other HollowOS computers", get = function() return ac.network end, set = function(v) ac.network = v end },
+      { label = "Show other computers' here", get = function() return not cfg.noRemoteAnnounce end, set = function(v) cfg.noRemoteAnnounce = not v or nil end },
+    })
+  elseif id == "chat" then
+    local cc = cfg.chat
+    while true do
+      local i = ui.choose("Chat commands", {
+        "Chat commands: " .. (cc.enabled and "on" or "off"),
+        "Command prefix: " .. cc.prefix .. "  ($ always works, hidden)",
+        "My alerts in chat: " .. (cc.subs[cfg.user or ""] ~= false and "on" or "off"),
+        "Who can use them",
+        "Send a test message",
+      })
+      if not i then break end
+      if i == 1 then cc.enabled = not cc.enabled
+      elseif i == 2 then
+        local p = ui.prompt("Prefix", "Commands start with (for example ! or #):", cc.prefix)
+        if p and p ~= "" and not p:find("%s") then cc.prefix = p:sub(1, 3) end
+      elseif i == 3 and cfg.user then cc.subs[cfg.user] = cc.subs[cfg.user] == false
+      elseif i == 4 then
+        ui.alert("Who can use chat commands", "You (" .. tostring(cfg.user) .. ") and the players on the Trusted list in Security. Anyone else's commands are ignored and logged. Replies only go to the player who asked.")
+      elseif i == 5 then
+        if cb and cb.present() and cfg.user then cb.send(cfg.user, "HollowOS chat is working. Type " .. cc.prefix .. "help")
+          hollow.notify("Sent to " .. cfg.user .. " in chat", 3)
+        else ui.alert("Chat", "Connect an Advanced Peripherals Chat Box to this computer first.") end
+      end
+      hollow.saveConfig()
+    end
+  end
+end
+
+draw()
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "hollow_announce" or e == "hollow_chatbox" or e == "term_resize" then draw()
+  elseif e == "mouse_click" then
+    local id = ui.hitAny(btns, x, y)
+    if id then act(id); draw() end
+  end
+end
+]] },
   { path = "hollow/apps/automation.lua", data = [[
 -- HollowOS Automation: "when this, do that" rules, and intruder alerts.
 local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
@@ -817,6 +954,11 @@ end
 
 local WHENS = {
   { kind = "gate_incoming", label = "An incoming wormhole" },
+  { kind = "fission_danger", label = "A fission meltdown is imminent" },
+  { kind = "fission_scram", label = "The fission reactor is SCRAMmed" },
+  { kind = "turbine_full", label = "A turbine's steam tank is full" },
+  { kind = "camera_player", label = "A camera sees a stranger" },
+  { kind = "camera_hostile", label = "A camera sees a hostile mob" },
   { kind = "gate_open", label = "Any wormhole is open" },
   { kind = "lockdown", label = "The base is locked down" },
   { kind = "intruder", label = "An intruder is near" },
@@ -843,6 +985,10 @@ local ACTS = {
   { kind = "lock", label = "Lock the base down" },
   { kind = "craft", label = "Autocraft an item in RS" },
   { kind = "dial", label = "Dial a gate" },
+  { kind = "announce", label = "Make an announcement" },
+  { kind = "scram", label = "SCRAM the reactors" },
+  { kind = "iris", label = "Close the iris" },
+  { kind = "close_gate", label = "Close the wormhole" },
 }
 
 -- Find an item in Refined Storage by part of its name.
@@ -931,6 +1077,10 @@ local function addRule()
     local k = ui.choose("Dial which gate?", opts)
     if not k then return end
     act.name = names[k]
+  elseif act.kind == "announce" then
+    local t = ui.prompt("Announcement", "What should it announce?", "")
+    if not t or t == "" then return end
+    act.text = t
   elseif act.kind == "alert" then
     local t = ui.prompt("Alert", "What should the alert say?", "")
     if not t or t == "" then return end
@@ -8211,6 +8361,20 @@ return M
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.41.0",
+    summary = "Base announcements over speakers, monitors, chat and the network, in-game chat commands, and new Automate triggers and actions.",
+    added = {
+      { "Announce", "A new app for base announcements: type one, or pick a ready-made one (offworld activation, SG team to the gate room, all clear...). It plays a PA chime on every speaker, puts a banner across every monitor board, posts it in Minecraft chat and sends it to your other HollowOS computers. Where chooses where they go." },
+      { "Automatic announcements", "An incoming wormhole (\"Unscheduled offworld activation\"), a lockdown and its all clear, a meltdown warning and a colony raid are announced by themselves. Automatic turns each one on or off." },
+      { "Chat commands", "With an Advanced Peripherals Chat Box, you and your trusted players can type commands in Minecraft chat: !status, !gate, !dial Abydos, !close, !iris, !power, !reactors, !scram, !lockdown, !unlock, !find iron, !announce and !help. Start with $ instead of ! to hide the command from everyone else. Replies only go to whoever asked; anyone else's commands are ignored and logged." },
+      { "Alerts in chat", "Red alerts (lockdowns, meltdowns, raids, intruders) go to you privately in Minecraft chat. Trusted players turn them on with !alerts on." },
+      { "New Automate triggers", "A fission meltdown is imminent, the fission reactor is SCRAMmed, a turbine's steam tank is full, a camera sees a stranger, a camera sees a hostile mob." },
+      { "New Automate actions", "Make an announcement, SCRAM the reactors, close the iris, close the wormhole." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
     version = "1.40.0",
     summary = "Turbines gets its own app, like Fusion and Fission; Reactors still shows them all together.",
     added = {
@@ -12704,6 +12868,81 @@ return function(env)
   return wm
 end
 ]] },
+  { path = "hollow/services/announce.lua", data = [[
+-- HollowOS service: base announcements.
+-- hollow.announce(text) plays the PA chime on every speaker, puts a banner across every monitor
+-- board, posts it in Minecraft chat (with an Advanced Peripherals Chat Box), pops it up on this
+-- computer, and sends it to your other HollowOS computers (same network code).
+-- It also announces things by itself: an incoming wormhole, a lockdown and its end, a meltdown
+-- warning and a colony raid. Each can be turned off in the Announce app.
+
+local cfg = hollow.config
+cfg.announce = cfg.announce or {}
+local ac = cfg.announce
+if ac.speakers == nil then ac.speakers = true end
+if ac.screens == nil then ac.screens = true end
+if ac.chat == nil then ac.chat = true end
+if ac.network == nil then ac.network = true end
+ac.auto = ac.auto or {}
+for _, k in ipairs({ "incoming", "lockdown", "meltdown", "raid" }) do
+  if ac.auto[k] == nil then ac.auto[k] = true end
+end
+
+local an = { history = {} }
+-- the automatic announcements, in plain words (the Announce app lists them)
+an.AUTO = {
+  { id = "incoming", label = "Incoming wormhole", text = "Unscheduled offworld activation" },
+  { id = "lockdown", label = "Lockdown and all clear", text = "Security lockdown in effect" },
+  { id = "meltdown", label = "Meltdown warning", text = "Warning: fission reactor meltdown imminent. Evacuate the reactor area." },
+  { id = "raid", label = "Colony raid", text = "Colony under attack" },
+}
+local AUTOTEXT = {}
+for _, a in ipairs(an.AUTO) do AUTOTEXT[a.id] = a.text end
+
+local function colourFor(text)
+  local t = text:lower()
+  if t:find("clear") or t:find("lifted") then return colors.green end
+  if t:find("warning") or t:find("lockdown") or t:find("attack") or t:find("offworld") or t:find("evacuate") then return colors.red end
+  return colors.purple
+end
+
+-- opts: { remote = true (it came from another computer: don't send it on), from = label }
+function hollow.announce(text, opts)
+  opts = opts or {}
+  text = tostring(text or ""):gsub("%s+", " ")
+  if text == "" then return false end
+  table.insert(an.history, 1, { text = text, time = textutils.formatTime(os.time(), false), from = opts.from })
+  while #an.history > 30 do table.remove(an.history) end
+  if ac.speakers and hollow.sounds and hollow.sounds.pa then hollow.sounds.pa() end
+  if ac.screens and hollow.monitorBoards and hollow.monitorBoards.banner then
+    hollow.monitorBoards.banner(text, 12, colourFor(text))
+  end
+  hollow.notify((opts.from and (opts.from .. ": ") or "Announcement: ") .. text, 8)
+  if not opts.remote then
+    if ac.chat and hollow.chatbox and hollow.chatbox.broadcast then hollow.chatbox.broadcast(text) end
+    if ac.network and hollow.net and hollow.net.announce then pcall(hollow.net.announce, text) end
+  end
+  os.queueEvent("hollow_announce")
+  return true
+end
+hollow.announcements = an
+
+local function auto(id, text)
+  if ac.auto[id] then hollow.announce(text or AUTOTEXT[id]) end
+end
+
+while true do
+  local e, a, b = os.pullEvent()
+  if e == "hollow_sgc_incoming" then auto("incoming")
+  elseif e == "hollow_fission_danger" then auto("meltdown")
+  elseif e == "hollow_colony_raid" then auto("raid")
+  elseif e == "hollow_log" and type(a) == "string" then
+    if a:find("^LOCKDOWN") then auto("lockdown", "Security lockdown in effect. " .. a:gsub("^LOCKDOWN:%s*", ""))
+    elseif a:find("^Lockdown lifted") then auto("lockdown", "All clear: the lockdown has been lifted")
+    end
+  end
+end
+]] },
   { path = "hollow/services/automation.lua", data = [[
 -- HollowOS service: automation rules ("when this, do that") and intruder alerts.
 --
@@ -12755,6 +12994,11 @@ end
 -- Words ------------------------------------------------------------------------------
 
 local WHEN = {
+  fission_danger = "a fission meltdown is imminent",
+  fission_scram = "the fission reactor is SCRAMmed",
+  turbine_full = "a turbine's steam tank is full",
+  camera_player = "a camera sees a player",
+  camera_hostile = "a camera sees a hostile mob",
   gate_open = "a wormhole is open",
   gate_incoming = "a wormhole is incoming",
   lockdown = "the base is locked down",
@@ -12794,6 +13038,10 @@ function auto.describeAct(a)
   if a.kind == "lock" then return "lock down" end
   if a.kind == "craft" then return "craft " .. a.count .. " " .. tostring(a.label or a.item) end
   if a.kind == "dial" then return "dial " .. tostring(a.name) end
+  if a.kind == "announce" then return "announce \"" .. tostring(a.text) .. "\"" end
+  if a.kind == "scram" then return "SCRAM the reactors" end
+  if a.kind == "iris" then return "close the iris" end
+  if a.kind == "close_gate" then return "close the wormhole" end
   return a.kind
 end
 function auto.describe(r) return "When " .. auto.describeWhen(r.when) .. ": " .. auto.describeAct(r.act) end
@@ -12852,6 +13100,24 @@ local function check(w)
     return okR and okT and not rain and not thunder
   elseif k == "time" then
     return (os.time() - w.value) % 24 < 0.25 -- a quarter of an in-game hour (about 12 seconds)
+  elseif k == "fission_danger" then
+    return hollow.fission ~= nil and hollow.fission.level == "danger"
+  elseif k == "fission_scram" then
+    local fi = hollow.fission
+    return fi ~= nil and fi.scrammed == true and not fi.active
+  elseif k == "turbine_full" then
+    for _, t in ipairs((hollow.turbines and hollow.turbines.list) or {}) do
+      if t.formed and t.steam > 0.95 then return true end
+    end
+    return false
+  elseif k == "camera_player" or k == "camera_hostile" then
+    -- something seen in the last 15 seconds
+    local want = k == "camera_player" and "player" or "hostile"
+    for _, l in ipairs((hollow.cameras and hollow.cameras.log) or {}) do
+      if l.at and os.clock() - l.at > 15 then break end
+      if l.at and l.kind == want and not (want == "player" and auto.isTrusted(l.who)) then return true end
+    end
+    return false
   elseif k == "item_below" then
     local rs = hollow.storage
     if not rs or rs.err or not rs.byName then return false end
@@ -12881,6 +13147,20 @@ local function fire(r)
       hollow.sgc.send("dial", a.name)
       log("Automation: dialling " .. tostring(a.name), "info")
     end
+  elseif a.kind == "announce" then
+    if hollow.announce then hollow.announce(a.text) end
+  elseif a.kind == "scram" then
+    local why = "Automation: " .. auto.describeWhen(r.when)
+    if hollow.fission and hollow.fission.active then hollow.fission.scram(why) end
+    if hollow.fusion and hollow.fusion.injection and hollow.fusion.injection > 0 then hollow.fusion.scram(why) end
+  elseif a.kind == "iris" then
+    local s = hollow.sgc and hollow.sgc.state
+    if s and not tostring(s.iris or ""):find("CLOS") then
+      hollow.sgc.send("iris")
+      log("Automation: closing the iris", "info")
+    end
+  elseif a.kind == "close_gate" then
+    if hollow.sgc then hollow.sgc.send("close"); log("Automation: closing the wormhole", "info") end
   elseif a.kind == "lock" then
     if hollow.security and not hollow.security.locked then
       hollow.security.lock("Automation: " .. auto.describeWhen(r.when))
@@ -13347,7 +13627,7 @@ end
 
 local function onMotion(per, camName, kind, who, distance)
   kind = tostring(kind or "")
-  local entry = { time = textutils.formatTime(os.time(), false), day = os.day(), camera = tostring(camName or per),
+  local entry = { at = os.clock(), time = textutils.formatTime(os.time(), false), day = os.day(), camera = tostring(camName or per),
     kind = kind, who = tostring(who or "?"), dist = tonumber(distance) and math.floor(tonumber(distance)) or nil }
   table.insert(cams.log, 1, entry)
   while #cams.log > 80 do table.remove(cams.log) end
@@ -13398,7 +13678,7 @@ local function onMessage(from, m)
     if m.method == "setName" or m.method == "setCamera" then cams.refresh(); cams.ask() end
   elseif m.op == "motion" then
     local text = tostring(m.text or "Camera: motion")
-    table.insert(cams.log, 1, { time = textutils.formatTime(os.time(), false), day = os.day(), camera = tostring(m.camera or "?"),
+    table.insert(cams.log, 1, { at = os.clock(), time = textutils.formatTime(os.time(), false), day = os.day(), camera = tostring(m.camera or "?"),
       kind = tostring(m.kind or ""), who = tostring(m.who or "?"), dist = tonumber(m.dist), from = (cams.remote[from] or {}).label })
     while #cams.log > 80 do table.remove(cams.log) end
     if cc.alerts[m.kind] then hollow.notify(text, 6) end
@@ -13433,6 +13713,279 @@ while true do
   elseif e == "timer" and a == infoTimer then
     pcall(cams.refresh)
     infoTimer = os.startTimer(10)
+  end
+end
+]] },
+  { path = "hollow/services/chatbox.lua", data = [[
+-- HollowOS service: in-game chat, through an Advanced Peripherals Chat Box.
+--
+-- Commands: trusted players (you, and the Trusted list in Security) type "!help" in Minecraft
+-- chat, or "$help" to keep the command hidden from everyone else. Replies go only to the player
+-- who asked. Anyone else's commands are ignored (and logged).
+-- Alerts: red alerts (lockdowns, meltdowns, raids, intruders...) go privately to every trusted
+-- player who has turned them on with "!alerts on" (the owner gets them by default).
+-- Announcements (hollow.announce) go to everyone in chat.
+
+local cfg = hollow.config
+cfg.chat = cfg.chat or {}
+local cc = cfg.chat
+cc.prefix = cc.prefix or "!"
+cc.subs = cc.subs or {}            -- [player] = true/false: wants red alerts in chat
+if cc.enabled == nil then cc.enabled = true end
+
+local cb = { box = nil, lastError = nil, log = {} }
+hollow.chatbox = cb
+
+local NAME = "HollowOS"
+local GAP = 1.1      -- seconds between messages (the Chat Box has a cooldown)
+
+local function find()
+  for _, n in ipairs(peripheral.getNames()) do
+    local t = peripheral.getType(n)
+    if t == "chatBox" or t == "chat_box" then return n end
+  end
+end
+
+local function trusted(name)
+  if not name then return false end
+  name = tostring(name):lower()
+  if cfg.user and cfg.user:lower() == name then return true end
+  for _, t in ipairs((cfg.intruders and cfg.intruders.trusted) or {}) do
+    if t:lower() == name then return true end
+  end
+  return false
+end
+cb.trusted = trusted
+local function wantsAlerts(p)
+  if cc.subs[p] ~= nil then return cc.subs[p] end
+  return cfg.user ~= nil and cfg.user:lower() == p:lower()
+end
+
+-- outgoing messages wait their turn
+local queue, timer = {}, nil
+local function pump()
+  if timer or #queue == 0 then return end
+  cb.box = find()
+  if not cb.box then queue = {}; return end
+  local m = table.remove(queue, 1)
+  local ok, res, err
+  if m.to then
+    ok, res, err = pcall(peripheral.call, cb.box, "sendMessageToPlayer", m.text, m.to, NAME, "[]", "&5")
+  else
+    ok, res, err = pcall(peripheral.call, cb.box, "sendMessage", m.text, NAME, "[]", "&5")
+  end
+  if not ok or res == nil then cb.lastError = tostring(not ok and res or err) else cb.lastError = nil end
+  timer = os.startTimer(GAP)
+end
+local function say(to, text)
+  if not cc.enabled then return end
+  for line in (tostring(text) .. "\n"):gmatch("(.-)\n") do
+    if line ~= "" then queue[#queue + 1] = { to = to, text = line:sub(1, 250) } end
+  end
+  while #queue > 30 do table.remove(queue, 1) end
+  pump()
+end
+function cb.send(player, text) say(player, text) end
+function cb.broadcast(text) say(nil, text) end
+function cb.present() return find() ~= nil end
+
+-- Status lines ---------------------------------------------------------------------------------
+local function pct(f) return math.floor((f or 0) * 100 + 0.5) .. "%" end
+local function short(n)
+  n = n or 0
+  if n >= 1e12 then return string.format("%.1fT", n / 1e12) end
+  if n >= 1e9 then return string.format("%.1fG", n / 1e9) end
+  if n >= 1e6 then return string.format("%.1fM", n / 1e6) end
+  if n >= 1e3 then return string.format("%.1fk", n / 1e3) end
+  return tostring(math.floor(n + 0.5))
+end
+
+local function gateLine()
+  local sgc = hollow.sgc
+  local s = sgc and sgc.state
+  if not s then return "Gate: not connected" end
+  local t = "Gate: " .. tostring(s.status or "?")
+  if s.dialing then t = t .. " (" .. s.dialing .. ", " .. (s.locked or 0) .. " locked)" end
+  if s.message then t = t .. " " .. s.message end
+  return t .. ", iris " .. tostring(s.iris or "?"):lower()
+end
+local function powerLine()
+  local pw = hollow.power
+  if not pw or not pw.capacity or pw.capacity <= 0 then return nil end
+  local t = "Power: " .. pct(pw.stored / pw.capacity) .. " (" .. short(pw.stored) .. " FE)"
+  local eta, what = pw.eta and pw.eta()
+  if eta then t = t .. ", " .. what .. " in " .. math.floor(eta / 60) .. " min" end
+  return t
+end
+local function reactorLines()
+  local out = {}
+  local fr = hollow.fusion
+  if fr and fr.name and not fr.err then
+    out[#out + 1] = "Fusion: " .. (fr.ignited and "ignited" or "cold") .. ", " .. short(fr.production) .. " FE/t"
+  end
+  local fi = hollow.fission
+  if fi and fi.name and (not fi.err or fi.level == "lost") then
+    local st = fi.level == "danger" and "MELTDOWN IMMINENT" or (fi.level == "lost" and "LOST" or (fi.active and "active" or (fi.scrammed and "SCRAMMED" or "off")))
+    out[#out + 1] = string.format("Fission: %s, %d K, damage %.1f%%, coolant %s", st, math.floor(fi.temp), fi.damage, pct(fi.coolant))
+  end
+  local tb = hollow.turbines
+  if tb and #tb.list > 0 then out[#out + 1] = "Turbines: " .. #tb.list .. ", " .. short(tb.production) .. " FE/t" end
+  return out
+end
+local function securityLine()
+  local sec = hollow.security
+  if not sec then return nil end
+  return sec.locked and ("Security: LOCKDOWN (" .. tostring(sec.reason) .. ")") or "Security: secure"
+end
+
+-- Commands -------------------------------------------------------------------------------------
+local HELP = {
+  "status - everything at a glance",
+  "gate | dial <name> | close | iris | abort",
+  "power | reactors | scram",
+  "lockdown [reason] | unlock",
+  "find <item> - how many in storage",
+  "announce <words> - to the whole base",
+  "alerts on|off - red alerts here in chat",
+}
+
+local function matchName(list, word)
+  word = word:lower()
+  for _, n in ipairs(list) do if n:lower() == word then return n end end
+  for _, n in ipairs(list) do if n:lower():find(word, 1, true) == 1 then return n end end
+  for _, n in ipairs(list) do if n:lower():find(word, 1, true) then return n end end
+end
+
+local function run(player, line)
+  local cmd, rest = line:match("^(%S+)%s*(.*)$")
+  cmd = (cmd or ""):lower()
+  local p = cc.prefix
+  local function reply(t) say(player, t) end
+  local function log(t, kind)
+    table.insert(cb.log, 1, { time = textutils.formatTime(os.time(), false), player = player, text = line })
+    while #cb.log > 40 do table.remove(cb.log) end
+    if t and hollow.security then pcall(hollow.security.addLog, t, kind or "info") end
+    os.queueEvent("hollow_chatbox")
+  end
+  if cmd == "help" or cmd == "" then
+    reply("Commands (" .. p .. " or $ to hide them):")
+    for _, l in ipairs(HELP) do reply(p .. l) end
+    log()
+  elseif cmd == "status" then
+    local lines = { gateLine(), securityLine(), powerLine() }
+    for _, l in ipairs(reactorLines()) do lines[#lines + 1] = l end
+    local col = hollow.colony
+    if col and col.name and not col.err then
+      lines[#lines + 1] = "Colony " .. col.name .. ": " .. tostring(col.amount or "?") .. " citizens" .. ((col.underRaid or col.underAttack) and ", UNDER ATTACK" or "")
+    end
+    for _, l in ipairs(lines) do if l then reply(l) end end
+    log()
+  elseif cmd == "gate" then reply(gateLine()); log()
+  elseif cmd == "dial" then
+    local sgc = hollow.sgc
+    if not (sgc and sgc.state) then reply("The gate isn't connected"); return end
+    if hollow.security and hollow.security.locked then reply("Can't dial in a lockdown"); return end
+    local name = rest ~= "" and matchName(sgc.names and sgc.names() or {}, rest)
+    if not name then reply("No address called \"" .. rest .. "\". Try " .. p .. "dial Abydos"); return end
+    sgc.send("dial", name)
+    reply("Dialing " .. name)
+    log(player .. " dialed " .. name .. " from chat")
+  elseif cmd == "close" or cmd == "iris" or cmd == "abort" then
+    local sgc = hollow.sgc
+    if not (sgc and sgc.state) then reply("The gate isn't connected"); return end
+    sgc.send(cmd)
+    reply(cmd == "iris" and "Iris toggled" or (cmd == "close" and "Closing the wormhole" or "Dialing stopped"))
+    log(player .. " sent \"" .. cmd .. "\" to the gate from chat")
+  elseif cmd == "power" then reply(powerLine() or "No power storage connected"); log()
+  elseif cmd == "reactors" then
+    local l = reactorLines()
+    if #l == 0 then reply("No reactors or turbines connected") end
+    for _, x in ipairs(l) do reply(x) end
+    log()
+  elseif cmd == "scram" then
+    local done = {}
+    if hollow.fission and hollow.fission.active then hollow.fission.scram("chat, by " .. player); done[#done + 1] = "fission" end
+    if hollow.fusion and hollow.fusion.injection and hollow.fusion.injection > 0 then hollow.fusion.scram("chat, by " .. player); done[#done + 1] = "fusion" end
+    reply(#done > 0 and ("SCRAM: " .. table.concat(done, " and ")) or "Nothing was running")
+    log()
+  elseif cmd == "lockdown" then
+    local sec = hollow.security
+    if not sec then reply("Security isn't running"); return end
+    if sec.locked then reply("Already locked down"); return end
+    sec.lock((rest ~= "" and rest or "from chat") .. " (" .. player .. ")")
+    reply("Lockdown on")
+    log()
+  elseif cmd == "unlock" then
+    local sec = hollow.security
+    if not (sec and sec.locked) then reply("There's no lockdown"); return end
+    sec.unlock(player .. ", from chat")
+    reply("Lockdown lifted")
+    log()
+  elseif cmd == "find" then
+    local rs = hollow.storage
+    if not rs or not rs.name then reply("No storage connected"); return end
+    if rest == "" then reply("Find what? " .. p .. "find iron"); return end
+    local word, found = rest:lower(), 0
+    for _, it in ipairs(rs.items) do
+      if (it.label or it.name):lower():find(word, 1, true) or it.name:lower():find(word, 1, true) then
+        reply((it.label or it.name) .. ": " .. it.amount)
+        found = found + 1
+        if found >= 5 then break end
+      end
+    end
+    if found == 0 then reply("None in storage: " .. rest) end
+    log()
+  elseif cmd == "announce" then
+    if rest == "" then reply("Announce what? " .. p .. "announce Dinner in the mess hall"); return end
+    if hollow.announce then hollow.announce(rest .. " (" .. player .. ")") end
+    log()
+  elseif cmd == "alerts" then
+    local on = rest:lower()
+    if on == "on" or on == "off" then
+      cc.subs[player] = on == "on"
+      hollow.saveConfig()
+      reply("Alerts in chat: " .. on)
+    else
+      reply("Alerts in chat are " .. (wantsAlerts(player) and "on" or "off") .. ". " .. p .. "alerts on or " .. p .. "alerts off")
+    end
+    log()
+  else
+    reply("Unknown command. " .. p .. "help lists them")
+  end
+end
+
+local function onChat(player, message, hidden)
+  if not cc.enabled or type(message) ~= "string" then return end
+  local line
+  if message:sub(1, #cc.prefix) == cc.prefix then line = message:sub(#cc.prefix + 1)
+  elseif message:sub(1, 1) == "$" then line = message:sub(2) end
+  if not line then return end
+  if not trusted(player) then
+    if hollow.security then pcall(hollow.security.addLog, "Chat command from " .. tostring(player) .. " (not trusted) ignored", "info") end
+    return
+  end
+  run(player, line)
+end
+
+local lastAlert = {}
+while true do
+  local e, a, b, c, d = os.pullEvent()
+  if e == "chat" then pcall(onChat, a, b, d)
+  elseif e == "timer" and a == timer then timer = nil; pump()
+  elseif e == "hollow_log" and b == "alert" and cc.enabled and find() then
+    -- the same alert twice within a few seconds (a pop-up and its log entry) goes once
+    if not (lastAlert.text == a and os.clock() - (lastAlert.t or 0) < 5) then
+      lastAlert = { text = a, t = os.clock() }
+      local sent = {}
+      local people = { cfg.user }
+      for _, t in ipairs((cfg.intruders and cfg.intruders.trusted) or {}) do people[#people + 1] = t end
+      for _, p in ipairs(people) do
+        if p and not sent[p:lower()] and wantsAlerts(p) then
+          sent[p:lower()] = true
+          say(p, "ALERT: " .. a)
+        end
+      end
+    end
   end
 end
 ]] },
@@ -14395,6 +14948,12 @@ local identifyUntil = 0
 
 local mb = { boards = BOARDS }
 hollow.monitorBoards = mb
+
+-- An announcement banner across every board, for a few seconds (hollow.announce uses it)
+function mb.banner(text, seconds, colour)
+  mb.bannerNow = { text = tostring(text), untilT = os.clock() + (seconds or 12), colour = colour }
+  os.queueEvent("hollow_monitors_redraw")
+end
 
 local function remoteKey(id, mon) return "remote:" .. id .. ":" .. mon end
 
@@ -15775,6 +16334,21 @@ local function render(board, name, w, h, scr)
     if not sub then scr.override = nil end
     local ok, err = pcall(DRAW[sub or board] or DRAW.base, w, h, scr)
     if not ok then ui.text(1, 1, ui.trunc(tostring(err), w), theme.err, theme.bg) end
+    local bn = mb.bannerNow
+    if bn and os.clock() < bn.untilT then
+      -- the announcement, centred over the board, flashing its edge
+      local lines = ui.wrap(bn.text, math.max(4, w - 4))
+      local bh = math.min(h, #lines + 2)
+      local by = math.max(1, math.floor((h - bh) / 2) + 1)
+      local edge = (math.floor(os.clock() * 2) % 2 == 0) and (bn.colour or theme.err) or theme.bg
+      ui.fill(1, by, w, bh, edge)
+      ui.fill(2, by, math.max(1, w - 2), bh, bn.colour or theme.err)
+      for i, l in ipairs(lines) do
+        if i <= bh - 2 then ui.center(by + i, l, colors.white, bn.colour or theme.err) end
+      end
+    elseif bn then
+      mb.bannerNow = nil
+    end
     if sub then
       scr.hits = scr.hits or {}
       local b = " \17 BACK "
@@ -16183,6 +16757,9 @@ function net.message(to, text, toLabel)
   return m
 end
 
+-- An announcement for every HollowOS computer on the network
+function net.announce(text) return send(nil, { type = "announce", text = text, label = label() }) end
+
 -- Mark every message as read (and tell the senders)
 function net.markRead()
   local changed = false
@@ -16248,6 +16825,8 @@ local function onMessage(id, m)
       if m.args.accent then hollow.setAccent(m.args.accent) end
       if m.args.scheme then hollow.setScheme(m.args.scheme) end
     end
+  elseif m.type == "announce" and type(m.text) == "string" then
+    if hollow.announce and not hollow.config.noRemoteAnnounce then hollow.announce(m.text:sub(1, 200), { remote = true, from = m.label }) end
   elseif m.type == "msg" and type(m.text) == "string" then
     for _, x in ipairs(net.inbox) do if x.mid == m.mid then return end end
     table.insert(net.inbox, 1, { mid = m.mid, fromId = id, user = m.user, label = m.label, text = m.text:sub(1, 500),
@@ -17274,6 +17853,8 @@ end
 -- a tune is { {instrument, pitch, pause}, ... }; pitches are 0-24 note-block steps
 local ALARM = { { "bit", 18, 0.15 }, { "bit", 12, 0.15 }, { "bit", 18, 0.15 }, { "bit", 12, 0.15 }, { "bit", 18, 0.15 }, { "bit", 12, 0 } }
 local CHIME = { { "chime", 12, 0.2 }, { "chime", 19, 0 } }
+-- the "ding-dong-ding" before an announcement
+local PA = { { "bell", 16, 0.35 }, { "bell", 12, 0.35 }, { "bell", 9, 0.6 }, { "bell", 16, 0 } }
 
 local queue = {}
 local function play(tune)
@@ -17287,6 +17868,7 @@ end
 function snd.test() play(CHIME) end
 function snd.alarm() play(ALARM) end
 function snd.chime() play(CHIME) end
+function snd.pa() queue = {}; play(PA) end
 
 local lastAlarm = -10
 local timer = nil

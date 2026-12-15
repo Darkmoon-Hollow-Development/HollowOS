@@ -2,7 +2,7 @@
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.40.0"
+local VERSION = "1.41.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -439,6 +439,7 @@ local apps = {
   { id = "notes",     name = "Notes",     icon = "N:", bg = colors.white,     fg = colors.purple },
   { id = "whatsnew",  name = "Changes",   icon = "*!", bg = colors.magenta, fg = colors.white },
   { id = "alerts",    name = "Alerts",    icon = "\4", bg = colors.yellow,    fg = colors.black },
+  { id = "announce",  name = "Announce",  icon = "PA", bg = colors.purple,    fg = colors.white },
   { id = "calendar",  name = "Calendar",  icon = "31", bg = colors.red,       fg = colors.white },
   { id = "quests",    name = "Quests",    icon = "!?", bg = colors.orange,    fg = colors.black },
   { id = "messages",  name = "Messages",  icon = "@>", bg = colors.cyan,      fg = colors.black },
@@ -613,6 +614,8 @@ local function main()
       { title = "Network", path = svc .. "network.lua" },
       { title = "Timers", path = svc .. "timers.lua" },
       { title = "Sounds", path = svc .. "sounds.lua" },
+      { title = "Announce", path = svc .. "announce.lua" },
+      { title = "Chat Box", path = svc .. "chatbox.lua" },
       { title = "Radar", path = svc .. "radar.lua" },
       { title = "Cameras", path = svc .. "cameras.lua" },
       { title = "Quests", path = svc .. "quests.lua" },

@@ -130,6 +130,7 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Changes | What's New: the changelog for every version. Opens by itself after an update. |
 | Notes | Quick notes: gate addresses, coordinates, things to build. Kept in backups. |
 | Alerts | Every pop-up HollowOS has shown, newest first, and Discord alerts. |
+| Announce | Base announcements: a PA chime on every speaker, a banner on every monitor, Minecraft chat and your other HollowOS computers. Automatic ones for incoming wormholes, lockdowns, meltdowns and raids. Also sets up in-game chat commands. |
 | Monitors | Pick what each monitor shows: Stargate, security, storage, fusion, power, map, colony or clock boards, or the whole HollowOS desktop. |
 | Settings | Accent colour (Moonfire, Magenta, Moonlight), computer name, username, password, login at boot, splash, **accounts** (admins, users and guests, each with their own password), **auto-lock when idle**, **alert sounds**, backups and updates. |
 
@@ -460,6 +461,28 @@ The Radar app reads any Create: Radars radar connected to the computer and shows
 - If a fire controller is connected, **Fire** starts every cannon after you confirm, and **CEASE FIRE** stops them.
 - On a monitor: Monitors > pick the monitor > **Radar**.
 - Automate has three radar triggers (hostile, player, ship) you can use to lock down, sound an alarm or turn on redstone.
+
+## Announcements and chat commands
+
+**Announce** makes an announcement across the whole base: a PA chime on every speaker, a banner
+across every monitor board, a message in Minecraft chat (with an Advanced Peripherals **Chat
+Box**), and a pop-up on your other HollowOS computers and pockets. Type one or pick a ready-made
+one. Some happen by themselves (turn each on or off under **Automatic**): an incoming wormhole,
+a lockdown and its all clear, a meltdown warning and a colony raid. Automate rules can announce too.
+
+**Chat commands:** with a Chat Box connected, you and the players on Security's Trusted list can
+type these in Minecraft chat. Start with `$` instead of `!` to hide the command from everyone else.
+Replies only go to the player who asked, and anyone else's commands are ignored (and logged).
+
+| Command | |
+|---|---|
+| `!status` | the gate, security, power, reactors and colony at a glance |
+| `!gate`, `!dial <name>`, `!close`, `!iris`, `!abort` | the Stargate (no dialing during a lockdown) |
+| `!power`, `!reactors`, `!scram` | power storage, reactors and turbines; SCRAM every reactor |
+| `!lockdown [reason]`, `!unlock` | lock the base down or lift it |
+| `!find <item>` | how many are in storage |
+| `!announce <words>` | an announcement to the whole base |
+| `!alerts on` / `off` | red alerts sent to you in chat (on for the owner by default) |
 
 ## Reactors and turbines (Mekanism)
 
