@@ -116,6 +116,7 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Messages | Messages between HollowOS users on your network, with an inbox, a sent box and receipts (one tick: delivered, two: read). |
 | App Store | Extra apps from the Darkmoon Hollow repo (Snake, Big Clock, Dice to start with). Each download is checked against the store's SHA-256 before it's installed into /hollow/store. |
 | Radar | Create: Radars on a live scope: players, hostiles, ships and projectiles by distance and direction, alerts, a contact list, a contact log, a **perimeter** (an alert, and optionally a lockdown, when a player or ship gets too close) and a fire button for cannons. Works on monitors too. |
+| Cameras | Security cameras from the Hollow Cameras mod: a grid of every camera, a big view you can turn and zoom, Who (what the camera sees), snapshots, motion alerts and a log. Watch your base's cameras from a pocket over the network. Works on monitors too. |
 | Images | Import pictures (drag a PNG onto the screen, or paste any picture's web address) and view them in colour; .bimg and .nfp too. |
 | Chests | Storage without Refined Storage: every chest and barrel on the wired network, searched together; **Get** pulls items into your output chest. |
 | Turtles | Every turtle running HollowOS with your share code: fuel, items, GPS position; drive it (pad or W A S D, Space, Shift), dig, refuel, or run excavate / tunnel / go / turn. |
@@ -401,6 +402,23 @@ Quests > **Import**. Run it again whenever you want to catch up.
 
 Push the result. Chevron Ten's book is `questbooks/chevron_ten`, the default; for another book, open
 Quests > **Book** > Another book and enter the folder's raw GitHub address (ending in `/`).
+
+## Cameras (Hollow Cameras)
+
+The Cameras app shows the security cameras from the Hollow Cameras mod (peripheral type
+`hollow_camera`). Place a camera next to the computer, or connect it with a wired modem
+(right-click the modem so it turns red), and open Cameras.
+
+- **Grid:** every camera at once. Tap one to watch it big.
+- **Turning:** tap the left, right, top or bottom edge of the picture (or use the arrow keys).
+  Scroll, or **+** and **-**, zooms.
+- **Who** lists what the camera sees. **Snap** saves the picture in Images. **Name** renames the camera.
+- **Sharp / Fast:** Sharp uses ComputerCraft's block characters for six times the detail.
+- **Alerts:** a player walking into view alerts and goes in the Security log (players you trust
+  don't). Mobs only go in the **Log**. Alerts can also lock the base down when a stranger is seen.
+- **From a pocket:** give the base computer and the pocket the same share code (Network), and the
+  base's cameras show up in the pocket's Cameras app, with alerts.
+- **Monitors:** choose the **Cameras** board for a wall of camera pictures.
 
 ## Radar (Create: Radars)
 

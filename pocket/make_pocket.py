@@ -20,7 +20,8 @@ services = lua_list("services") + lua_list("extraServices")
 
 SERVICE_FILES = {"Share": "share.lua", "Timers": "timers.lua", "Sounds": "sounds.lua", "Map": "map.lua",
                  "Updater": "updater.lua", "Startapp": "startapp.lua", "Discord": "discord.lua",
-                 "Automation": "automation.lua", "Power": "power.lua", "Network": "network.lua", "Calendar": "calendar.lua"}
+                 "Automation": "automation.lua", "Power": "power.lua", "Network": "network.lua", "Calendar": "calendar.lua",
+                 "Cameras": "cameras.lua"}
 
 # start clean (keep .git)
 os.makedirs(OUT, exist_ok=True)

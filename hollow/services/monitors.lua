@@ -19,6 +19,7 @@ local BOARDS = {
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "power",    label = "Power",            minW = 24, minH = 10 },
   { id = "radar",    label = "Radar",            minW = 30, minH = 14 },
+  { id = "cameras",  label = "Cameras",          minW = 20, minH = 8 },
   { id = "quests",   label = "Quests",           minW = 26, minH = 10 },
   { id = "world",    label = "World",            minW = 24, minH = 10 },
   { id = "overview", label = "Base overview",    minW = 44, minH = 15 },
@@ -882,6 +883,54 @@ local function drawQuests(w, h, scr)
   end
 end
 
+-- Cameras: every camera on this computer, side by side (pictures refresh once a second)
+local camImg = nil
+local camFrames = {} -- name -> { rows, sharp, w, h, t }
+local function drawCameras(w, h)
+  local cm = hollow.cameras
+  local list = cm and cm.list or {}
+  title(w, "CAMERAS", clock())
+  if #list == 0 then
+    bigRow(3, w, "NO CAMERAS", theme.text, theme.panel)
+    for i, l in ipairs(ui.wrap("Connect a Hollow Cameras camera to this computer.", w - 2)) do
+      if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end
+    end
+    return
+  end
+  camImg = camImg or dofile("/hollow/lib/camimg.lua")
+  local ah = h - 1
+  local n = #list
+  local best, bestScore = 1, -1
+  for cols = 1, n do
+    local rows = math.ceil(n / cols)
+    local tw, th = math.floor((w - (cols - 1)) / cols), math.floor((ah - (rows - 1)) / rows)
+    local score = math.min(tw / 2, th)
+    if tw >= 8 and th >= 3 and score > bestScore then best, bestScore = cols, score end
+  end
+  local cols = best
+  local rows = math.ceil(n / cols)
+  local tw, th = math.floor((w - (cols - 1)) / cols), math.floor((ah - (rows - 1)) / rows)
+  if th < 3 then rows = math.max(1, math.floor((ah + 1) / 4)); th = math.floor((ah - (rows - 1)) / rows) end
+  local now = os.clock()
+  local sharp = (cfg.cameras or {}).sharp ~= false
+  for i, c in ipairs(list) do
+    if i > cols * rows then break end
+    local x = 1 + ((i - 1) % cols) * (tw + 1)
+    local y = 2 + math.floor((i - 1) / cols) * (th + 1)
+    ui.fill(x, y, tw, 1, theme.panel)
+    ui.text(x + 1, y, ui.trunc(c.label, tw - 2), theme.text, theme.panel)
+    local f = camFrames[c.name]
+    if not f or f.w ~= tw or f.h ~= th - 1 or now - f.t >= 1 then
+      local rw, rh, sh = camImg.request(tw, th - 1, sharp)
+      local ok, rows2 = pcall(peripheral.call, c.name, "getFrame", rw, rh)
+      f = { rows = ok and type(rows2) == "table" and rows2 or (f and f.rows), sharp = sh, w = tw, h = th - 1, t = now }
+      camFrames[c.name] = f
+    end
+    if f.rows then camImg.draw(x, y + 1, tw, th - 1, f.rows, f.sharp)
+    else ui.fill(x, y + 1, tw, th - 1, colors.black) end
+  end
+end
+
 local function drawRadar(w, h)
   local rd = hollow.radar
   local n = rd and #rd.list or 0
@@ -1119,7 +1168,7 @@ local function drawOverview(w, h, scr)
   end
 end
 
-local DRAW = { quests = drawQuests, radar = drawRadar, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 
