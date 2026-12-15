@@ -943,6 +943,11 @@ return function(env)
     if col and col.name and not col.err then card("Colony", (col.amount or 0) .. "/" .. (col.max or 0) .. " citizens", "colony") end
     local rd = hollow.radar
     if rd and rd.radars and #rd.radars > 0 then card("Radar", #rd.list .. " contacts", "radar") end
+    local tbs = hollow.turbines
+    if tbs and #tbs.list > 0 then
+      local fe = tbs.production
+      card("Turbines", (fe >= 1e6 and string.format("%.1fM", fe / 1e6) or (fe >= 1e3 and string.format("%.1fk", fe / 1e3) or tostring(math.floor(fe)))) .. " FE/t", "reactors")
+    end
     local fi = hollow.fission
     if fi and fi.name and fi.level ~= "off" then
       local t = fi.level == "danger" and "MELTDOWN IMMINENT" or (fi.active and (math.floor(fi.temp) .. " K") or (fi.scrammed and "SCRAMMED" or "off"))

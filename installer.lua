@@ -1,16 +1,16 @@
--- HollowOS 1.38.0 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.39.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.38.0"
+local VERSION = "1.39.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.38.0"
+local VERSION = "1.39.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -423,6 +423,7 @@ local apps = {
   { id = "storage",   name = "Storage",   icon = "RS", bg = colors.brown,     fg = colors.white },
   { id = "fusion",    name = "Fusion",    icon = "Fu", bg = colors.cyan,      fg = colors.black },
   { id = "fission",   name = "Fission",   icon = "Fi", bg = colors.lime,      fg = colors.black },
+  { id = "reactors",  name = "Reactors",  icon = "Rx", bg = colors.orange,    fg = colors.black },
   { id = "power",     name = "Power",     icon = "+-", bg = colors.red,       fg = colors.yellow },
   { id = "automation", name = "Automate",   icon = "=>", bg = colors.purple,   fg = colors.yellow },
   { id = "monitors",  name = "Monitors",  icon = "TV", bg = colors.pink,      fg = colors.black },
@@ -608,6 +609,7 @@ local function main()
       { title = "Storage", path = svc .. "storage.lua" },
       { title = "Fusion", path = svc .. "fusion.lua" },
       { title = "Fission", path = svc .. "fission.lua" },
+      { title = "Turbines", path = svc .. "turbines.lua" },
       { title = "Monitor boards", path = svc .. "monitors.lua" },
       { title = "Map", path = svc .. "map.lua" },
       { title = "Colony", path = svc .. "colony.lua" },
@@ -5754,6 +5756,222 @@ while true do
   end
 end
 ]] },
+  { path = "hollow/apps/reactors.lua", data = [[
+-- HollowOS Reactors: every fusion reactor, fission reactor and Industrial Turbine in one place.
+-- Tap a reactor to open its own app; tap a turbine to change what it does with extra steam.
+local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
+local cards, btns = {}, {}
+local scroll = 0
+local flash = false
+
+local function short(n)
+  n = n or 0
+  if n >= 1e9 then return string.format("%.2fG", n / 1e9) end
+  if n >= 1e6 then return string.format("%.2fM", n / 1e6) end
+  if n >= 1e3 then return string.format("%.1fk", n / 1e3) end
+  if n >= 10 then return tostring(math.floor(n + 0.5)) end
+  return string.format("%.1f", n)
+end
+local function kelvin(k)
+  if not k then return "?" end
+  if k >= 1e9 then return string.format("%.2f GK", k / 1e9) end
+  if k >= 1e6 then return string.format("%.0f MK", k / 1e6) end
+  return string.format("%d K", math.floor(k))
+end
+local function pct(f) return math.floor((f or 0) * 100 + 0.5) .. "%" end
+
+local function bar(x, y, w, frac, col)
+  frac = math.max(0, math.min(1, frac or 0))
+  ui.fill(x, y, w, 1, theme.panel)
+  ui.fill(x, y, math.floor(w * frac + 0.5), 1, col)
+end
+
+-- Everything to show, as cards: { kind, title, status, fg, bg, lines = { { text, colour } }, bar = { frac, colour }, open }
+local function collect()
+  local out = {}
+  local fr = hollow.fusion
+  if fr and fr.name then
+    local c = { kind = "fusion", title = "Fusion reactor", open = "fusion", lines = {} }
+    if fr.err then
+      c.status, c.fg, c.bg = fr.formed == false and "NOT FORMED" or "ERROR", theme.text, theme.panel
+      c.lines[1] = { fr.err, theme.dim }
+    else
+      local caseFrac = (fr.maxCase and fr.maxCase > 0) and fr.case / fr.maxCase or 0
+      if fr.ignited and fr.scrammed then c.status, c.fg, c.bg = "SCRAM", colors.white, theme.err
+      elseif fr.ignited and caseFrac >= 0.75 then c.status, c.fg, c.bg = "OVERHEATING", colors.white, theme.err
+      elseif fr.ignited then c.status, c.fg, c.bg = "IGNITED", colors.black, colors.lightBlue
+      elseif fr.scrammed then c.status, c.fg, c.bg = "SCRAMMED", colors.white, colors.orange
+      else c.status, c.fg, c.bg = "COLD", theme.text, theme.panel end
+      c.lines[1] = { short(fr.production) .. " FE/t   injection " .. fr.injection, fr.production > 0 and theme.ok or theme.text }
+      c.lines[2] = { "Plasma " .. kelvin(fr.plasma) .. "   casing " .. kelvin(fr.case), theme.dim }
+      c.lines[3] = { "Fuel D " .. pct(fr.deuterium) .. "  T " .. pct(fr.tritium) .. (fr.cooled and ("   water " .. pct(fr.water)) or ""), theme.dim }
+      c.bar = { caseFrac, caseFrac >= 0.75 and theme.err or (caseFrac >= 0.5 and colors.orange or theme.ok), "casing" }
+      c.output = fr.production
+    end
+    out[#out + 1] = c
+  end
+  local fi = hollow.fission
+  if fi and fi.name then
+    local c = { kind = "fission", title = "Fission reactor", open = "fission", lines = {} }
+    if fi.level == "lost" then
+      c.status, c.fg, c.bg = "REACTOR LOST", colors.white, theme.err
+      c.lines[1] = { "It stopped answering during a meltdown", theme.err }
+    elseif fi.err then
+      c.status, c.fg, c.bg = "NOT FORMED", theme.text, theme.panel
+      c.lines[1] = { fi.err, theme.dim }
+    else
+      if fi.level == "danger" then
+        c.status = "MELTDOWN IMMINENT"
+        c.fg, c.bg = flash and theme.err or colors.white, flash and colors.white or theme.err
+      elseif fi.active then c.status, c.fg, c.bg = "ACTIVE", colors.black, fi.level == "warn" and colors.orange or colors.lime
+      elseif fi.scrammed then c.status, c.fg, c.bg = "SCRAMMED", colors.white, colors.orange
+      else c.status, c.fg, c.bg = "OFF", theme.text, theme.panel end
+      c.lines[1] = { math.floor(fi.temp) .. " K" .. (math.abs(fi.rise) >= 1 and string.format(" (%s%d K/s)", fi.rise > 0 and "+" or "", math.floor(fi.rise + 0.5)) or "")
+        .. "   burn " .. short(fi.actualBurn) .. " mB/t", fi.temp >= 1150 and theme.err or theme.text }
+      c.lines[2] = { string.format("Damage %.1f%%   coolant %s   heated %s", fi.damage, pct(fi.coolant), pct(fi.heated)),
+        (fi.damage > 0 or fi.coolant < 0.25) and theme.err or theme.dim }
+      c.lines[3] = { "Fuel " .. pct(fi.fuel) .. "   waste " .. pct(fi.waste), fi.waste > 0.8 and colors.orange or theme.dim }
+      if fi.reasons[1] then table.insert(c.lines, 1, { fi.reasons[1], fi.level == "danger" and theme.err or colors.orange }) end
+      c.bar = { fi.temp / 1500, fi.temp >= 1150 and theme.err or (fi.temp >= 900 and colors.orange or theme.ok), "temperature" }
+    end
+    out[#out + 1] = c
+  end
+  local tb = hollow.turbines
+  for _, t in ipairs(tb and tb.list or {}) do
+    local c = { kind = "turbine", title = t.label, turbine = t, lines = {} }
+    if not t.formed then
+      c.status, c.fg, c.bg = "NOT FORMED", theme.text, theme.panel
+      c.lines[1] = { "Finish building it: the valve can't see a whole turbine", theme.dim }
+    else
+      if t.steam > 0.95 and t.dumping == "IDLE" then c.status, c.fg, c.bg = "STEAM FULL", colors.white, colors.orange
+      elseif t.spinning then c.status, c.fg, c.bg = "SPINNING", colors.black, colors.lightBlue
+      else c.status, c.fg, c.bg = "IDLE", theme.text, theme.panel end
+      c.lines[1] = { short(t.production) .. " FE/t of " .. short(t.maxProduction), t.spinning and theme.ok or theme.text }
+      c.lines[2] = { "Steam " .. short(t.flow) .. " of " .. short(t.maxFlow) .. " mB/t   tank " .. pct(t.steam), t.steam > 0.95 and colors.orange or theme.dim }
+      c.lines[3] = { "Buffer " .. pct(t.maxEnergy > 0 and t.energy / t.maxEnergy or 0) .. "   " .. (hollow.turbines.DUMPING_NAMES[t.dumping] or t.dumping), theme.dim }
+      c.bar = { t.maxFlow > 0 and t.flow / t.maxFlow or 0, colors.cyan, "steam flow" }
+      c.output = t.production
+    end
+    out[#out + 1] = c
+  end
+  return out
+end
+
+local function cardHeight(c) return 2 + #c.lines + (c.bar and 1 or 0) end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  cards, btns = {}, {}
+  local list = collect()
+  local total = 0
+  for _, c in ipairs(list) do total = total + (c.output or 0) end
+  ui.header("Reactors", #list > 0 and (short(total) .. " FE/t") or nil)
+  if #list == 0 then
+    local text = "No reactors or turbines yet. Connect a Fusion Reactor Logic Adapter, a Fission Reactor Logic Adapter or a Turbine Valve to this computer: touching it, or through wired modems (right-click each modem so it turns red)."
+    for i, l in ipairs(ui.wrap(text, w - 3)) do ui.text(2, 2 + i, l, theme.dim, theme.bg) end
+    return
+  end
+
+  -- the cards, one under another, scrolled
+  local top, bottom = 2, h - 1
+  local heights, all = {}, 0
+  for i, c in ipairs(list) do heights[i] = cardHeight(c); all = all + heights[i] end
+  scroll = math.max(0, math.min(scroll, math.max(0, all - (bottom - top + 1))))
+  local y = top - scroll
+  for i, c in ipairs(list) do
+    local ch = heights[i]
+    local function at(row) return y + row end
+    local function visible(row) return at(row) >= top and at(row) <= bottom end
+    -- title row: name on the left, status pill on the right
+    if visible(0) then
+      ui.fill(1, at(0), w, 1, theme.panel)
+      ui.text(2, at(0), ui.trunc(c.title, w - #c.status - 5), theme.text, theme.panel)
+      ui.text(w - #c.status - 1, at(0), " " .. c.status .. " ", c.fg, c.bg)
+    end
+    for k, l in ipairs(c.lines) do
+      if visible(k) then ui.text(2, at(k), ui.trunc(l[1], w - 2), l[2], theme.bg) end
+    end
+    if c.bar and visible(#c.lines + 1) then
+      local label = c.bar[3]
+      local bw = w - 3 - #label - 1
+      if bw >= 6 then
+        ui.text(2, at(#c.lines + 1), label, theme.dim, theme.bg)
+        bar(3 + #label, at(#c.lines + 1), bw, c.bar[1], c.bar[2])
+      else
+        bar(2, at(#c.lines + 1), w - 2, c.bar[1], c.bar[2])
+      end
+    end
+    cards[#cards + 1] = { y1 = math.max(top, y), y2 = math.min(bottom, y + ch - 2), card = c }
+    y = y + ch
+  end
+
+  ui.fill(1, h, w, 1, theme.panel)
+  local items = {}
+  local anyRunning = (hollow.fission and hollow.fission.active) or (hollow.fusion and hollow.fusion.injection and hollow.fusion.injection > 0)
+  if anyRunning then items[#items + 1] = { id = "scramall", label = "SCRAM all", bg = theme.err, fg = colors.white } end
+  if all > bottom - top + 1 then
+    items[#items + 1] = { id = "up", label = "\30", bg = theme.bg, fg = theme.text }
+    items[#items + 1] = { id = "down", label = "\31", bg = theme.bg, fg = theme.text }
+  end
+  if #items > 0 then btns = ui.buttonRow(2, h, items, w) end
+  if w >= 40 then
+    local hint = "Tap one for more"
+    ui.text(w - #hint, h, hint, theme.dim, theme.panel)
+  end
+end
+
+local function turbineMenu(t)
+  local tb = hollow.turbines
+  local opts = {}
+  local modes = { "IDLE", "DUMPING_EXCESS", "DUMPING" }
+  for i, m in ipairs(modes) do opts[i] = (t.dumping == m and "\7 " or "  ") .. tb.DUMPING_NAMES[m] end
+  local i = ui.choose(t.label .. ": extra steam", opts)
+  if i then
+    local ok, err = tb.setDumping(t, modes[i])
+    if not ok then ui.alert(t.label, "Couldn't change it: " .. tostring(err)) end
+  end
+end
+
+local function act(id)
+  if id == "up" then scroll = math.max(0, scroll - 3)
+  elseif id == "down" then scroll = scroll + 3
+  elseif id == "scramall" then
+    local danger = hollow.fission and hollow.fission.level == "danger"
+    if danger or ui.confirm("SCRAM all", "Shut down the fission reactor and stop the fusion reactor's fuel?", "SCRAM all", true) then
+      local who = "SCRAM all, by " .. (cfg.user or "user")
+      if hollow.fission and hollow.fission.active then hollow.fission.scram(who) end
+      if hollow.fusion and hollow.fusion.injection and hollow.fusion.injection > 0 then hollow.fusion.scram(who) end
+    end
+  end
+end
+
+draw()
+local timer = os.startTimer(0.5)
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "hollow_fusion" or e == "hollow_fission" or e == "hollow_turbines" or e == "term_resize" then draw()
+  elseif e == "timer" and a == timer then
+    flash = not flash
+    if hollow.fission and hollow.fission.level == "danger" then draw() end
+    timer = os.startTimer(0.5)
+  elseif e == "mouse_scroll" then scroll = math.max(0, scroll + a * 2); draw()
+  elseif e == "mouse_click" then
+    local id = ui.hitAny(btns, x, y)
+    if id then act(id); draw()
+    else
+      for _, c in ipairs(cards) do
+        if y >= c.y1 and y <= c.y2 then
+          if c.card.open then hollow.open(c.card.open)
+          elseif c.card.turbine then turbineMenu(c.card.turbine) end
+          draw()
+          break
+        end
+      end
+    end
+  end
+end
+]] },
   { path = "hollow/apps/redstone.lua", data = [[
 -- HollowOS Redstone panel: see inputs and switch outputs on every side.
 local ui, theme = hollow.ui, hollow.theme
@@ -7867,6 +8085,22 @@ return M
 -- HollowOS changelog, newest first. Shown in the What's New app, and once after each update.
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
+  {
+    version = "1.39.0",
+    summary = "Reactors: every fusion reactor, fission reactor and Mekanism Industrial Turbine on one screen, with the total power they make.",
+    added = {
+      { "Reactors app", "A card for each fusion reactor, fission reactor and turbine with its status, key numbers and a bar, and the total FE/t in the header. Tap a reactor to open its own app." },
+      { "Turbines", "HollowOS now reads Industrial Turbines through their Turbine Valves: power made and maximum, steam flow, steam tank and energy buffer. Several valves on one turbine count once." },
+      { "Turbine steam setting", "Tap a turbine to keep extra steam, dump the extra, or dump it all." },
+      { "Turbine warnings", "An alert when a turbine's steam tank is full with nothing dumping it, or its energy buffer is full so it has stopped making power." },
+      { "SCRAM all", "Shuts down the fission reactor and stops the fusion reactor's fuel at once." },
+      { "Reactors board", "A monitor board with every reactor and turbine, and a Turbines tile on the Base overview and in Widgets." },
+    },
+    changed = {
+      { "Power app", "Turbine Valves are no longer counted as batteries (each valve was counted separately)." },
+    },
+    removed = {},
+  },
   {
     version = "1.38.0",
     summary = "Fission: watch and run a Mekanism fission reactor, with auto-SCRAM safety rules and a MELTDOWN IMMINENT alarm.",
@@ -11904,6 +12138,11 @@ return function(env)
     if col and col.name and not col.err then card("Colony", (col.amount or 0) .. "/" .. (col.max or 0) .. " citizens", "colony") end
     local rd = hollow.radar
     if rd and rd.radars and #rd.radars > 0 then card("Radar", #rd.list .. " contacts", "radar") end
+    local tbs = hollow.turbines
+    if tbs and #tbs.list > 0 then
+      local fe = tbs.production
+      card("Turbines", (fe >= 1e6 and string.format("%.1fM", fe / 1e6) or (fe >= 1e3 and string.format("%.1fk", fe / 1e3) or tostring(math.floor(fe)))) .. " FE/t", "reactors")
+    end
     local fi = hollow.fission
     if fi and fi.name and fi.level ~= "off" then
       local t = fi.level == "danger" and "MELTDOWN IMMINENT" or (fi.active and (math.floor(fi.temp) .. " K") or (fi.scrammed and "SCRAMMED" or "off"))
@@ -13995,6 +14234,7 @@ local BOARDS = {
   { id = "storage",  label = "Storage (RS)",     minW = 24, minH = 12 },
   { id = "fusion",   label = "Fusion reactor",   minW = 26, minH = 13 },
   { id = "fission",  label = "Fission reactor",  minW = 26, minH = 13 },
+  { id = "reactors", label = "Reactors & turbines", minW = 26, minH = 8 },
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "power",    label = "Power",            minW = 24, minH = 10 },
@@ -14580,6 +14820,60 @@ local function drawFission(w, h)
   end
 end
 
+-- Reactors: fusion, fission and every turbine, a few lines each
+local function drawReactors(w, h)
+  local rows = {}
+  local function add(name, status, fg, bg, line, frac, col)
+    rows[#rows + 1] = { name = name, status = status, fg = fg, bg = bg, line = line, frac = frac, col = col }
+  end
+  local total = 0
+  local fr = hollow.fusion
+  if fr and fr.name and not fr.err then
+    local caseFrac = (fr.maxCase and fr.maxCase > 0) and fr.case / fr.maxCase or 0
+    local st, fg, bg = "COLD", theme.text, theme.panel
+    if fr.scrammed and fr.ignited then st, fg, bg = "SCRAM", colors.white, theme.err
+    elseif fr.ignited then st, fg, bg = "IGNITED", colors.black, colors.lightBlue end
+    add("FUSION", st, fg, bg, fe(fr.production) .. " FE/t  CASING " .. kelvin(fr.case), caseFrac, caseFrac >= 0.75 and theme.err or theme.ok)
+    total = total + fr.production
+  end
+  local fi = hollow.fission
+  if fi and fi.name and (not fi.err or fi.level == "lost") then
+    local st, fg, bg = "OFF", theme.text, theme.panel
+    if fi.level == "lost" then st, fg, bg = "LOST", colors.white, theme.err
+    elseif fi.level == "danger" then st, fg, bg = "MELTDOWN IMMINENT", colors.white, tick and theme.err or theme.bg
+    elseif fi.active then st, fg, bg = "ACTIVE", colors.black, colors.lime
+    elseif fi.scrammed then st, fg, bg = "SCRAMMED", colors.white, colors.orange end
+    add("FISSION", st, fg, bg, math.floor(fi.temp) .. " K  DAMAGE " .. string.format("%.1f%%", fi.damage) .. "  COOLANT " .. pct(fi.coolant),
+      fi.temp / 1500, fi.temp >= 1150 and theme.err or (fi.temp >= 900 and colors.orange or theme.ok))
+  end
+  for _, t in ipairs((hollow.turbines and hollow.turbines.list) or {}) do
+    if t.formed then
+      local st, fg, bg = "IDLE", theme.text, theme.panel
+      if t.steam > 0.95 and t.dumping == "IDLE" then st, fg, bg = "STEAM FULL", colors.white, colors.orange
+      elseif t.spinning then st, fg, bg = "SPINNING", colors.black, colors.lightBlue end
+      add(t.label:upper(), st, fg, bg, fe(t.production) .. " FE/t  STEAM " .. pct(t.steam), t.maxFlow > 0 and t.flow / t.maxFlow or 0, colors.cyan)
+      total = total + t.production
+    end
+  end
+  title(w, "REACTORS", fe(total) .. " FE/t")
+  if #rows == 0 then
+    bigRow(3, w, "NOTHING CONNECTED", theme.text, theme.panel)
+    for i, l in ipairs(ui.wrap("Connect a fusion or fission reactor's logic adapter, or a turbine valve.", w - 2)) do
+      if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end
+    end
+    return
+  end
+  local y = 3
+  for _, r in ipairs(rows) do
+    if y + 2 > h then break end
+    ui.text(2, y, r.name, theme.text, theme.bg)
+    ui.text(w - #r.status - 1, y, " " .. r.status .. " ", r.fg, r.bg)
+    ui.text(2, y + 1, ui.trunc(r.line, w - 2), theme.dim, theme.bg)
+    bar(2, y + 2, w - 2, r.frac, r.col)
+    y = y + 4
+  end
+end
+
 local maprender = dofile(hollow.root .. "/lib/maprender.lua")
 
 local function drawMap(w, h)
@@ -15105,6 +15399,15 @@ local function overviewTiles()
     elseif fi.scrammed then add("fission", "FISSION", "SCRAM", nil, colors.orange, colors.white)
     else add("fission", "FISSION", "OFF", nil, theme.panel, theme.text) end
   end
+  local tbs = hollow.turbines
+  if tbs and #tbs.list > 0 then
+    local full = false
+    for _, t in ipairs(tbs.list) do if t.formed and t.steam > 0.95 and t.dumping == "IDLE" then full = true end end
+    local label = #tbs.list == 1 and "TURBINE" or "TURBINES"
+    if full then add("reactors", label, "STEAM FULL", nil, colors.orange)
+    elseif tbs.production > 0 then add("reactors", label, "SPINNING", fe(tbs.production) .. " FE/t", theme.ok)
+    else add("reactors", label, "IDLE", nil, theme.panel, theme.text) end
+  end
   local col = hollow.colony
   if col and col.name and not col.err then
     if col.underRaid or col.underAttack then add("colony", "COLONY", "RAID!", nil, tick and theme.err or theme.bg, colors.white)
@@ -15199,7 +15502,7 @@ local function drawOverview(w, h, scr)
   end
 end
 
-local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, fission = drawFission, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, fission = drawFission, reactors = drawReactors, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 
@@ -15874,7 +16177,7 @@ end
 
 local POLL = 2
 local J_PER_FE = 2.5
-local SKIP = { fusionReactorLogicAdapter = true, fusionReactorPort = true, fissionReactorLogicAdapter = true, fissionReactorPort = true, rsBridge = true, rs_bridge = true }
+local SKIP = { fusionReactorLogicAdapter = true, fusionReactorPort = true, fissionReactorLogicAdapter = true, fissionReactorPort = true, turbineValve = true, rsBridge = true, rs_bridge = true }
 
 local pw = {
   devices = {},   -- sorted list: { name, type, stored, capacity, rate (FE/t), input, output }
@@ -17143,6 +17446,125 @@ while true do
   end
 end
 ]] },
+  { path = "hollow/services/turbines.lua", data = [=[
+-- HollowOS service: watches Mekanism Industrial Turbines through their Turbine Valves
+-- (peripheral "turbineValve"). One entry per turbine, however many valves it has.
+-- Mekanism reports energy in joules; HollowOS shows FE (1 FE = 2.5 J, Mekanism's default).
+
+local POLL = 1
+local J_PER_FE = 2.5
+
+local tb = { list = {}, production = 0, maxProduction = 0 }
+hollow.turbines = tb
+
+local DUMPING = { "IDLE", "DUMPING_EXCESS", "DUMPING" }
+tb.DUMPING_NAMES = { IDLE = "Keep steam", DUMPING_EXCESS = "Dump extra steam", DUMPING = "Dump all steam" }
+
+local function log(text, kind)
+  if hollow.security then pcall(hollow.security.addLog, text, kind) end
+end
+
+local function valves()
+  local out = {}
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "turbineValve" then out[#out + 1] = n end
+  end
+  table.sort(out)
+  return out
+end
+
+local function call(name, m, ...)
+  local ok, v = pcall(peripheral.call, name, m, ...)
+  if ok then return v end
+end
+
+local labels = {}  -- valve name -> "Turbine 1", ... (stable while they stay connected)
+local warned = {}
+local function warnOnce(key, cond, text, kind)
+  if cond and not warned[key] then
+    warned[key] = true
+    hollow.notify(text, 5)
+    log(text, kind or "info")
+  elseif not cond then
+    warned[key] = nil
+  end
+end
+
+-- Sets what the turbine does with steam it can't use: "IDLE", "DUMPING_EXCESS" or "DUMPING"
+function tb.setDumping(t, mode)
+  local ok, err = pcall(peripheral.call, t.name, "setDumpingMode", mode)
+  if ok then t.dumping = mode; os.queueEvent("hollow_turbines") end
+  return ok, err
+end
+function tb.nextDumping(mode)
+  for i, m in ipairs(DUMPING) do if m == mode then return DUMPING[i % #DUMPING + 1] end end
+  return DUMPING[1]
+end
+
+local function refresh()
+  local list, total, totalMax = {}, 0, 0
+  local seen = {}
+  for _, n in ipairs(valves()) do
+    -- several valves on one turbine report the same thing; keep one per turbine (by its size and
+    -- blade count, plus the energy it holds, which only matches for the same turbine)
+    local formed = call(n, "isFormed") ~= false
+    local t = { name = n, formed = formed }
+    if formed then
+      t.energy = (tonumber(call(n, "getEnergy")) or 0) / J_PER_FE
+      t.maxEnergy = (tonumber(call(n, "getMaxEnergy")) or 0) / J_PER_FE
+      t.production = (tonumber(call(n, "getProductionRate")) or 0) / J_PER_FE
+      t.maxProduction = (tonumber(call(n, "getMaxProduction")) or 0) / J_PER_FE
+      t.flow = tonumber(call(n, "getFlowRate")) or 0
+      t.maxFlow = tonumber(call(n, "getMaxFlowRate")) or 0
+      t.steam = tonumber(call(n, "getSteamFilledPercentage")) or 0
+      t.steamIn = tonumber(call(n, "getLastSteamInputRate")) or 0
+      t.dumping = call(n, "getDumpingMode") or "IDLE"
+      t.blades = tonumber(call(n, "getBlades")) or 0
+      t.coils = tonumber(call(n, "getCoils")) or 0
+      t.vents = tonumber(call(n, "getVents")) or 0
+      t.condensers = tonumber(call(n, "getCondensers")) or 0
+      local key = table.concat({ tostring(call(n, "getLength")), tostring(call(n, "getHeight")), t.blades, t.coils, math.floor(t.energy) }, "/")
+      if seen[key] then t = nil else seen[key] = true end
+    end
+    if t then
+      list[#list + 1] = t
+      if t.formed then total = total + t.production; totalMax = totalMax + t.maxProduction end
+    end
+  end
+  -- names: Turbine 1, 2, ... in the order they were found, kept while connected
+  local used = {}
+  for _, t in ipairs(list) do if labels[t.name] then used[labels[t.name]] = true end end
+  local k = 1
+  for _, t in ipairs(list) do
+    if not labels[t.name] then
+      while used["Turbine " .. k] do k = k + 1 end
+      labels[t.name] = "Turbine " .. k
+      used[labels[t.name]] = true
+    end
+    t.label = #list == 1 and "Turbine" or labels[t.name]
+    t.spinning = (t.production or 0) > 0
+    if t.formed then
+      warnOnce(t.name .. "steam", t.steam > 0.95 and t.dumping == "IDLE", t.label .. ": steam tank full, the steam has nowhere to go", "alert")
+      warnOnce(t.name .. "full", t.maxEnergy > 0 and t.energy >= t.maxEnergy * 0.99 and t.steamIn > 0,
+        t.label .. ": energy buffer full, so it has stopped making power: take power out", "info")
+    end
+  end
+  tb.list, tb.production, tb.maxProduction = list, total, totalMax
+  os.queueEvent("hollow_turbines")
+end
+
+refresh()
+local timer = os.startTimer(POLL)
+while true do
+  local e, a = os.pullEvent()
+  if e == "timer" and a == timer then
+    pcall(refresh)
+    timer = os.startTimer(POLL)
+  elseif e == "peripheral" or e == "peripheral_detach" then
+    pcall(refresh)
+  end
+end
+]=] },
   { path = "hollow/services/turtleagent.lua", data = [[
 -- HollowOS service, on turtles only: reports this turtle to the Turtles app on other HollowOS
 -- computers and carries out their commands. Uses the share code from Alerts > Share, so only

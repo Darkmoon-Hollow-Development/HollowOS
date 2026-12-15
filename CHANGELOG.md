@@ -6,6 +6,36 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.39.0
+
+### Summary
+
+Reactors: every fusion reactor, fission reactor and Mekanism Industrial Turbine on one screen, with the total power they make.
+
+### Added
+
+- **Reactors app**
+  - A card for each fusion reactor, fission reactor and turbine with its status, key numbers and a bar, and the total FE/t in the header. Tap a reactor to open its own app.
+- **Turbines**
+  - HollowOS now reads Industrial Turbines through their Turbine Valves: power made and maximum, steam flow, steam tank and energy buffer. Several valves on one turbine count once.
+- **Turbine steam setting**
+  - Tap a turbine to keep extra steam, dump the extra, or dump it all.
+- **Turbine warnings**
+  - An alert when a turbine's steam tank is full with nothing dumping it, or its energy buffer is full so it has stopped making power.
+- **SCRAM all**
+  - Shuts down the fission reactor and stops the fusion reactor's fuel at once.
+- **Reactors board**
+  - A monitor board with every reactor and turbine, and a Turbines tile on the Base overview and in Widgets.
+
+### Changed
+
+- **Power app**
+  - Turbine Valves are no longer counted as batteries (each valve was counted separately).
+
+### Removed
+
+- Nothing.
+
 ## 1.38.0
 
 ### Summary

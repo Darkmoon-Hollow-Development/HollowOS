@@ -16,6 +16,7 @@ local BOARDS = {
   { id = "storage",  label = "Storage (RS)",     minW = 24, minH = 12 },
   { id = "fusion",   label = "Fusion reactor",   minW = 26, minH = 13 },
   { id = "fission",  label = "Fission reactor",  minW = 26, minH = 13 },
+  { id = "reactors", label = "Reactors & turbines", minW = 26, minH = 8 },
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "power",    label = "Power",            minW = 24, minH = 10 },
@@ -601,6 +602,60 @@ local function drawFission(w, h)
   end
 end
 
+-- Reactors: fusion, fission and every turbine, a few lines each
+local function drawReactors(w, h)
+  local rows = {}
+  local function add(name, status, fg, bg, line, frac, col)
+    rows[#rows + 1] = { name = name, status = status, fg = fg, bg = bg, line = line, frac = frac, col = col }
+  end
+  local total = 0
+  local fr = hollow.fusion
+  if fr and fr.name and not fr.err then
+    local caseFrac = (fr.maxCase and fr.maxCase > 0) and fr.case / fr.maxCase or 0
+    local st, fg, bg = "COLD", theme.text, theme.panel
+    if fr.scrammed and fr.ignited then st, fg, bg = "SCRAM", colors.white, theme.err
+    elseif fr.ignited then st, fg, bg = "IGNITED", colors.black, colors.lightBlue end
+    add("FUSION", st, fg, bg, fe(fr.production) .. " FE/t  CASING " .. kelvin(fr.case), caseFrac, caseFrac >= 0.75 and theme.err or theme.ok)
+    total = total + fr.production
+  end
+  local fi = hollow.fission
+  if fi and fi.name and (not fi.err or fi.level == "lost") then
+    local st, fg, bg = "OFF", theme.text, theme.panel
+    if fi.level == "lost" then st, fg, bg = "LOST", colors.white, theme.err
+    elseif fi.level == "danger" then st, fg, bg = "MELTDOWN IMMINENT", colors.white, tick and theme.err or theme.bg
+    elseif fi.active then st, fg, bg = "ACTIVE", colors.black, colors.lime
+    elseif fi.scrammed then st, fg, bg = "SCRAMMED", colors.white, colors.orange end
+    add("FISSION", st, fg, bg, math.floor(fi.temp) .. " K  DAMAGE " .. string.format("%.1f%%", fi.damage) .. "  COOLANT " .. pct(fi.coolant),
+      fi.temp / 1500, fi.temp >= 1150 and theme.err or (fi.temp >= 900 and colors.orange or theme.ok))
+  end
+  for _, t in ipairs((hollow.turbines and hollow.turbines.list) or {}) do
+    if t.formed then
+      local st, fg, bg = "IDLE", theme.text, theme.panel
+      if t.steam > 0.95 and t.dumping == "IDLE" then st, fg, bg = "STEAM FULL", colors.white, colors.orange
+      elseif t.spinning then st, fg, bg = "SPINNING", colors.black, colors.lightBlue end
+      add(t.label:upper(), st, fg, bg, fe(t.production) .. " FE/t  STEAM " .. pct(t.steam), t.maxFlow > 0 and t.flow / t.maxFlow or 0, colors.cyan)
+      total = total + t.production
+    end
+  end
+  title(w, "REACTORS", fe(total) .. " FE/t")
+  if #rows == 0 then
+    bigRow(3, w, "NOTHING CONNECTED", theme.text, theme.panel)
+    for i, l in ipairs(ui.wrap("Connect a fusion or fission reactor's logic adapter, or a turbine valve.", w - 2)) do
+      if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end
+    end
+    return
+  end
+  local y = 3
+  for _, r in ipairs(rows) do
+    if y + 2 > h then break end
+    ui.text(2, y, r.name, theme.text, theme.bg)
+    ui.text(w - #r.status - 1, y, " " .. r.status .. " ", r.fg, r.bg)
+    ui.text(2, y + 1, ui.trunc(r.line, w - 2), theme.dim, theme.bg)
+    bar(2, y + 2, w - 2, r.frac, r.col)
+    y = y + 4
+  end
+end
+
 local maprender = dofile(hollow.root .. "/lib/maprender.lua")
 
 local function drawMap(w, h)
@@ -1126,6 +1181,15 @@ local function overviewTiles()
     elseif fi.scrammed then add("fission", "FISSION", "SCRAM", nil, colors.orange, colors.white)
     else add("fission", "FISSION", "OFF", nil, theme.panel, theme.text) end
   end
+  local tbs = hollow.turbines
+  if tbs and #tbs.list > 0 then
+    local full = false
+    for _, t in ipairs(tbs.list) do if t.formed and t.steam > 0.95 and t.dumping == "IDLE" then full = true end end
+    local label = #tbs.list == 1 and "TURBINE" or "TURBINES"
+    if full then add("reactors", label, "STEAM FULL", nil, colors.orange)
+    elseif tbs.production > 0 then add("reactors", label, "SPINNING", fe(tbs.production) .. " FE/t", theme.ok)
+    else add("reactors", label, "IDLE", nil, theme.panel, theme.text) end
+  end
   local col = hollow.colony
   if col and col.name and not col.err then
     if col.underRaid or col.underAttack then add("colony", "COLONY", "RAID!", nil, tick and theme.err or theme.bg, colors.white)
@@ -1220,7 +1284,7 @@ local function drawOverview(w, h, scr)
   end
 end
 
-local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, fission = drawFission, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, fission = drawFission, reactors = drawReactors, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 

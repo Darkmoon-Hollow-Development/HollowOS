@@ -2,6 +2,22 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.39.0",
+    summary = "Reactors: every fusion reactor, fission reactor and Mekanism Industrial Turbine on one screen, with the total power they make.",
+    added = {
+      { "Reactors app", "A card for each fusion reactor, fission reactor and turbine with its status, key numbers and a bar, and the total FE/t in the header. Tap a reactor to open its own app." },
+      { "Turbines", "HollowOS now reads Industrial Turbines through their Turbine Valves: power made and maximum, steam flow, steam tank and energy buffer. Several valves on one turbine count once." },
+      { "Turbine steam setting", "Tap a turbine to keep extra steam, dump the extra, or dump it all." },
+      { "Turbine warnings", "An alert when a turbine's steam tank is full with nothing dumping it, or its energy buffer is full so it has stopped making power." },
+      { "SCRAM all", "Shuts down the fission reactor and stops the fusion reactor's fuel at once." },
+      { "Reactors board", "A monitor board with every reactor and turbine, and a Turbines tile on the Base overview and in Widgets." },
+    },
+    changed = {
+      { "Power app", "Turbine Valves are no longer counted as batteries (each valve was counted separately)." },
+    },
+    removed = {},
+  },
+  {
     version = "1.38.0",
     summary = "Fission: watch and run a Mekanism fission reactor, with auto-SCRAM safety rules and a MELTDOWN IMMINENT alarm.",
     added = {
