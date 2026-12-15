@@ -946,7 +946,7 @@ return function(env)
     local tbs = hollow.turbines
     if tbs and #tbs.list > 0 then
       local fe = tbs.production
-      card("Turbines", (fe >= 1e6 and string.format("%.1fM", fe / 1e6) or (fe >= 1e3 and string.format("%.1fk", fe / 1e3) or tostring(math.floor(fe)))) .. " FE/t", "reactors")
+      card("Turbines", (fe >= 1e6 and string.format("%.1fM", fe / 1e6) or (fe >= 1e3 and string.format("%.1fk", fe / 1e3) or tostring(math.floor(fe)))) .. " FE/t", "turbines")
     end
     local fi = hollow.fission
     if fi and fi.name and fi.level ~= "off" then

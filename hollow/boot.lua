@@ -2,7 +2,7 @@
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.39.0"
+local VERSION = "1.40.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -416,6 +416,7 @@ local apps = {
   { id = "fusion",    name = "Fusion",    icon = "Fu", bg = colors.cyan,      fg = colors.black },
   { id = "fission",   name = "Fission",   icon = "Fi", bg = colors.lime,      fg = colors.black },
   { id = "reactors",  name = "Reactors",  icon = "Rx", bg = colors.orange,    fg = colors.black },
+  { id = "turbines",  name = "Turbines",  icon = "Tb", bg = colors.lightBlue, fg = colors.black },
   { id = "power",     name = "Power",     icon = "+-", bg = colors.red,       fg = colors.yellow },
   { id = "automation", name = "Automate",   icon = "=>", bg = colors.purple,   fg = colors.yellow },
   { id = "monitors",  name = "Monitors",  icon = "TV", bg = colors.pink,      fg = colors.black },

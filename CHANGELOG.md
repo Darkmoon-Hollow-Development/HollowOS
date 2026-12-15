@@ -6,6 +6,30 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.40.0
+
+### Summary
+
+Turbines gets its own app, like Fusion and Fission; Reactors still shows them all together.
+
+### Added
+
+- **Turbines app**
+  - One Industrial Turbine at a time in detail: power made and its maximum, steam flow, steam tank, energy buffer, steam coming in, blades, coils and vents. The arrows (or tapping the name) switch turbines.
+- **Turbine tips**
+  - Says what's holding a turbine back: a full steam tank, a full energy buffer, more steam coming in than it can use, or not enough steam.
+
+### Changed
+
+- **Reactors**
+  - Tapping a turbine opens it in the Turbines app, like reactors open Fusion and Fission. Extra steam moved to the Turbines app.
+- **Widgets**
+  - The Turbines line opens the Turbines app.
+
+### Removed
+
+- Nothing.
+
 ## 1.39.0
 
 ### Summary

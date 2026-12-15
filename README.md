@@ -108,7 +108,8 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Storage | Your Refined Storage (RS Bridge) or Applied Energistics 2 (ME Bridge) network: search, export, craft, and a watch list with low-stock alerts. Watched items can **auto-craft** back up to their minimum. |
 | Fusion | Your Mekanism Fusion Reactor: status, output, plasma and casing temperature, fuel and coolant, injection rate, SCRAM, and auto-SCRAM safety. |
 | Fission | Your Mekanism Fission Reactor: temperature, damage, coolant, heated coolant, fuel, waste and burn rate, Start and SCRAM, auto-SCRAM safety rules, and a MELTDOWN IMMINENT alarm. |
-| Reactors | Every fusion reactor, fission reactor and Mekanism Industrial Turbine on one screen, with the total power they make, SCRAM all, and each turbine's steam setting. |
+| Reactors | Every fusion reactor, fission reactor and Mekanism Industrial Turbine on one screen, with the total power they make and SCRAM all. Tap one to open its own app. |
+| Turbines | Your Mekanism Industrial Turbines, one at a time in detail: power, steam flow, steam tank, energy buffer, build, tips, and what to do with extra steam. |
 | Power | Every battery, energy cell and Mekanism induction matrix the computer can see: totals, charge or drain in FE/t, and time until full or empty. **Graph** shows the last hour: stored % and power in/out. |
 | Automate | "When this, do that" rules for redstone, lockdowns and alerts, and intruder alerts from a Player Detector. |
 | Hollywood | Movie-style hacker screens: split panes of scrolling code, hex dumps, htop, the Matrix, logs, graphs and a radar. Great on a big monitor. |
@@ -468,8 +469,10 @@ turbine count once). The header shows the total FE/t.
 
 - Each one gets a card with its status, the numbers that matter and a bar: casing temperature for
   fusion, core temperature for fission, steam flow for turbines. MELTDOWN IMMINENT flashes here too.
-- Tap a reactor to open its own app. Tap a turbine to choose what it does with steam it can't use:
-  keep it, dump the extra, or dump it all.
+- Each one still has its own app (**Fusion**, **Fission**, **Turbines**); tap a card to open it.
+- **Turbines** shows one turbine at a time in detail (the arrows switch between them): power made
+  and its maximum, steam flow, the steam tank, the energy buffer, blades, coils and vents, a tip
+  when something's holding it back, and **Extra steam**: keep it, dump the extra, or dump it all.
 - **SCRAM all** shuts down the fission reactor and stops the fusion reactor's fuel at once.
 - Turbines warn when their steam tank is full (and nothing is dumping it) and when their energy
   buffer is full, so they've stopped making power.

@@ -1,5 +1,5 @@
 -- HollowOS Reactors: every fusion reactor, fission reactor and Industrial Turbine in one place.
--- Tap a reactor to open its own app; tap a turbine to change what it does with extra steam.
+-- Tap one to open its own app (Fusion, Fission or Turbines).
 local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
 local cards, btns = {}, {}
 local scroll = 0
@@ -162,18 +162,6 @@ local function draw()
   end
 end
 
-local function turbineMenu(t)
-  local tb = hollow.turbines
-  local opts = {}
-  local modes = { "IDLE", "DUMPING_EXCESS", "DUMPING" }
-  for i, m in ipairs(modes) do opts[i] = (t.dumping == m and "\7 " or "  ") .. tb.DUMPING_NAMES[m] end
-  local i = ui.choose(t.label .. ": extra steam", opts)
-  if i then
-    local ok, err = tb.setDumping(t, modes[i])
-    if not ok then ui.alert(t.label, "Couldn't change it: " .. tostring(err)) end
-  end
-end
-
 local function act(id)
   if id == "up" then scroll = math.max(0, scroll - 3)
   elseif id == "down" then scroll = scroll + 3
@@ -204,7 +192,7 @@ while true do
       for _, c in ipairs(cards) do
         if y >= c.y1 and y <= c.y2 then
           if c.card.open then hollow.open(c.card.open)
-          elseif c.card.turbine then turbineMenu(c.card.turbine) end
+          elseif c.card.turbine then hollow.open("turbines", c.card.turbine.name) end
           draw()
           break
         end

@@ -2,6 +2,19 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.40.0",
+    summary = "Turbines gets its own app, like Fusion and Fission; Reactors still shows them all together.",
+    added = {
+      { "Turbines app", "One Industrial Turbine at a time in detail: power made and its maximum, steam flow, steam tank, energy buffer, steam coming in, blades, coils and vents. The arrows (or tapping the name) switch turbines." },
+      { "Turbine tips", "Says what's holding a turbine back: a full steam tank, a full energy buffer, more steam coming in than it can use, or not enough steam." },
+    },
+    changed = {
+      { "Reactors", "Tapping a turbine opens it in the Turbines app, like reactors open Fusion and Fission. Extra steam moved to the Turbines app." },
+      { "Widgets", "The Turbines line opens the Turbines app." },
+    },
+    removed = {},
+  },
+  {
     version = "1.39.0",
     summary = "Reactors: every fusion reactor, fission reactor and Mekanism Industrial Turbine on one screen, with the total power they make.",
     added = {
