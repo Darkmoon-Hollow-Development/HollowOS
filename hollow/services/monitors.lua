@@ -15,6 +15,7 @@ local BOARDS = {
   { id = "security", label = "Security status",  minW = 24, minH = 10 },
   { id = "storage",  label = "Storage (RS)",     minW = 24, minH = 12 },
   { id = "fusion",   label = "Fusion reactor",   minW = 26, minH = 13 },
+  { id = "fission",  label = "Fission reactor",  minW = 26, minH = 13 },
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "power",    label = "Power",            minW = 24, minH = 10 },
@@ -557,6 +558,49 @@ local function drawFusion(w, h)
   end
 end
 
+local function drawFission(w, h)
+  local fi = hollow.fission
+  title(w, "FISSION REACTOR", clock())
+  if not fi or (fi.err and fi.level ~= "lost") then
+    bigRow(3, w, fi and not fi.formed and fi.name and "NOT FORMED" or "NO REACTOR", theme.text, theme.panel)
+    local lines = ui.wrap((fi and fi.err) or "Starting...", w - 2)
+    for i, l in ipairs(lines) do if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end end
+    return
+  end
+  if fi.level == "lost" then
+    bigRow(3, w, "REACTOR LOST", colors.white, tick and theme.err or theme.bg)
+    for i, l in ipairs(ui.wrap("It stopped answering during a meltdown. Stay clear: there may be radiation.", w - 2)) do
+      if 6 + i <= h then ui.text(2, 6 + i, l, theme.err, theme.bg) end
+    end
+    return
+  end
+  local status, fg, bg
+  if fi.level == "danger" then status, fg, bg = "MELTDOWN IMMINENT", colors.white, tick and theme.err or theme.bg
+  elseif fi.active then status, fg, bg = "ACTIVE", colors.black, colors.lime
+  elseif fi.scrammed then status, fg, bg = "SCRAMMED", colors.white, colors.orange
+  else status, fg, bg = "OFF", theme.text, theme.panel end
+  bigRow(3, w, status, fg, bg)
+  local y = 7
+  if fi.reasons[1] then
+    ui.text(2, y, ui.trunc(fi.reasons[1]:upper(), w - 2), fi.level == "danger" and theme.err or colors.orange, theme.bg)
+    y = y + 1
+  end
+  local function row(label, value, frac, colour)
+    if y + 1 > h then return end
+    ui.text(2, y, label, theme.dim, theme.bg)
+    ui.text(w - #value, y, value, theme.text, theme.bg)
+    bar(2, y + 1, w - 2, frac, colour)
+    y = y + 2
+  end
+  row("TEMPERATURE", math.floor(fi.temp) .. " K", fi.temp / 1500, fi.temp >= 1150 and theme.err or (fi.temp >= 900 and colors.orange or theme.ok))
+  row("DAMAGE", string.format("%.1f%%", fi.damage), fi.damage / 100, fi.damage > 0 and theme.err or theme.ok)
+  row("COOLANT", pct(fi.coolant), fi.coolant, fi.coolant < 0.25 and theme.err or colors.cyan)
+  if y <= h then
+    local line = "FUEL " .. pct(fi.fuel) .. "  WASTE " .. pct(fi.waste) .. "  BURN " .. (math.floor(fi.actualBurn * 10 + 0.5) / 10) .. " mB/t"
+    ui.text(2, y, ui.trunc(line, w - 2), theme.moon, theme.bg)
+  end
+end
+
 local maprender = dofile(hollow.root .. "/lib/maprender.lua")
 
 local function drawMap(w, h)
@@ -1074,6 +1118,14 @@ local function overviewTiles()
     elseif fr.ignited then add("fusion", "FUSION", "BURNING", fe(fr.production) .. " FE/t", theme.ok)
     elseif fr.formed then add("fusion", "FUSION", "COLD", nil, theme.panel, theme.text) end
   end
+  local fi = hollow.fission
+  if fi and fi.name and (not fi.err or fi.level == "lost") then
+    if fi.level == "danger" then add("fission", "FISSION", "MELTDOWN", "IMMINENT", tick and theme.err or theme.bg, colors.white)
+    elseif fi.level == "lost" then add("fission", "FISSION", "LOST", nil, theme.err, colors.white)
+    elseif fi.active then add("fission", "FISSION", "ACTIVE", math.floor(fi.temp) .. " K", fi.level == "warn" and colors.orange or theme.ok)
+    elseif fi.scrammed then add("fission", "FISSION", "SCRAM", nil, colors.orange, colors.white)
+    else add("fission", "FISSION", "OFF", nil, theme.panel, theme.text) end
+  end
   local col = hollow.colony
   if col and col.name and not col.err then
     if col.underRaid or col.underAttack then add("colony", "COLONY", "RAID!", nil, tick and theme.err or theme.bg, colors.white)
@@ -1168,7 +1220,7 @@ local function drawOverview(w, h, scr)
   end
 end
 
-local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, fission = drawFission, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 
@@ -1256,6 +1308,8 @@ local function urgent()
   if s and (s.incoming or s.dialing or s.open) then return true end
   local col = hollow.colony
   if col and (col.underRaid or col.underAttack) then return true end
+  local fi = hollow.fission
+  if fi and (fi.level == "danger" or fi.level == "lost") then return true end
   local rd = hollow.radar
   if rd and rd.counts and ((rd.counts.PLAYER or 0) > 0) and rd.radars and #rd.radars > 0 then return true end
   return false

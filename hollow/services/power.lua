@@ -6,7 +6,7 @@
 
 local POLL = 2
 local J_PER_FE = 2.5
-local SKIP = { fusionReactorLogicAdapter = true, fusionReactorPort = true, rsBridge = true, rs_bridge = true }
+local SKIP = { fusionReactorLogicAdapter = true, fusionReactorPort = true, fissionReactorLogicAdapter = true, fissionReactorPort = true, rsBridge = true, rs_bridge = true }
 
 local pw = {
   devices = {},   -- sorted list: { name, type, stored, capacity, rate (FE/t), input, output }

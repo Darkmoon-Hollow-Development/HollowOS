@@ -139,8 +139,18 @@ local WHO = {
   { "Front gate", "passive", "Cow", 18 }, { "Gate room", "player", "Alex", 9 },
 }
 local CAMS = { ["Front gate"] = "hollow_camera_0", ["Gate room"] = "hollow_camera_1", ["Vault"] = "hollow_camera_2" }
+-- The fission reactor's coolant pump fails now and then: the meltdown scenario. Auto-SCRAM shuts
+-- the reactor down, but decay heat keeps the core heating with no coolant: MELTDOWN IMMINENT.
+-- Once it's cooled down again the demo restarts it.
+local function meltdownScenario()
+  if demo.coolantFailure then demo.coolantFailure(45) end
+end
+local restartAt = nil
+
 local i = 0
 local timer = os.startTimer(100)
+local meltTimer = os.startTimer(480 + math.random(0, 240))
+local fissionTimer = os.startTimer(10)
 local sensorTimer = os.startTimer(45)
 local lockTimer = os.startTimer(240 + math.random(0, 180))
 local liftTimer = os.startTimer(5)
@@ -165,6 +175,22 @@ while true do
       liftAt = os.clock() + LIFT_AFTER
     end
     if e == "timer" then lockTimer = os.startTimer(360 + math.random(0, 300)) end
+  elseif (e == "timer" and a == meltTimer) or e == "hollow_demo_meltdown" then
+    -- (os.queueEvent("hollow_demo_meltdown") starts one straight away, for testing)
+    meltdownScenario()
+    restartAt = os.clock() + 150
+    if e == "timer" then meltTimer = os.startTimer(600 + math.random(0, 300)) end
+  elseif e == "timer" and a == fissionTimer then
+    local fi = hollow.fission
+    local f = demo.fission and demo.fission()
+    if restartAt and os.clock() >= restartAt and fi and f and not f.active and not f.lostUntil and f.temp < 700 and f.damage < 1 then
+      restartAt = nil
+      if fi.activate() then hollow.notify("Demo: the fission reactor's coolant pump is fixed, and the reactor is running again", 6) end
+    elseif f and f.lostUntil == nil and not f.active and fi and fi.level == "off" and not restartAt then
+      -- after a meltdown, the "rebuilt" reactor starts up again once it's back
+      restartAt = os.clock() + 20
+    end
+    fissionTimer = os.startTimer(10)
   elseif e == "timer" and a == liftTimer then
     local sec = hollow.security
     if liftAt and os.clock() >= liftAt then

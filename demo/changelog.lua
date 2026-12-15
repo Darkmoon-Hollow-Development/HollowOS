@@ -1,6 +1,19 @@
 -- HollowOS Demo's changelog, newest first. Shown in Changes (What's New).
 return {
   {
+    version = "1.2.0",
+    summary = "A pretend fission reactor, and a meltdown scenario: every 10 to 15 minutes its coolant pump fails and the reactor heads for a meltdown.",
+    added = {
+      { "Pretend fission reactor", "Burns 8 mB/t at about 850 K. Its temperature follows the burn rate and the coolant, it takes damage above 1,200 K and melts down at 100%." },
+      { "Meltdown scenario", "The coolant pump fails for 45 seconds. The coolant runs out, the core heats up fast and MELTDOWN IMMINENT goes off. Auto-SCRAM shuts it down, decay heat takes it to about 1,190 K, then it cools. Two and a half minutes later the pump is fixed and the reactor starts again." },
+      { "Real meltdowns", "Turn auto-SCRAM off and wait for the pump to fail: the reactor melts down and is gone for a minute before it's rebuilt." },
+    },
+    changed = {
+      { "HollowOS 1.38.0", "Includes the new Fission app." },
+    },
+    removed = {},
+  },
+  {
     version = "1.1.0",
     summary = "Pretend security sensors, and random lockdowns: now and then an intruder sets off a laser and the base locks down.",
     added = {

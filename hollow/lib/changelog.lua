@@ -2,6 +2,19 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.38.0",
+    summary = "Fission: watch and run a Mekanism fission reactor, with auto-SCRAM safety rules and a MELTDOWN IMMINENT alarm.",
+    added = {
+      { "Fission app", "Temperature (with the 1,200 K damage line), how fast it's heating, damage, coolant, heated coolant, fuel, waste and burn rate. Start, SCRAM and set the burn rate." },
+      { "Auto-SCRAM", "On by default: the reactor shuts down on any damage, at 1,000 K, under 10% coolant, over 95% heated coolant or over 90% waste. Safety changes the limits." },
+      { "MELTDOWN IMMINENT", "When the reactor is near 1,200 K, its damage is rising, it's out of coolant, or it'll reach 1,200 K within 30 seconds: the app flashes, an alert pops up every 10 seconds and it's logged. Safety can also lock the base down. SCRAM NOW doesn't ask." },
+      { "Reactor lost", "If the reactor stops answering during a meltdown, HollowOS says so and logs it." },
+      { "Fission board", "A monitor board for the reactor, a tile on the Base overview, a desktop chip and a widget." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
     version = "1.37.1",
     summary = "Security and Colony show their warnings properly in the title bar, and Security's lists keep the important part visible.",
     added = {},

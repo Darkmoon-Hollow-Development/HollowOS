@@ -132,6 +132,91 @@ add("fusionReactorLogicAdapter_0", { "fusionReactorLogicAdapter" }, {
   getHohlraum = function() return { name = "mekanismgenerators:hohlraum", count = 1 } end,
 })
 
+-- Fission reactor (Mekanism) ------------------------------------------------------------------------
+-- A small simulation. Burning fuel makes heat; coolant carries it away. With too little coolant the
+-- core heats up fast, and keeps heating for a while after a SCRAM (decay heat). Above 1,200 K it
+-- takes damage; at 100% it melts down and is gone for a minute (then it's "rebuilt").
+-- demo.coolantFailure(seconds) breaks the coolant pump for a while: the meltdown scenario.
+local fis
+local function fissionReset()
+  fis = { active = true, burn = 8, maxBurn = 40, temp = 640, damage = 0, coolant = 0.92, heated = 0.2,
+    fuel = 0.74, waste = 0.31, pumpUntil = nil, decay = 0, lostUntil = nil, t = now() }
+end
+fissionReset()
+local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
+local function fsim()
+  local t = now()
+  local dt = math.min(2, t - fis.t)
+  fis.t = t
+  if fis.lostUntil then
+    if t >= fis.lostUntil then fissionReset(); fis.active = false; fis.temp = 300 end
+    return
+  end
+  if dt <= 0 then return end
+  local pumpOk = not (fis.pumpUntil and t < fis.pumpUntil)
+  local use = fis.active and fis.burn * 0.0004 or 0
+  if pumpOk then fis.coolant = fis.coolant + (0.92 - fis.coolant) * math.min(1, 0.08 * dt)
+  else fis.coolant = fis.coolant - (0.032 + use) * dt end
+  fis.coolant = clamp(fis.coolant, 0, 1)
+  fis.heated = clamp(fis.heated + ((pumpOk and (0.12 + fis.burn * 0.008) or 0.75) - fis.heated) * math.min(1, 0.1 * dt), 0, 1)
+  -- heat: from burning, or decay heat for a while after a SCRAM
+  local heat = fis.active and fis.burn * 70 or fis.decay
+  fis.decay = math.max(0, fis.decay * (1 - 0.08 * dt))
+  local cooling = math.max(0.2, math.min(1, fis.coolant / 0.3))
+  local target = 300 + heat / cooling
+  fis.temp = fis.temp + (target - fis.temp) * math.min(1, dt * 0.12)
+  -- damage above 1,200 K; it heals slowly once it's cool
+  if fis.temp > 1200 then fis.damage = fis.damage + (fis.temp - 1200) * 0.02 * dt
+  elseif fis.temp < 1000 then fis.damage = math.max(0, fis.damage - 0.05 * dt) end
+  if fis.damage >= 100 then fis.lostUntil = t + 60; fis.active = false; return end
+  if fis.active then
+    fis.fuel = fis.fuel - fis.burn * 0.00002 * dt
+    fis.waste = fis.waste + fis.burn * 0.00002 * dt
+  end
+  if fis.fuel < 0.3 then fis.fuel = 0.8 end
+  if fis.waste > 0.6 then fis.waste = 0.3 end
+end
+local function fcall(f) return function(...) fsim(); if fis.lostUntil then error("The reactor isn't formed", 2) end return f(...) end end
+add("fissionReactorLogicAdapter_0", { "fissionReactorLogicAdapter" }, {
+  isFormed = function() fsim(); return fis.lostUntil == nil end,
+  getStatus = fcall(function() return fis.active end),
+  activate = fcall(function()
+    if fis.active then error("Reactor is already active", 2) end
+    if fis.damage >= 100 then error("Reactor is damaged", 2) end
+    fis.active = true
+  end),
+  scram = fcall(function()
+    if not fis.active then error("Reactor is already disabled", 2) end
+    fis.active = false
+    fis.decay = fis.burn * 70 * 0.5
+  end),
+  getTemperature = fcall(function() return fis.temp end),
+  getDamagePercent = fcall(function() return math.floor(fis.damage * 100) / 100 end),
+  getCoolantFilledPercentage = fcall(function() return fis.coolant end),
+  getHeatedCoolantFilledPercentage = fcall(function() return fis.heated end),
+  getFuelFilledPercentage = fcall(function() return fis.fuel end),
+  getWasteFilledPercentage = fcall(function() return fis.waste end),
+  getBurnRate = fcall(function() return fis.burn end),
+  setBurnRate = fcall(function(r)
+    r = tonumber(r)
+    if not r or r < 0 or r > fis.maxBurn then error("Burn rate must be between 0 and " .. fis.maxBurn, 2) end
+    fis.burn = r
+  end),
+  getActualBurnRate = fcall(function() return fis.active and fis.burn or 0 end),
+  getMaxBurnRate = fcall(function() return fis.maxBurn end),
+  getHeatingRate = fcall(function() return fis.active and fis.burn * 20000 or 0 end),
+  getEnvironmentalLoss = fcall(function() return 0.02 end),
+  getHeatCapacity = fcall(function() return 1.8e6 end),
+  getBoilEfficiency = fcall(function() return 1 end),
+  isForceDisabled = fcall(function() return false end),
+  getCoolant = fcall(function() return { name = "minecraft:water", amount = math.floor(fis.coolant * 64000) } end),
+  getHeatedCoolant = fcall(function() return { name = "mekanism:steam", amount = math.floor(fis.heated * 640000) } end),
+  getFuel = fcall(function() return { name = "mekanism:fissile_fuel", amount = math.floor(fis.fuel * 8000) } end),
+  getWaste = fcall(function() return { name = "mekanism:nuclear_waste", amount = math.floor(fis.waste * 8000) } end),
+})
+function demo.coolantFailure(seconds) fsim(); fis.pumpUntil = now() + (seconds or 45) end
+function demo.fission() fsim(); return fis end
+
 -- People moving around the base ------------------------------------------------------------------
 -- Positions repeat every few minutes. "you" is whoever is signed in to HollowOS.
 local youName, youAt = nil, -100

@@ -25,6 +25,7 @@ It updates itself from this repo after that. To run the real HollowOS instead, i
 | **Storage** | A Refined Storage system with about 40 items from Minecraft, Create, Mekanism, Stargate Journey and ComputerCraft. Crafting finishes after a few seconds. |
 | **Power** | An induction matrix that charges and drains, and an energy cube. |
 | **Fusion** | A Mekanism fusion reactor you can turn up and down. |
+| **Fission** | A Mekanism fission reactor. Every 10 to 15 minutes its coolant pump fails: MELTDOWN IMMINENT, auto-SCRAM, then it cools and restarts. With auto-SCRAM off it really melts down. |
 | **Radar** | Players, mobs, animals and a ship moving around the base. |
 | **Colony** | Moonhaven: nine citizens with jobs, buildings, work orders and requests. |
 | **Cameras** | Front gate, Gate room and Vault. They turn and zoom, and someone walks past every couple of minutes. |

@@ -107,6 +107,7 @@ Running the installer again updates HollowOS and keeps your settings and passwor
 | Security | Base lockdown over redstone: sensors, lockdown outputs, auto-lock on incoming wormholes, siren, and a log. |
 | Storage | Your Refined Storage (RS Bridge) or Applied Energistics 2 (ME Bridge) network: search, export, craft, and a watch list with low-stock alerts. Watched items can **auto-craft** back up to their minimum. |
 | Fusion | Your Mekanism Fusion Reactor: status, output, plasma and casing temperature, fuel and coolant, injection rate, SCRAM, and auto-SCRAM safety. |
+| Fission | Your Mekanism Fission Reactor: temperature, damage, coolant, heated coolant, fuel, waste and burn rate, Start and SCRAM, auto-SCRAM safety rules, and a MELTDOWN IMMINENT alarm. |
 | Power | Every battery, energy cell and Mekanism induction matrix the computer can see: totals, charge or drain in FE/t, and time until full or empty. **Graph** shows the last hour: stored % and power in/out. |
 | Automate | "When this, do that" rules for redstone, lockdowns and alerts, and intruder alerts from a Player Detector. |
 | Hollywood | Movie-style hacker screens: split panes of scrolling code, hex dumps, htop, the Matrix, logs, graphs and a radar. Great on a big monitor. |
@@ -457,6 +458,24 @@ The Radar app reads any Create: Radars radar connected to the computer and shows
 - If a fire controller is connected, **Fire** starts every cannon after you confirm, and **CEASE FIRE** stops them.
 - On a monitor: Monitors > pick the monitor > **Radar**.
 - Automate has three radar triggers (hostile, player, ship) you can use to lock down, sound an alarm or turn on redstone.
+
+## Fission reactor (Mekanism)
+
+Put a **Fission Reactor Logic Adapter** in the reactor's wall and connect it to the computer
+(touching it, or on a wired modem). Open **Fission**.
+
+A fission reactor takes damage above **1,200 K**, and at **100% damage it melts down** (with
+meltdowns on, it explodes and leaves radiation). HollowOS watches it every second:
+
+- **Auto-SCRAM** (on by default) shuts the reactor down as soon as a safety rule is broken: any
+  damage, 1,000 K, under 10% coolant, over 95% heated coolant or over 90% waste. **Safety** changes
+  the limits. Turning auto-SCRAM off asks first.
+- **MELTDOWN IMMINENT**: when the reactor is close to 1,200 K, its damage is rising, it's out of
+  coolant, or it's heating fast enough to reach 1,200 K within 30 seconds. The app flashes, the
+  desktop and the Fission board show it, an alert pops up every 10 seconds, and it goes in the
+  Security log. **Safety** can also lock the base down. The **SCRAM NOW** button doesn't ask.
+- Keep the coolant flowing after a SCRAM: the core keeps heating for a while (decay heat).
+- **Monitors:** the **Fission reactor** board, and a tile on the Base overview.
 
 ## Fusion reactor (Mekanism)
 

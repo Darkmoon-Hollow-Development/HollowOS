@@ -1,16 +1,16 @@
--- HollowOS 1.37.1 installer  |  Darkmoon Hollow Development
+-- HollowOS 1.38.0 installer  |  Darkmoon Hollow Development
 -- Usage:  installer            install or update HollowOS
 --         installer display    set this computer up as a HollowOS Display (remote monitors)
 --         installer uninstall  remove HollowOS (keeps your other files)
 
-local VERSION = "1.37.1"
+local VERSION = "1.38.0"
 local FILES = {
   { path = "hollow/boot.lua", data = [[
 -- HollowOS boot: splash, first-run setup, login, then the desktop.
 -- Darkmoon Hollow Development
 
 local ROOT = "/hollow"
-local VERSION = "1.37.1"
+local VERSION = "1.38.0"
 local CONFIG = ROOT .. "/data/config"
 local bootShell = shell
 
@@ -422,6 +422,7 @@ local apps = {
   { id = "security",  name = "Security",  icon = "!!", bg = colors.yellow,    fg = colors.black },
   { id = "storage",   name = "Storage",   icon = "RS", bg = colors.brown,     fg = colors.white },
   { id = "fusion",    name = "Fusion",    icon = "Fu", bg = colors.cyan,      fg = colors.black },
+  { id = "fission",   name = "Fission",   icon = "Fi", bg = colors.lime,      fg = colors.black },
   { id = "power",     name = "Power",     icon = "+-", bg = colors.red,       fg = colors.yellow },
   { id = "automation", name = "Automate",   icon = "=>", bg = colors.purple,   fg = colors.yellow },
   { id = "monitors",  name = "Monitors",  icon = "TV", bg = colors.pink,      fg = colors.black },
@@ -606,6 +607,7 @@ local function main()
       { title = "Security", path = svc .. "security.lua" },
       { title = "Storage", path = svc .. "storage.lua" },
       { title = "Fusion", path = svc .. "fusion.lua" },
+      { title = "Fission", path = svc .. "fission.lua" },
       { title = "Monitor boards", path = svc .. "monitors.lua" },
       { title = "Map", path = svc .. "map.lua" },
       { title = "Colony", path = svc .. "colony.lua" },
@@ -3102,6 +3104,196 @@ while true do
     end
     draw()
   elseif e == "term_resize" then draw()
+  end
+end
+]] },
+  { path = "hollow/apps/fission.lua", data = [[
+-- HollowOS Fission: watch and run a Mekanism Fission Reactor, with safety rules that SCRAM it
+-- before it can melt down.
+local ui, theme, cfg = hollow.ui, hollow.theme, hollow.config
+local fi = hollow.fission
+local btns = {}
+local flash = false
+
+local function pct(f) return math.floor((f or 0) * 100 + 0.5) .. "%" end
+local function num(n)
+  if n >= 1e6 then return string.format("%.1fM", n / 1e6) end
+  if n >= 1e3 then return string.format("%.1fk", n / 1e3) end
+  if n >= 10 then return tostring(math.floor(n + 0.5)) end
+  return string.format("%.1f", n)
+end
+
+local function bar(x, y, w, frac, col, mark)
+  frac = math.max(0, math.min(1, frac or 0))
+  ui.fill(x, y, w, 1, theme.panel)
+  ui.fill(x, y, math.floor(w * frac + 0.5), 1, col)
+  if mark then
+    local mx = x + math.floor(w * mark + 0.5) - 1
+    if mx >= x and mx < x + w then ui.text(mx, y, "|", colors.white, mx < x + math.floor(w * frac + 0.5) and col or theme.panel) end
+  end
+end
+
+local function draw()
+  local w, h = term.getSize()
+  ui.clear(theme.bg)
+  btns = {}
+  if not fi then ui.header("Fission"); ui.text(2, 3, "The fission service isn't running.", theme.err, theme.bg); return end
+  ui.header("Fission", fi.name or "")
+  if fi.level == "lost" then
+    ui.fill(1, 2, w, 3, theme.err)
+    ui.center(3, "REACTOR LOST", colors.white, theme.err)
+    local lines = ui.wrap("The reactor stopped answering while it was melting down. Stay clear: a meltdown leaves radiation. Rebuild it, and HollowOS will pick it up again.", w - 3)
+    for i, l in ipairs(lines) do ui.text(2, 5 + i, l, theme.dim, theme.bg) end
+    return
+  end
+  if fi.err then
+    ui.text(2, 3, fi.err, theme.err, theme.bg)
+    local lines = ui.wrap("Put a Fission Reactor Logic Adapter in the reactor's wall and connect it to this computer: touching it, or through wired modems (right-click each modem so it turns red).", w - 3)
+    for i, l in ipairs(lines) do ui.text(2, 4 + i, l, theme.dim, theme.bg) end
+    return
+  end
+
+  -- status
+  local status, fg, bg
+  if fi.level == "danger" then
+    status = "MELTDOWN IMMINENT"
+    fg, bg = flash and theme.err or colors.white, flash and colors.white or theme.err
+  elseif fi.active then status, fg, bg = "ACTIVE", colors.black, colors.lime
+  elseif fi.scrammed and fi.lastScram then status, fg, bg = "SCRAMMED", colors.white, colors.orange
+  else status, fg, bg = "OFF", theme.text, theme.panel end
+  if fi.forceDisabled then status = status .. ": DISABLED" end
+  ui.fill(1, 2, w, 1, bg)
+  ui.text(2, 2, status, fg, bg)
+  local right = fi.active and (num(fi.actualBurn) .. " mB/t") or ""
+  if #right > 0 and #status + #right + 4 <= w then ui.text(w - #right, 2, right, fg, bg) end
+  local y = 3
+  -- what's wrong
+  if fi.reasons[1] then
+    ui.text(2, y, ui.trunc(fi.reasons[1], w - 2), fi.level == "danger" and theme.err or colors.orange, theme.bg)
+    y = y + 1
+  elseif fi.scrammed and fi.lastScram then
+    ui.text(2, y, ui.trunc("SCRAM " .. fi.lastScram.time .. ": " .. fi.lastScram.why, w - 2), colors.orange, theme.bg)
+    y = y + 1
+  end
+  y = y + 1
+
+  local labelW, valueW = 12, 9
+  local function row(label, value, frac, col, mark)
+    if y > h - 3 then return end
+    ui.text(2, y, label, theme.dim, theme.bg)
+    local bw = w - labelW - valueW - 3
+    if frac and bw >= 4 then bar(labelW + 2, y, bw, frac, col, mark) end
+    ui.text(w - #value, y, value, theme.text, theme.bg)
+    y = y + 1
+  end
+  -- temperature on a scale to 1,500 K: the mark is where damage starts (1,200 K)
+  local tcol = fi.temp >= 1150 and theme.err or (fi.temp >= cfg.fission.maxTemp - 100 and colors.orange or theme.ok)
+  row("Temperature", math.floor(fi.temp) .. " K", fi.temp / 1500, tcol, 1200 / 1500)
+  if math.abs(fi.rise) >= 1 and y <= h - 3 then
+    ui.text(labelW + 2, y, string.format("%s%d K/s", fi.rise > 0 and "+" or "", math.floor(fi.rise + 0.5)), fi.rise > 0 and colors.orange or theme.dim, theme.bg)
+    y = y + 1
+  end
+  row("Damage", string.format("%.1f%%", fi.damage), fi.damage / 100, fi.damage > 0 and theme.err or theme.ok)
+  row("Coolant", pct(fi.coolant), fi.coolant, fi.coolant < 0.25 and theme.err or colors.cyan)
+  row("Heated", pct(fi.heated), fi.heated, fi.heated > 0.85 and colors.orange or colors.lightGray)
+  row("Fuel", pct(fi.fuel), fi.fuel, colors.lime)
+  row("Waste", pct(fi.waste), fi.waste, fi.waste > 0.8 and colors.orange or colors.brown)
+
+  -- burn rate
+  ui.fill(1, h - 1, w, 1, theme.panel)
+  ui.text(2, h - 1, "Burn", theme.dim, theme.panel)
+  local x = 8
+  btns.minus = ui.button(x, h - 1, "-", theme.bg, theme.text); btns.minus.id = "minus"
+  local b = string.format("%5s", num(fi.burn))
+  ui.text(x + 4, h - 1, b, theme.text, theme.panel)
+  btns.plus = ui.button(x + 4 + #b + 1, h - 1, "+", theme.bg, theme.text); btns.plus.id = "plus"
+  local maxT = "mB/t, max " .. num(fi.maxBurn)
+  if x + 9 + #b + #maxT <= w then ui.text(x + 9 + #b, h - 1, maxT, theme.dim, theme.panel) end
+
+  ui.fill(1, h, w, 1, theme.panel)
+  local fc = cfg.fission
+  local items = {}
+  if fi.active or fi.level == "danger" then
+    items[#items + 1] = { id = "scram", label = fi.level == "danger" and "SCRAM NOW" or "SCRAM", bg = theme.err, fg = colors.white }
+  else
+    items[#items + 1] = { id = "start", label = "Start", bg = theme.ok, fg = colors.black }
+  end
+  items[#items + 1] = { id = "set", label = "Set rate", bg = theme.bg, fg = theme.text }
+  items[#items + 1] = { id = "safety", label = "Safety: " .. (fc.autoScram and "auto-SCRAM" or "OFF"),
+    bg = theme.bg, fg = fc.autoScram and theme.ok or theme.err }
+  local r = ui.buttonRow(2, h, items, w)
+  for k, v in pairs(r) do btns[k] = v end
+end
+
+local function safetyMenu()
+  local fc = cfg.fission
+  while true do
+    local i = ui.choose("Fission safety", {
+      "Auto-SCRAM: " .. (fc.autoScram and "on" or "OFF"),
+      "SCRAM at " .. fc.maxTemp .. " K",
+      "SCRAM below " .. fc.minCoolant .. "% coolant",
+      "SCRAM above " .. fc.maxHeated .. "% heated coolant",
+      "SCRAM above " .. fc.maxWaste .. "% waste",
+      "SCRAM on any damage: " .. (fc.scramOnDamage and "on" or "off"),
+      "Lock the base down when a meltdown is imminent: " .. (fc.lockdown and "on" or "off"),
+    })
+    if not i then return end
+    if i == 1 then
+      if fc.autoScram then
+        if ui.confirm("Turn off auto-SCRAM?", "Nothing will stop the reactor if it overheats. Above 1,200 K it takes damage, and at 100% it melts down.", "Turn off", true) then fc.autoScram = false end
+      else fc.autoScram = true end
+    elseif i == 2 then
+      local c = ui.choose("SCRAM at", { "800 K", "900 K", "1000 K (default)", "1100 K" })
+      if c then fc.maxTemp = ({ 800, 900, 1000, 1100 })[c] end
+    elseif i == 3 then
+      local c = ui.choose("SCRAM below", { "5% coolant", "10% (default)", "25%", "50%" })
+      if c then fc.minCoolant = ({ 5, 10, 25, 50 })[c] end
+    elseif i == 4 then
+      local c = ui.choose("SCRAM above", { "80% heated coolant", "90%", "95% (default)", "99%" })
+      if c then fc.maxHeated = ({ 80, 90, 95, 99 })[c] end
+    elseif i == 5 then
+      local c = ui.choose("SCRAM above", { "50% waste", "75%", "90% (default)", "99%" })
+      if c then fc.maxWaste = ({ 50, 75, 90, 99 })[c] end
+    elseif i == 6 then fc.scramOnDamage = not fc.scramOnDamage
+    elseif i == 7 then fc.lockdown = not fc.lockdown end
+    hollow.saveConfig()
+  end
+end
+
+local function act(id)
+  if id == "minus" then fi.setBurn(fi.burn - (fi.burn > 10 and 5 or 1))
+  elseif id == "plus" then fi.setBurn(fi.burn + (fi.burn >= 10 and 5 or 1))
+  elseif id == "set" then
+    local v = tonumber(ui.prompt("Burn rate", "mB of fuel a tick, 0 to " .. num(fi.maxBurn) .. ". More burns more fuel and makes more heat: you need enough coolant for it.", tostring(fi.burn)) or "")
+    if v then
+      local ok, err = fi.setBurn(v)
+      if not ok then ui.alert("Burn rate", err or "Couldn't set it.") end
+    end
+  elseif id == "scram" then
+    -- no question in an emergency
+    if fi.level == "danger" or ui.confirm("SCRAM", "Shut the reactor down?", "SCRAM", true) then
+      fi.scram("manual, by " .. (cfg.user or "user"))
+    end
+  elseif id == "start" then
+    if fi.damage > 0 and not ui.confirm("Start a damaged reactor?", string.format("It's %.1f%% damaged. Let it cool and heal first.", fi.damage), "Start anyway", true) then return end
+    local ok, err = fi.activate()
+    if not ok then ui.alert("Couldn't start it", err or "") end
+  elseif id == "safety" then safetyMenu()
+  end
+end
+
+draw()
+local timer = os.startTimer(0.5)
+while true do
+  local e, a, x, y = os.pullEvent()
+  if e == "hollow_fission" or e == "term_resize" then draw()
+  elseif e == "timer" and a == timer then
+    flash = not flash
+    if fi and fi.level == "danger" then draw() end
+    timer = os.startTimer(0.5)
+  elseif e == "mouse_click" then
+    local id = ui.hitAny(btns, x, y)
+    if id then act(id); draw() end
   end
 end
 ]] },
@@ -7676,6 +7868,19 @@ return M
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.38.0",
+    summary = "Fission: watch and run a Mekanism fission reactor, with auto-SCRAM safety rules and a MELTDOWN IMMINENT alarm.",
+    added = {
+      { "Fission app", "Temperature (with the 1,200 K damage line), how fast it's heating, damage, coolant, heated coolant, fuel, waste and burn rate. Start, SCRAM and set the burn rate." },
+      { "Auto-SCRAM", "On by default: the reactor shuts down on any damage, at 1,000 K, under 10% coolant, over 95% heated coolant or over 90% waste. Safety changes the limits." },
+      { "MELTDOWN IMMINENT", "When the reactor is near 1,200 K, its damage is rising, it's out of coolant, or it'll reach 1,200 K within 30 seconds: the app flashes, an alert pops up every 10 seconds and it's logged. Safety can also lock the base down. SCRAM NOW doesn't ask." },
+      { "Reactor lost", "If the reactor stops answering during a meltdown, HollowOS says so and logs it." },
+      { "Fission board", "A monitor board for the reactor, a tile on the Base overview, a desktop chip and a widget." },
+    },
+    changed = {},
+    removed = {},
+  },
+  {
     version = "1.37.1",
     summary = "Security and Colony show their warnings properly in the title bar, and Security's lists keep the important part visible.",
     added = {},
@@ -11006,6 +11211,9 @@ return function(env)
     local function add(text, fg, bg, app) out[#out + 1] = { text = text, fg = fg, bg = bg, app = app } end
     local sec = hollow.security
     if sec and sec.locked then add("LOCKDOWN", colors.white, theme.err, "security") end
+    local fi = hollow.fission
+    if fi and fi.level == "danger" then add("MELTDOWN IMMINENT", colors.white, theme.err, "fission")
+    elseif fi and fi.level == "lost" then add("Reactor lost", colors.white, theme.err, "fission") end
     local g = hollow.sgc
     if g and g.state then
       local s = g.state
@@ -11696,6 +11904,11 @@ return function(env)
     if col and col.name and not col.err then card("Colony", (col.amount or 0) .. "/" .. (col.max or 0) .. " citizens", "colony") end
     local rd = hollow.radar
     if rd and rd.radars and #rd.radars > 0 then card("Radar", #rd.list .. " contacts", "radar") end
+    local fi = hollow.fission
+    if fi and fi.name and fi.level ~= "off" then
+      local t = fi.level == "danger" and "MELTDOWN IMMINENT" or (fi.active and (math.floor(fi.temp) .. " K") or (fi.scrammed and "SCRAMMED" or "off"))
+      card("Fission", t, "fission", (fi.level == "danger" or fi.level == "lost") and theme.err or nil)
+    end
     local cm = hollow.cameras
     if cm then
       local n = #cm.all()
@@ -13143,6 +13356,234 @@ while true do
   end
 end
 ]] },
+  { path = "hollow/services/fission.lua", data = [[
+-- HollowOS service: watches a Mekanism Fission Reactor through a Fission Reactor Logic Adapter
+-- (peripheral "fissionReactorLogicAdapter"; a Fission Reactor Port also works).
+--
+-- A fission reactor takes damage above 1,200 K, and at 100% damage it melts down (with
+-- meltdowns on, it explodes and leaves radiation). So this service:
+--   SCRAMs the reactor (shuts it down) when any safety rule is broken: damage, temperature,
+--     coolant running out, heated coolant or waste backing up;
+--   raises MELTDOWN IMMINENT when it's in real danger: very hot, damage rising, or heading
+--     for 1,200 K within half a minute. That alerts every 10 seconds, logs, sounds the siren and,
+--     if asked, locks the base down.
+-- hollow.fission.level is "off" (no reactor), "ok", "warn", "danger" or "lost".
+
+local cfg = hollow.config
+local POLL = 1
+local DAMAGE_AT = 1200        -- K: above this the reactor takes damage
+
+cfg.fission = cfg.fission or {}
+local fc = cfg.fission
+if fc.autoScram == nil then fc.autoScram = true end
+fc.maxTemp = fc.maxTemp or 1000      -- K: SCRAM at this temperature
+fc.minCoolant = fc.minCoolant or 10  -- %: SCRAM below this much coolant
+fc.maxHeated = fc.maxHeated or 95    -- %: SCRAM above this much heated coolant
+fc.maxWaste = fc.maxWaste or 90      -- %: SCRAM above this much waste
+if fc.scramOnDamage == nil then fc.scramOnDamage = true end
+if fc.lockdown == nil then fc.lockdown = false end -- lock the base down when a meltdown is imminent
+
+local fi = {
+  name = nil, err = nil, formed = false, active = false,
+  temp = 0, damage = 0, coolant = 0, heated = 0, fuel = 0, waste = 0,   -- fills are 0..1
+  burn = 0, actualBurn = 0, maxBurn = 0, heating = 0, forceDisabled = false,
+  coolantName = nil, rise = 0,          -- K per second, over the last few readings
+  level = "off", reasons = {},          -- what's wrong, in plain words
+  scrammed = false, lastScram = nil,    -- { why, time }
+  history = {},                         -- temperature, one a second, for the graph
+}
+hollow.fission = fi
+
+local function find()
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "fissionReactorLogicAdapter" then return n end
+  end
+  for _, n in ipairs(peripheral.getNames()) do
+    if peripheral.getType(n) == "fissionReactorPort" then return n end
+  end
+end
+
+local function call(m, ...)
+  local ok, v = pcall(peripheral.call, fi.name, m, ...)
+  if ok then return v end
+end
+
+local function log(text, kind)
+  if hollow.security then pcall(hollow.security.addLog, text, kind) end
+end
+
+function fi.scram(why)
+  if not fi.name then return false, "No reactor" end
+  local ok, err = pcall(peripheral.call, fi.name, "scram")
+  -- Mekanism errors if it's already off; that's fine
+  if ok or fi.active == false then
+    fi.active, fi.scrammed = false, true
+    fi.lastScram = { why = why or "manual", time = textutils.formatTime(os.time(), false) }
+    log("FISSION SCRAM: " .. (why or "manual"), "alert")
+    hollow.notify("Fission SCRAM: " .. (why or "manual"), 6)
+    os.queueEvent("hollow_fission")
+    return true
+  end
+  return false, tostring(err)
+end
+
+function fi.activate()
+  if not fi.name then return false, "No reactor" end
+  local ok, err = pcall(peripheral.call, fi.name, "activate")
+  if ok then
+    fi.active, fi.scrammed = true, false
+    log("Fission reactor started", "info")
+    os.queueEvent("hollow_fission")
+    return true
+  end
+  return false, tostring(err)
+end
+
+function fi.setBurn(rate)
+  if not fi.name then return false, "No reactor" end
+  rate = math.max(0, math.min(fi.maxBurn > 0 and fi.maxBurn or rate, rate))
+  rate = math.floor(rate * 10 + 0.5) / 10
+  local ok, err = pcall(peripheral.call, fi.name, "setBurnRate", rate)
+  if ok then fi.burn = rate; os.queueEvent("hollow_fission"); return true end
+  return false, tostring(err)
+end
+
+-- The safety rules: returns the first one broken (as words), or nil
+local function broken()
+  if fc.scramOnDamage and fi.damage > 0 then return string.format("damage at %.1f%%", fi.damage) end
+  if fi.temp >= fc.maxTemp then return string.format("temperature %d K", math.floor(fi.temp)) end
+  if fi.coolant * 100 < fc.minCoolant then return string.format("coolant at %d%%", math.floor(fi.coolant * 100)) end
+  if fi.heated * 100 > fc.maxHeated then return string.format("heated coolant at %d%%", math.floor(fi.heated * 100)) end
+  if fi.waste * 100 > fc.maxWaste then return string.format("waste at %d%%", math.floor(fi.waste * 100)) end
+end
+
+local warned = {}
+local function warnOnce(key, cond, text, kind)
+  if cond and not warned[key] then
+    warned[key] = true
+    hollow.notify(text, 5)
+    log(text, kind or "info")
+  elseif not cond then
+    warned[key] = nil
+  end
+end
+
+local temps = {}           -- recent { clock, temp }
+local lastDamage = 0
+local dangerAlert = 0      -- os.clock() of the last MELTDOWN IMMINENT alert
+local wasFormed = nil
+
+local function assess()
+  local reasons, level = {}, "ok"
+  local function warn(t) reasons[#reasons + 1] = t; if level == "ok" then level = "warn" end end
+  local function danger(t) table.insert(reasons, 1, t); level = "danger" end
+  local damageRising = fi.damage > lastDamage + 0.001
+  if fi.damage > 0 and damageRising then danger(string.format("damage rising: %.1f%%", fi.damage))
+  elseif fi.damage > 0 then warn(string.format("damaged: %.1f%%", fi.damage)) end
+  if fi.temp >= DAMAGE_AT - 50 then danger(string.format("%d K: damage starts at %d K", math.floor(fi.temp), DAMAGE_AT))
+  elseif fi.rise > 0.5 and fi.temp > 700 and (DAMAGE_AT - fi.temp) / fi.rise < 30 then
+    danger(string.format("heating %d K/s: %d K in %ds", math.floor(fi.rise), DAMAGE_AT, math.floor((DAMAGE_AT - fi.temp) / fi.rise)))
+  elseif fi.temp >= fc.maxTemp - 100 then warn(string.format("hot: %d K", math.floor(fi.temp))) end
+  if fi.active and fi.coolant < 0.05 then danger("out of coolant")
+  elseif fi.coolant < 0.25 then warn(string.format("coolant low: %d%%", math.floor(fi.coolant * 100))) end
+  if fi.heated > 0.85 then warn(string.format("heated coolant backing up: %d%%", math.floor(fi.heated * 100))) end
+  if fi.waste > 0.8 then warn(string.format("waste: %d%%", math.floor(fi.waste * 100))) end
+  if fi.fuel < 0.05 and fi.active then warn("fuel nearly gone") end
+  return level, reasons
+end
+
+local function refresh()
+  fi.name = find()
+  if not fi.name then
+    fi.err, fi.formed, fi.level, fi.reasons = "No Fission Reactor Logic Adapter attached", false, "off", {}
+    wasFormed = nil
+    os.queueEvent("hollow_fission")
+    return
+  end
+  fi.formed = call("isFormed") ~= false
+  if not fi.formed then
+    -- it was there a moment ago and was in danger: assume the worst
+    if wasFormed and (fi.level == "danger" or fi.damage > 50) then
+      fi.level = "lost"
+      log("FISSION REACTOR LOST: it stopped answering during a meltdown", "alert")
+      hollow.notify("FISSION REACTOR LOST", 15)
+    elseif fi.level ~= "lost" then
+      fi.level = "off"
+    end
+    wasFormed = false
+    fi.err = "The reactor isn't formed"
+    os.queueEvent("hollow_fission")
+    return
+  end
+  wasFormed = true
+  fi.err = nil
+  fi.active = call("getStatus") == true
+  fi.temp = tonumber(call("getTemperature")) or 0
+  fi.damage = tonumber(call("getDamagePercent")) or 0
+  fi.coolant = tonumber(call("getCoolantFilledPercentage")) or 0
+  fi.heated = tonumber(call("getHeatedCoolantFilledPercentage")) or 0
+  fi.fuel = tonumber(call("getFuelFilledPercentage")) or 0
+  fi.waste = tonumber(call("getWasteFilledPercentage")) or 0
+  fi.burn = tonumber(call("getBurnRate")) or 0
+  fi.actualBurn = tonumber(call("getActualBurnRate")) or 0
+  fi.maxBurn = tonumber(call("getMaxBurnRate")) or 0
+  fi.heating = tonumber(call("getHeatingRate")) or 0
+  fi.forceDisabled = call("isForceDisabled") == true
+  local cool = call("getCoolant")
+  fi.coolantName = type(cool) == "table" and cool.name or nil
+  if fi.active then fi.scrammed = false end
+
+  -- how fast it's heating, over the last 5 seconds
+  local now = os.clock()
+  temps[#temps + 1] = { now, fi.temp }
+  while #temps > 1 and now - temps[1][1] > 5 do table.remove(temps, 1) end
+  fi.rise = #temps > 1 and (fi.temp - temps[1][2]) / math.max(0.5, now - temps[1][1]) or 0
+  table.insert(fi.history, fi.temp)
+  while #fi.history > 120 do table.remove(fi.history, 1) end
+
+  -- safety
+  if fc.autoScram and fi.active then
+    local why = broken()
+    if why then fi.scram("auto: " .. why) end
+  end
+  local before = fi.level
+  fi.level, fi.reasons = assess()
+  lastDamage = fi.damage
+  if fi.level == "danger" then
+    if before ~= "danger" or now - dangerAlert >= 10 then
+      dangerAlert = now
+      local text = "MELTDOWN IMMINENT: " .. (fi.reasons[1] or "fission reactor")
+      hollow.notify(text, 9)
+      if before ~= "danger" then
+        log(text, "alert")
+        os.queueEvent("hollow_fission_danger", fi.reasons[1])
+        if fc.lockdown and hollow.security and not hollow.security.locked then
+          pcall(hollow.security.lock, "Meltdown imminent")
+        end
+      end
+    end
+  elseif before == "danger" then
+    log("Fission reactor out of danger", "ok")
+    hollow.notify("Fission reactor out of danger", 5)
+  end
+  warnOnce("coolant", fi.coolant < 0.25 and fi.level ~= "danger", "Fission coolant low: " .. math.floor(fi.coolant * 100) .. "%", "alert")
+  warnOnce("waste", fi.waste > 0.8, "Fission waste " .. math.floor(fi.waste * 100) .. "%: empty the waste", "info")
+  warnOnce("fuel", fi.fuel < 0.05 and fi.active, "Fission fuel nearly gone", "info")
+  os.queueEvent("hollow_fission")
+end
+
+refresh()
+local timer = os.startTimer(POLL)
+while true do
+  local e, a = os.pullEvent()
+  if e == "timer" and a == timer then
+    pcall(refresh)
+    timer = os.startTimer(POLL)
+  elseif e == "peripheral" or e == "peripheral_detach" then
+    pcall(refresh)
+  end
+end
+]] },
   { path = "hollow/services/fusion.lua", data = [[
 -- HollowOS service: watches a Mekanism Fusion Reactor through a Fusion Reactor Logic Adapter
 -- (peripheral "fusionReactorLogicAdapter"; a Fusion Reactor Port also works).
@@ -13553,6 +13994,7 @@ local BOARDS = {
   { id = "security", label = "Security status",  minW = 24, minH = 10 },
   { id = "storage",  label = "Storage (RS)",     minW = 24, minH = 12 },
   { id = "fusion",   label = "Fusion reactor",   minW = 26, minH = 13 },
+  { id = "fission",  label = "Fission reactor",  minW = 26, minH = 13 },
   { id = "map",      label = "Map",              minW = 30, minH = 12 },
   { id = "colony",   label = "MineColonies",     minW = 26, minH = 12 },
   { id = "power",    label = "Power",            minW = 24, minH = 10 },
@@ -14095,6 +14537,49 @@ local function drawFusion(w, h)
   end
 end
 
+local function drawFission(w, h)
+  local fi = hollow.fission
+  title(w, "FISSION REACTOR", clock())
+  if not fi or (fi.err and fi.level ~= "lost") then
+    bigRow(3, w, fi and not fi.formed and fi.name and "NOT FORMED" or "NO REACTOR", theme.text, theme.panel)
+    local lines = ui.wrap((fi and fi.err) or "Starting...", w - 2)
+    for i, l in ipairs(lines) do if 6 + i <= h then ui.text(2, 6 + i, l, theme.dim, theme.bg) end end
+    return
+  end
+  if fi.level == "lost" then
+    bigRow(3, w, "REACTOR LOST", colors.white, tick and theme.err or theme.bg)
+    for i, l in ipairs(ui.wrap("It stopped answering during a meltdown. Stay clear: there may be radiation.", w - 2)) do
+      if 6 + i <= h then ui.text(2, 6 + i, l, theme.err, theme.bg) end
+    end
+    return
+  end
+  local status, fg, bg
+  if fi.level == "danger" then status, fg, bg = "MELTDOWN IMMINENT", colors.white, tick and theme.err or theme.bg
+  elseif fi.active then status, fg, bg = "ACTIVE", colors.black, colors.lime
+  elseif fi.scrammed then status, fg, bg = "SCRAMMED", colors.white, colors.orange
+  else status, fg, bg = "OFF", theme.text, theme.panel end
+  bigRow(3, w, status, fg, bg)
+  local y = 7
+  if fi.reasons[1] then
+    ui.text(2, y, ui.trunc(fi.reasons[1]:upper(), w - 2), fi.level == "danger" and theme.err or colors.orange, theme.bg)
+    y = y + 1
+  end
+  local function row(label, value, frac, colour)
+    if y + 1 > h then return end
+    ui.text(2, y, label, theme.dim, theme.bg)
+    ui.text(w - #value, y, value, theme.text, theme.bg)
+    bar(2, y + 1, w - 2, frac, colour)
+    y = y + 2
+  end
+  row("TEMPERATURE", math.floor(fi.temp) .. " K", fi.temp / 1500, fi.temp >= 1150 and theme.err or (fi.temp >= 900 and colors.orange or theme.ok))
+  row("DAMAGE", string.format("%.1f%%", fi.damage), fi.damage / 100, fi.damage > 0 and theme.err or theme.ok)
+  row("COOLANT", pct(fi.coolant), fi.coolant, fi.coolant < 0.25 and theme.err or colors.cyan)
+  if y <= h then
+    local line = "FUEL " .. pct(fi.fuel) .. "  WASTE " .. pct(fi.waste) .. "  BURN " .. (math.floor(fi.actualBurn * 10 + 0.5) / 10) .. " mB/t"
+    ui.text(2, y, ui.trunc(line, w - 2), theme.moon, theme.bg)
+  end
+end
+
 local maprender = dofile(hollow.root .. "/lib/maprender.lua")
 
 local function drawMap(w, h)
@@ -14612,6 +15097,14 @@ local function overviewTiles()
     elseif fr.ignited then add("fusion", "FUSION", "BURNING", fe(fr.production) .. " FE/t", theme.ok)
     elseif fr.formed then add("fusion", "FUSION", "COLD", nil, theme.panel, theme.text) end
   end
+  local fi = hollow.fission
+  if fi and fi.name and (not fi.err or fi.level == "lost") then
+    if fi.level == "danger" then add("fission", "FISSION", "MELTDOWN", "IMMINENT", tick and theme.err or theme.bg, colors.white)
+    elseif fi.level == "lost" then add("fission", "FISSION", "LOST", nil, theme.err, colors.white)
+    elseif fi.active then add("fission", "FISSION", "ACTIVE", math.floor(fi.temp) .. " K", fi.level == "warn" and colors.orange or theme.ok)
+    elseif fi.scrammed then add("fission", "FISSION", "SCRAM", nil, colors.orange, colors.white)
+    else add("fission", "FISSION", "OFF", nil, theme.panel, theme.text) end
+  end
   local col = hollow.colony
   if col and col.name and not col.err then
     if col.underRaid or col.underAttack then add("colony", "COLONY", "RAID!", nil, tick and theme.err or theme.bg, colors.white)
@@ -14706,7 +15199,7 @@ local function drawOverview(w, h, scr)
   end
 end
 
-local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
+local DRAW = { quests = drawQuests, radar = drawRadar, cameras = drawCameras, world = drawWorld, overview = drawOverview, gate = drawGate, security = drawSecurity, storage = drawStorage, fusion = drawFusion, fission = drawFission, map = drawMap, colony = drawColony, power = drawPower, base = drawBase }
 
 -- Screens --------------------------------------------------------------------------
 
@@ -14794,6 +15287,8 @@ local function urgent()
   if s and (s.incoming or s.dialing or s.open) then return true end
   local col = hollow.colony
   if col and (col.underRaid or col.underAttack) then return true end
+  local fi = hollow.fission
+  if fi and (fi.level == "danger" or fi.level == "lost") then return true end
   local rd = hollow.radar
   if rd and rd.counts and ((rd.counts.PLAYER or 0) > 0) and rd.radars and #rd.radars > 0 then return true end
   return false
@@ -15379,7 +15874,7 @@ end
 
 local POLL = 2
 local J_PER_FE = 2.5
-local SKIP = { fusionReactorLogicAdapter = true, fusionReactorPort = true, rsBridge = true, rs_bridge = true }
+local SKIP = { fusionReactorLogicAdapter = true, fusionReactorPort = true, fissionReactorLogicAdapter = true, fissionReactorPort = true, rsBridge = true, rs_bridge = true }
 
 local pw = {
   devices = {},   -- sorted list: { name, type, stored, capacity, rate (FE/t), input, output }
