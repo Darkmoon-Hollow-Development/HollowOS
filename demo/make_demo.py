@@ -36,5 +36,8 @@ for f in ("build.py", ".gitignore", "hollow-display.lua"):
     if os.path.exists(os.path.join(MAIN, f)): shutil.copy(os.path.join(MAIN, f), OUT)
 shutil.copy(os.path.join(HERE, "startup.lua"), os.path.join(OUT, "startup.lua"))
 shutil.copy(os.path.join(HERE, "README.md"), os.path.join(OUT, "README.md"))
+# the compactor build.py uses for the installed copies
+os.makedirs(os.path.join(OUT, "tools"), exist_ok=True)
+shutil.copy(os.path.join(MAIN if "MAIN" in globals() else os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "minify.py"), os.path.join(OUT, "tools", "minify.py"))
 subprocess.run([sys.executable, os.path.join(OUT, "build.py")], check=True)
 print("HollowOS Demo written to", OUT)

@@ -1,6 +1,18 @@
 -- HollowOS Demo's changelog, newest first. Shown in Changes (What's New).
 return {
   {
+    version = "1.3.0",
+    summary = "Everything new in HollowOS since the last demo, and a much smaller install.",
+    added = {
+      { "New HollowOS apps", "Reactors, Turbines, Boilers, SPS, Digital Miner, Trains, Kinetics, Announce, DHD, Gate Book and Gate Network, from HollowOS 1.39 to 1.44." },
+      { "Pretend gate book", "The pretend Stargate has glyphs, worlds and places for every address, so the DHD, Gate Book and Gate Network map all work." },
+    },
+    changed = {
+      { "Smaller install", "The demo installs a compact copy of itself (no comments or indentation), about a quarter smaller." },
+    },
+    removed = {},
+  },
+  {
     version = "1.2.0",
     summary = "A pretend fission reactor, and a meltdown scenario: every 10 to 15 minutes its coolant pump fails and the reactor heads for a meltdown.",
     added = {

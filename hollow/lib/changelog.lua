@@ -2,6 +2,17 @@
 -- Each release: version, summary, and lists of { title, text } for added, changed and removed.
 return {
   {
+    version = "1.44.1",
+    summary = "HollowOS takes up about a quarter less space, so updates fit again on a computer that's getting full.",
+    added = {},
+    changed = {
+      { "Smaller install", "HollowOS now installs a compact copy of itself: the same code without comments, indentation or spare spaces (827 KB down to about 607 KB). It works exactly the same, and error messages still point at the right line." },
+      { "Updates", "Updates download the compact copies too, so they need less room. A computer installed full-size gets its files swapped for the compact ones on its next update, which frees space." },
+      { "What's New", "Keeps the 15 latest releases; older ones are in CHANGELOG.md on GitHub." },
+    },
+    removed = {},
+  },
+  {
     version = "1.44.0",
     summary = "Stargate extras: a DHD to dial glyph by glyph, a Gate Book shared between your bases, and a Gate Network map.",
     added = {

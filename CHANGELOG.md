@@ -6,6 +6,29 @@ opens by itself the first time a computer starts after an update.
 The in-game version is `hollow/lib/changelog.lua`; add each release there (newest first) and this
 file is regenerated from it by `build.py`.
 
+## 1.44.1
+
+### Summary
+
+HollowOS takes up about a quarter less space, so updates fit again on a computer that's getting full.
+
+### Added
+
+- Nothing.
+
+### Changed
+
+- **Smaller install**
+  - HollowOS now installs a compact copy of itself: the same code without comments, indentation or spare spaces (827 KB down to about 607 KB). It works exactly the same, and error messages still point at the right line.
+- **Updates**
+  - Updates download the compact copies too, so they need less room. A computer installed full-size gets its files swapped for the compact ones on its next update, which frees space.
+- **What's New**
+  - Keeps the 15 latest releases; older ones are in CHANGELOG.md on GitHub.
+
+### Removed
+
+- Nothing.
+
 ## 1.44.0
 
 ### Summary

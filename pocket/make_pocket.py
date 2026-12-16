@@ -48,5 +48,8 @@ shutil.copy(os.path.join(HERE, "README.md"), os.path.join(OUT, "README.md"))
 os.makedirs(os.path.join(OUT, "docs"), exist_ok=True)
 for img in ("preview-pocket.png",):
     if os.path.exists(os.path.join(MAIN, "docs", img)): shutil.copy(os.path.join(MAIN, "docs", img), os.path.join(OUT, "docs"))
+# the compactor build.py uses for the installed copies
+os.makedirs(os.path.join(OUT, "tools"), exist_ok=True)
+shutil.copy(os.path.join(MAIN if "MAIN" in globals() else os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "minify.py"), os.path.join(OUT, "tools", "minify.py"))
 subprocess.run([sys.executable, os.path.join(OUT, "build.py")], check=True)
 print("HollowOS Pocket written to", OUT)

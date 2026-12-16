@@ -315,6 +315,16 @@ app has something to show on any Advanced Computer, even in a fresh world or Cra
 
 It's built from this repo by `demo/make_demo.py` (the pretend devices are in `demo/`).
 
+## Disk space
+
+A ComputerCraft computer has about 1 MB, so HollowOS installs a **compact copy** of itself (`dist/`:
+the same code without comments, indentation or spare spaces, made by `build.py` with
+`tools/minify.py`; line numbers are kept, so errors still point at the right line of the source).
+Updates download the compact copies too. Disk drives with floppy disks add room for your files
+(pictures, the imported map, update backups), but HollowOS itself lives on the computer. If a
+computer is still too full, a server owner can raise `computer_space_limit` in
+`computercraft-server.toml`.
+
 ## Pocket computer (Advanced Ender Pocket Computer)
 
 ![Base app on a pocket computer](docs/preview-pocket.png)
